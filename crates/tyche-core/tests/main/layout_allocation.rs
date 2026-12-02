@@ -117,15 +117,27 @@ fn repeated_sampling_and_statistics_allocate_nothing() {
     assert_eq!(allocations, AllocationDelta::default());
 }
 
-/// Squared correlations of the sign-column design below, output-major: the
-/// responses `x0 + 2*x1` and `3*x0 - x1` over orthogonal balanced columns of
-/// equal variance give `(1/5, 4/5, 0)` and `(9/10, 1/10, 0)`.
-const DESIGN_INDICES: [f64; 6] = [0.2, 0.8, 0.0, 0.9, 0.1, 0.0];
+/// Observations `(x0, x1)` of two parameters. With responses `y0 = x0 + 2*x1`
+/// and `y1 = 3*x0 - x1` every Welford update below is exact: each mean update
+/// divides a difference by the count and the quotient is a dyadic integer
+/// (the third observation of every column equals the running mean, so the
+/// division by three has a zero numerator), and every centered product is a
+/// small integer. The only rounding left is the final quotient.
+const DESIGN_OBSERVATIONS: [(f64, f64); 4] = [(-1.0, 1.0), (-1.0, -1.0), (-1.0, 0.0), (3.0, 0.0)];
 
-/// Rounding budget of four Welford updates and the final quotient, in units
-/// of native epsilon: a bounded number of roundings on well-conditioned
-/// laws stays within 32 epsilons at every power-of-two scale.
-const DESIGN_ROUNDING_EPSILONS: f64 = 32.0;
+/// Exact squared correlations `C^2/(A*B)` of the design, output-major with the
+/// constant third parameter last, as `(C^2, A*B)` integer pairs. Centered
+/// sums: `A = (12, 2)`, `B = (20, 110)`, `C = (12, 4; 36, -2)`, hence
+/// `144/240`, `16/40`, `1296/1320`, `4/220`; the constant column has zero
+/// variance and reports zero by the zero-variance policy.
+const DESIGN_INDICES: [(f64, f64); 6] = [
+    (144.0, 240.0),
+    (16.0, 40.0),
+    (0.0, 1.0),
+    (1296.0, 1320.0),
+    (4.0, 220.0),
+    (0.0, 1.0),
+];
 
 /// Exponent triples that keep the scaled moments in the ordinary range.
 const SCALE_EXPONENTS_F32: [i32; 3] = [-40, 0, 40];
@@ -137,7 +149,7 @@ fn scaled_design_reports<T: RealField>(exponents: [i32; 3]) -> [[[T; 3]; 2]; 3] 
     exponents.map(|exponent| {
         let scale = T::ONE.scale_binary(exponent);
         let mut screening = CorrelationScreening::<T, 3, 2>::new();
-        for (x0, x1) in [(-1.0, -1.0), (-1.0, 1.0), (1.0, -1.0), (1.0, 1.0)] {
+        for (x0, x1) in DESIGN_OBSERVATIONS {
             let (x0, x1) = (T::from_f64(x0), T::from_f64(x1));
             screening.update_outputs(
                 &[x0 * scale, x1 * scale, T::ONE],
@@ -154,13 +166,28 @@ fn scaled_design_reports<T: RealField>(exponents: [i32; 3]) -> [[[T; 3]; 2]; 3] 
     })
 }
 
+/// Relative bound between a reported index and the nearest `T` to its exact
+/// value `v`. With exact moments the report is `v(1 + theta)` where the
+/// finalization rounds three times (`C*C`, `A*B`, the quotient; the
+/// normalized path rounds the same three operations), so
+/// `|theta| <= gamma_3 = 3u/(1 - 3u)` with `u = EPSILON/2`. The reference
+/// `from_f64(C^2)/from_f64(A*B)` is one further rounded quotient of exact
+/// integers, `v(1 + theta0)` with `|theta0| <= u`, so the ratio of the two
+/// differs from one by at most `(gamma_3 + u)/(1 - u)`.
+fn relative_bound<T: RealField>() -> T {
+    let unit = T::EPSILON / T::from_f64(2.0);
+    let three = T::from_f64(3.0) * unit;
+    let gamma = three / (T::ONE - three);
+    (gamma + unit) / (T::ONE - unit)
+}
+
 fn assert_design_reports<T: RealField>(reports: &[[[T; 3]; 2]; 3]) {
-    let bound = T::from_f64(DESIGN_ROUNDING_EPSILONS) * T::EPSILON;
     for report in reports {
-        for (actual, expected) in report.iter().flatten().zip(DESIGN_INDICES) {
+        for (actual, (numerator, denominator)) in report.iter().flatten().zip(DESIGN_INDICES) {
+            let expected = T::from_f64(numerator) / T::from_f64(denominator);
             assert!(
-                (*actual - T::from_f64(expected)).abs() <= bound,
-                "{actual:?} != {expected}"
+                (*actual - expected).abs() <= expected * relative_bound::<T>(),
+                "{actual:?} != {expected:?}"
             );
         }
     }

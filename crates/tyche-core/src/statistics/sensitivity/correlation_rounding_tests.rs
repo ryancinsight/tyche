@@ -1,11 +1,12 @@
 //! Finite-moment witnesses at gradual-underflow rounding midpoints.
 //!
-//! The finalization is a forward-error bound, not a correctly rounded
-//! quotient: with unit roundoff `u`, three roundings give relative error at
-//! most `gamma_3 = 3u/(1-3u)`, and a subnormal result adds half a
-//! least-subnormal unit. Within that bound of a rounding midpoint the final bit, and so zero
-//! versus nonzero, may fall either way; away from it the classification is
-//! strict.
+//! This module states the numerical contract of the squared-correlation
+//! finalization. It is a forward-error bound, not a correctly rounded
+//! quotient: with unit roundoff `u`, the three roundings before the final
+//! scaling give relative error at most `gamma_3 = 3u/(1-3u)`, and a
+//! subnormal result adds half a least-subnormal unit. Within that bound of a
+//! rounding midpoint the final bit, and so zero versus nonzero, may fall
+//! either way; outside it the classification is strict.
 
 use eunomia::{F32, F64, FloatElement, RealField};
 
@@ -15,22 +16,47 @@ use super::squared_correlation;
 /// nearest.
 const HALF_UNIT: f64 = 0.5;
 
-/// Slack beyond [`HALF_UNIT`], in native epsilons. A witness lies within one
-/// epsilon (relative) of the midpoint, at most 1.5 epsilons of the 1.5-unit
-/// midpoint, and the quotient adds `gamma_3 ~ 1.5 epsilon` relative error,
-/// at most 2.25 epsilons: 3.75 epsilons are needed. The value 8 is the
-/// repair's recorded bound and keeps a margin of about 2.
-const SLACK_EPSILONS: f64 = 8.0;
+/// Unit roundoff `u = EPSILON/2` of round-to-nearest.
+fn unit_roundoff<T: RealField>() -> T {
+    T::EPSILON / T::from_f64(2.0)
+}
 
-fn envelope<T: RealField>() -> T {
-    T::from_f64(HALF_UNIT) + T::from_f64(SLACK_EPSILONS) * T::EPSILON
+/// `gamma_3 = 3u/(1 - 3u)`: relative error bound of the three roundings
+/// before the final scaling (the two products and the quotient).
+fn gamma_3<T: RealField>() -> T {
+    let three = T::from_f64(3.0) * unit_roundoff::<T>();
+    three / (T::ONE - three)
+}
+
+/// Bound on `|actual_units - units|` for a witness whose exact index is
+/// `units` least-subnormal units within one relative `EPSILON` of the
+/// midpoint (the recorded property of the witnesses). The pre-rounding value
+/// is the exact index times `(1 + eta)(1 + theta)` with `|eta| <= EPSILON`
+/// (witness offset) and `|theta| <= gamma_3`; rounding to a whole unit adds
+/// at most [`HALF_UNIT`]. At `units = 1.5` this is `0.5 + 3.75 EPSILON`.
+fn midpoint_envelope<T: RealField>(units: T) -> T {
+    let witness = T::EPSILON;
+    let gamma = gamma_3::<T>();
+    T::from_f64(HALF_UNIT) + units * (witness + gamma + witness * gamma)
+}
+
+/// Offset of the covariance from one, in the classification test. The exact
+/// index at covariance `1 -/+ m` is `(1 -/+ m)^2` times the midpoint, and
+/// the computed pre-rounding value carries a factor within `1 +/- gamma_3`.
+/// The computed value lies strictly below (above) the midpoint when
+/// `(1 - m)^2 (1 + gamma_3) < 1` (`(1 + m)^2 (1 - gamma_3) > 1`), i.e.
+/// `m > gamma_3/2`, about `0.75 EPSILON` to first order. One `EPSILON`
+/// exceeds it (the second-order terms are of order `EPSILON^2`) and is the
+/// least offset on the binary grid of `1 +/- m` that does.
+fn classification_margin<T: RealField>() -> T {
+    T::EPSILON
 }
 
 fn assert_within_envelope<T: RealField>(left: T, right: T, covariance: T, exponent: i32, units: T) {
     let actual = squared_correlation(covariance, left, right);
     let actual_units = actual.scale_binary(-exponent);
     assert!(
-        (actual_units - units).abs() <= envelope::<T>(),
+        (actual_units - units).abs() <= midpoint_envelope(units),
         "{actual_units:?} units, expected {units:?}"
     );
 }
@@ -83,7 +109,7 @@ fn midpoint_witnesses_stay_within_the_forward_error_envelope() {
 fn check_away_from_midpoint<T: RealField>(left_exponent: i32, right_exponent: i32, unit: T) {
     let left = T::ONE.scale_binary(left_exponent);
     let right = T::ONE.scale_binary(right_exponent);
-    let margin = T::from_f64(SLACK_EPSILONS) * T::EPSILON;
+    let margin = classification_margin::<T>();
     assert_eq!(squared_correlation(T::ONE - margin, left, right), T::ZERO);
     assert_eq!(squared_correlation(T::ONE + margin, left, right), unit);
 }
