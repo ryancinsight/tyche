@@ -6,11 +6,7 @@
 
 - [major] Public sampling and statistics bounds use Eunomia 0.12. Direct consumers upgrade Eunomia together with Tyche. The core crate ships independently of the integration wrappers.
 
-## Unreleased
-
 ### Fixed
-
-- [patch] Use centered population moments for the Sobol denominator. Small response differences now survive a large common offset in both supported precisions.
 
 - [patch] Preserve squared Pearson correlation when the accumulated centered
   sums are finite and nonzero but their products overflow, underflow to zero,
@@ -23,6 +19,12 @@
   themselves overflow or round to zero and the index is zero.
   Public APIs, accumulator layout, observation order and the ordinary-range
   arithmetic are unchanged.
+
+## Unreleased
+
+### Fixed
+
+- [patch] Use centered population moments for the Sobol denominator. Small response differences now survive a large common offset in both supported precisions.
 
 ### Changed
 

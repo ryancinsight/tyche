@@ -5,13 +5,15 @@
 
 use core::mem::size_of;
 use core::num::NonZeroU32;
+use eunomia::{F32, F64, RealField};
 use mnemosyne::counting::{AllocationDelta, measure};
 use std::borrow::Cow;
 
 use tyche_core::{
-    Categorical, CategoryCount, Counter, Design, DigitalShift, DiscreteImportance, DiscreteWeights,
-    LatinHypercube, Moments, PopulationVariance, RuntimeSobol, Seed, Sobol, SobolDimensions,
-    SobolRange, SplitMix64, StandardNormal, Unscrambled, UserDomain, WeightedCategorical,
+    Categorical, CategoryCount, CorrelationScreening, Counter, Design, DigitalShift,
+    DiscreteImportance, DiscreteWeights, LatinHypercube, Moments, PopulationVariance, RuntimeSobol,
+    Seed, Sobol, SobolDimensions, SobolRange, SplitMix64, StandardNormal, Unscrambled, UserDomain,
+    WeightedCategorical,
 };
 
 #[test]
@@ -113,4 +115,97 @@ fn repeated_sampling_and_statistics_allocate_nothing() {
 
     assert_eq!(moments.count(), 128);
     assert_eq!(allocations, AllocationDelta::default());
+}
+
+/// Observations `(x0, x1)` of two parameters. With responses `y0 = x0 + 2*x1`
+/// and `y1 = 3*x0 - x1` every Welford update below is exact: each mean update
+/// divides a difference by the count and the quotient is a dyadic integer
+/// (the third observation of every column equals the running mean, so the
+/// division by three has a zero numerator), and every centered product is a
+/// small integer. The only rounding left is the final quotient.
+const DESIGN_OBSERVATIONS: [(f64, f64); 4] = [(-1.0, 1.0), (-1.0, -1.0), (-1.0, 0.0), (3.0, 0.0)];
+
+/// Exact squared correlations `C^2/(A*B)` of the design, output-major with the
+/// constant third parameter last, as `(C^2, A*B)` integer pairs. Centered
+/// sums: `A = (12, 2)`, `B = (20, 110)`, `C = (12, 4; 36, -2)`, hence
+/// `144/240`, `16/40`, `1296/1320`, `4/220`; the constant column has zero
+/// variance and reports zero by the zero-variance policy.
+const DESIGN_INDICES: [(f64, f64); 6] = [
+    (144.0, 240.0),
+    (16.0, 40.0),
+    (0.0, 1.0),
+    (1296.0, 1320.0),
+    (4.0, 220.0),
+    (0.0, 1.0),
+];
+
+/// Exponent triples that keep the scaled moments in the ordinary range.
+const SCALE_EXPONENTS_F32: [i32; 3] = [-40, 0, 40];
+const SCALE_EXPONENTS_F64: [i32; 3] = [-300, 0, 300];
+
+/// Run the full screening lifecycle at each power-of-two scale and return the
+/// reports, so the measured window computes values instead of discarding them.
+fn scaled_design_reports<T: RealField>(exponents: [i32; 3]) -> [[[T; 3]; 2]; 3] {
+    exponents.map(|exponent| {
+        let scale = T::ONE.scale_binary(exponent);
+        let mut screening = CorrelationScreening::<T, 3, 2>::new();
+        for (x0, x1) in DESIGN_OBSERVATIONS {
+            let (x0, x1) = (T::from_f64(x0), T::from_f64(x1));
+            screening.update_outputs(
+                &[x0 * scale, x1 * scale, T::ONE],
+                &[
+                    (x0 + T::from_f64(2.0) * x1) * scale,
+                    (T::from_f64(3.0) * x0 - x1) * scale,
+                ],
+            );
+        }
+        *screening
+            .report()
+            .expect("four observations")
+            .squared_correlations_by_output()
+    })
+}
+
+/// Relative bound between a reported index and the nearest `T` to its exact
+/// value `v`. With exact moments the report is `v(1 + theta)` where the
+/// finalization rounds three times (`C*C`, `A*B`, the quotient; the
+/// normalized path rounds the same three operations), so
+/// `|theta| <= gamma_3 = 3u/(1 - 3u)` with `u = EPSILON/2`. The reference
+/// `from_f64(C^2)/from_f64(A*B)` is one further rounded quotient of exact
+/// integers, `v(1 + theta0)` with `|theta0| <= u`, so the ratio of the two
+/// differs from one by at most `(gamma_3 + u)/(1 - u)`.
+fn relative_bound<T: RealField>() -> T {
+    let unit = T::EPSILON / T::from_f64(2.0);
+    let three = T::from_f64(3.0) * unit;
+    let gamma = three / (T::ONE - three);
+    (gamma + unit) / (T::ONE - unit)
+}
+
+fn assert_design_reports<T: RealField>(reports: &[[[T; 3]; 2]; 3]) {
+    for report in reports {
+        for (actual, (numerator, denominator)) in report.iter().flatten().zip(DESIGN_INDICES) {
+            let expected = T::from_f64(numerator) / T::from_f64(denominator);
+            assert!(
+                (*actual - expected).abs() <= expected * relative_bound::<T>(),
+                "{actual:?} != {expected:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn construction_updates_and_report_allocate_nothing() {
+    let (reports, allocations) = measure(|| {
+        (
+            scaled_design_reports::<f32>(SCALE_EXPONENTS_F32),
+            scaled_design_reports::<F32>(SCALE_EXPONENTS_F32),
+            scaled_design_reports::<f64>(SCALE_EXPONENTS_F64),
+            scaled_design_reports::<F64>(SCALE_EXPONENTS_F64),
+        )
+    });
+    assert_eq!(allocations, AllocationDelta::default());
+    assert_design_reports(&reports.0);
+    assert_design_reports(&reports.1);
+    assert_design_reports(&reports.2);
+    assert_design_reports(&reports.3);
 }
