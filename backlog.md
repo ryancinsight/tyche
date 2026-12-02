@@ -1,5 +1,8 @@
 # Tyche implementation backlog
 
+[Atlas v1 dependency backlog and release checklist](docs/atlas-v1-handoffs.md)
+
+
 <a id="tyche-correlation-range-002"></a>
 ## TYCHE-CORRELATION-RANGE-002 — Correlation range evidence [patch] — todo
 - priority: verification; milestone: M-uq-closure; needs: none; basis: `6c557638876e436ec89fbf94fdc6745b3f901639`.
