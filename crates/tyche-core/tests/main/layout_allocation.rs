@@ -5,13 +5,15 @@
 
 use core::mem::size_of;
 use core::num::NonZeroU32;
+use eunomia::{F32, F64, RealField};
 use mnemosyne::counting::{AllocationDelta, measure};
 use std::borrow::Cow;
 
 use tyche_core::{
-    Categorical, CategoryCount, Counter, Design, DigitalShift, DiscreteImportance, DiscreteWeights,
-    LatinHypercube, Moments, PopulationVariance, RuntimeSobol, Seed, Sobol, SobolDimensions,
-    SobolRange, SplitMix64, StandardNormal, Unscrambled, UserDomain, WeightedCategorical,
+    Categorical, CategoryCount, CorrelationScreening, Counter, Design, DigitalShift,
+    DiscreteImportance, DiscreteWeights, LatinHypercube, Moments, PopulationVariance, RuntimeSobol,
+    Seed, Sobol, SobolDimensions, SobolRange, SplitMix64, StandardNormal, Unscrambled, UserDomain,
+    WeightedCategorical,
 };
 
 #[test]
@@ -113,4 +115,70 @@ fn repeated_sampling_and_statistics_allocate_nothing() {
 
     assert_eq!(moments.count(), 128);
     assert_eq!(allocations, AllocationDelta::default());
+}
+
+/// Squared correlations of the sign-column design below, output-major: the
+/// responses `x0 + 2*x1` and `3*x0 - x1` over orthogonal balanced columns of
+/// equal variance give `(1/5, 4/5, 0)` and `(9/10, 1/10, 0)`.
+const DESIGN_INDICES: [f64; 6] = [0.2, 0.8, 0.0, 0.9, 0.1, 0.0];
+
+/// Rounding budget of four Welford updates and the final quotient, in units
+/// of native epsilon: a bounded number of roundings on well-conditioned
+/// laws stays within 32 epsilons at every power-of-two scale.
+const DESIGN_ROUNDING_EPSILONS: f64 = 32.0;
+
+/// Exponent triples that keep the scaled moments in the ordinary range.
+const SCALE_EXPONENTS_F32: [i32; 3] = [-40, 0, 40];
+const SCALE_EXPONENTS_F64: [i32; 3] = [-300, 0, 300];
+
+/// Run the full screening lifecycle at each power-of-two scale and return the
+/// reports, so the measured window computes values instead of discarding them.
+fn scaled_design_reports<T: RealField>(exponents: [i32; 3]) -> [[[T; 3]; 2]; 3] {
+    exponents.map(|exponent| {
+        let scale = T::ONE.scale_binary(exponent);
+        let mut screening = CorrelationScreening::<T, 3, 2>::new();
+        for (x0, x1) in [(-1.0, -1.0), (-1.0, 1.0), (1.0, -1.0), (1.0, 1.0)] {
+            let (x0, x1) = (T::from_f64(x0), T::from_f64(x1));
+            screening.update_outputs(
+                &[x0 * scale, x1 * scale, T::ONE],
+                &[
+                    (x0 + T::from_f64(2.0) * x1) * scale,
+                    (T::from_f64(3.0) * x0 - x1) * scale,
+                ],
+            );
+        }
+        *screening
+            .report()
+            .expect("four observations")
+            .squared_correlations_by_output()
+    })
+}
+
+fn assert_design_reports<T: RealField>(reports: &[[[T; 3]; 2]; 3]) {
+    let bound = T::from_f64(DESIGN_ROUNDING_EPSILONS) * T::EPSILON;
+    for report in reports {
+        for (actual, expected) in report.iter().flatten().zip(DESIGN_INDICES) {
+            assert!(
+                (*actual - T::from_f64(expected)).abs() <= bound,
+                "{actual:?} != {expected}"
+            );
+        }
+    }
+}
+
+#[test]
+fn construction_updates_and_report_allocate_nothing() {
+    let (reports, allocations) = measure(|| {
+        (
+            scaled_design_reports::<f32>(SCALE_EXPONENTS_F32),
+            scaled_design_reports::<F32>(SCALE_EXPONENTS_F32),
+            scaled_design_reports::<f64>(SCALE_EXPONENTS_F64),
+            scaled_design_reports::<F64>(SCALE_EXPONENTS_F64),
+        )
+    });
+    assert_eq!(allocations, AllocationDelta::default());
+    assert_design_reports(&reports.0);
+    assert_design_reports(&reports.1);
+    assert_design_reports(&reports.2);
+    assert_design_reports(&reports.3);
 }
