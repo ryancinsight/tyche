@@ -208,3 +208,7 @@ impl<T: RealField, const PARAMETERS: usize> CorrelationScreening<T, PARAMETERS, 
         self.update_outputs(parameters, &[response]);
     }
 }
+
+#[cfg(test)]
+#[path = "correlation_rounding_tests.rs"]
+mod rounding_tests;
