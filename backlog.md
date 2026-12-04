@@ -82,14 +82,13 @@
 - Scope: `README.md`, `crates/tyche/Cargo.toml`.
 - Next step: state the Git-dependency form in README and the manifest comment, then resolve it from a scratch consumer.
 
-<a id="tyche-docs-002"></a>
-## TYCHE-DOCS-002 — Book chapter on bootstrap and bagging [patch] — todo
-- priority: verification; milestone: M-uq-closure; needs: none; basis: `d499924114bc200082316e7af2e94a4b9417c755`.
-- Outcome: `docs/book/SUMMARY.md` lists no bootstrap or bagging page (`git grep -n -i -E 'bootstrap|bagging' -- docs/book` finds only `stack_position.md`). Add one chapter with a runnable example whose bagged mean is checked against an independent sum.
-- Outline: resampling with replacement and why the mean aggregation applies; the exact multiply-high reducer and the `(seed, replicate, draw)` address with replay under `SplitMix64::VERSION`; `Bootstrap::at` and allocation-free `fill_into`; the `TrainableModel` seam, `Fitted` ownership and the fit count; error variants; what the provider does not own (percentile policy).
-- Acceptance: the commands book CI runs pass: `cargo build --locked -p tyche-core`, then `mdbook test docs/book --library-path <cargo target dir>/mdbook-test-libs` (`.github/workflows/book-pages.yml:38-47` calls the pinned Atlas reusable workflow `book-pages.yml` with mdBook 0.5.4, toolchain 1.97.0). That library directory holds `tyche-core` and its dependencies, not the facade, so the example is `crates/tyche-core/examples/book_bagging.rs` importing `tyche_core` and comparing the bagged mean with the independent sum through `assert_eq!` (`cargo run -p tyche-core --example book_bagging` exits 0 and `git grep -c 'assert_eq!' -- crates/tyche-core/examples/book_bagging.rs` prints a positive count), included as `docs/book/examples/moments.md:14-16` includes `book_moments.rs`, in a fenced block that is not `ignore` (an `ignore` block passes without compiling); `SUMMARY.md` lists the chapter.
-- Scope: `docs/book/`, `crates/tyche-core/examples/`.
-- Next step: write the derivation first, then the example, then wire the include.
+<a id="tyche-gamma-3-dedup-001"></a>
+## TYCHE-GAMMA-3-DEDUP-001 — One gamma_3 bound for the correlation tests [patch] — todo
+- priority: verification; milestone: M-uq-closure; needs: none; basis: `0763c4b75b178f6d122cdb2dd8bec3df22610cd3`.
+- Outcome: the relative bound `gamma_3 = 3u/(1 - 3u)` is computed in two test files: `fn gamma_3` in `crates/tyche-core/src/statistics/sensitivity/correlation_rounding_tests.rs` (library unit tests) and `relative_bound` in `crates/tyche-core/tests/main/layout_allocation.rs` (integration harness, adds `(gamma + u)/(1 - u)`), plus the derivation prose in `crates/tyche-core/tests/main/correlation_range.rs`. The envelope doc of `correlation.rs` quotes `0.5 + 3.75 EPSILON` as exact where it is an approximation (`gamma_3 + u` over `1 - u`, about `3.75 EPSILON` once halved), and should say "about".
+- Acceptance: `git grep -n -E 'fn (gamma_3|relative_bound)' -- crates/tyche-core` prints one definition (two at the basis), both test files use it, and `git grep -n '3.75' -- crates/tyche-core/src` shows "about" on the envelope line. The lib unit tests and the integration harness cannot share a test-only helper without a public item, so the home is a decision recorded in the closing change: move the integration assertion into the lib tests, or document a public bound.
+- Scope: `crates/tyche-core/src/statistics/sensitivity/correlation.rs`, `crates/tyche-core/src/statistics/sensitivity/correlation_rounding_tests.rs`, `crates/tyche-core/tests/main/layout_allocation.rs`.
+- Next step: read both bound helpers, pick the home that needs no new public item, and replace the duplicate with a call to it.
 
 <a id="tyche-mutants-001"></a>
 ## TYCHE-MUTANTS-001 — Pin and run cargo-mutants on the bagging module [patch] — todo
