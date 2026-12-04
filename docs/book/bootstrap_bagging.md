@@ -27,9 +27,11 @@ accepted and from a fresh independent word stream otherwise. The \\(Z_i\\) are
 independent and uniform, and they equal Tyche's indices unless some of the
 \\(n\\) first words is rejected, so the total variation distance between the two
 laws is at most \\(n t / 2^{64} < nN / 2^{64}\\). For \\(N = n = 10^6\\) this is
-below \\(6 \cdot 10^{-8}\\). The bound is vacuous near \\(N = n = 2^{32}\\) and
-the coupling is large for \\(N = 2^{63} + 1\\), where \\(t = 2^{63} - 1\\) and
-about half of all words are rejected. The absence probability above is the
+below \\(6 \cdot 10^{-8}\\). The cruder bound \\(nN / 2^{64}\\) reaches 1 at
+\\(N = n = 2^{32}\\), where it says nothing, and \\(n t / 2^{64}\\) itself says
+nothing once \\(t\\) is large: \\(N = n = 3 \cdot 2^{31}\\) has \\(t = 2^{32}\\) and
+gives 1.5. The coupling is large for \\(N = 2^{63} + 1\\), where
+\\(t = 2^{63} - 1\\) and about half of all words are rejected. The absence probability above is the
 independent-draw figure: exact for power-of-two \\(N\\), and otherwise within
 \\(n t / 2^{64}\\) of it.
 
