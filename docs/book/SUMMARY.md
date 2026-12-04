@@ -8,5 +8,7 @@
 - [3. Online Moments](moments.md)
   - [Example: Moments](examples/moments.md)
 - [4. Sensitivity Screening](sensitivity.md)
+- [5. Bootstrap and Bagging](bootstrap_bagging.md)
+  - [Example: Bagging](examples/bagging.md)
 # Part III -- The Atlas Stack
-- [5. Position in the Stack](stack_position.md)
+- [6. Position in the Stack](stack_position.md)
