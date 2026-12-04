@@ -2,37 +2,27 @@
 
 [Atlas v1 dependency backlog and release checklist](docs/atlas-v1-handoffs.md)
 
-<a id="tyche-correlation-range-002"></a>
-## TYCHE-CORRELATION-RANGE-002 — Correlation range evidence [patch] — todo
-- priority: verification; milestone: M-uq-closure; needs: none; basis: `6c557638876e436ec89fbf94fdc6745b3f901639`.
-- Outcome: draft ADR and `report` benchmark for the repair merged as `ddde0f81`, which release commit `c49c984f` (0.5.0) contains. Neither adds a public contract, so the class is [patch]. The Accepted flip is TYCHE-ADR-0007-ACCEPT; nothing here waits on it.
-- ADR: `docs/adr/0007-correlation-provider-release-boundary.md`, `Status: Proposed`, with its index row. Source text: `docs/adr/0006-correlation-provider-release-boundary.md` at `refs/pull/117/head`, rewritten to the as-built facts (0.5.0 published at `c49c984f`, Eunomia 0.12 per ADR 0008), plus the numerical contract of `docs/correlation-range.md` there (absent on main). The module doc of `correlation_rounding_tests.rs` states the forward-error contract (three roundings, `gamma_3`, half a least-subnormal unit); the ADR gives it a durable home.
-- Benchmark: a Criterion group over `CorrelationScreening::report` at one and several outputs under `crates/tyche-core/benches/`, whose timed closure calls `report` and returns its result through `black_box`, with a stored baseline and a passing single-iteration smoke. Stored baseline: the stack's benchmark methodology keeps Criterion baselines with the change and attaches results to the PR; the tree holds no baseline convention (`git grep -n -i baseline -- crates docs .config` names only prose), so the first group fixes the location and format; the group and its smoke do not wait on it.
-- Evidence at the basis: `docs/adr/README.md` lists no 0007; `benches/counter_sampling.rs` has no `report` group.
-- Scope: `docs/adr/`, `crates/tyche-core/benches/`.
-- Next step: the benchmark group and its smoke first, then the ADR.
-
 <a id="tyche-stable-qualification"></a>
 ## TYCHE-STABLE-QUALIFICATION — tyche stable-release qualification [major] — todo
 - priority: verification; milestone: M-uq-closure (a non-feature item takes the current milestone; its entries run on through M-study-schema and M-1.0); basis: `d499924114bc200082316e7af2e94a4b9417c755`.
 - Outcome: Close the durable study contract after the 0.5.0 Core release. Follow the [release scope](docs/adr/0006-release-scope-1-0.md) and [milestone exits](backlog/milestones.md). Planning targets for `tyche-core` are 0.5.1 only for compatible repairs, cut from a branch at `tyche-core-v0.5.0` because `main` holds the unreleased [minor] seam (`CHANGELOG.md` `## Unreleased`), then 0.6.0 (M-uq-closure), 0.7.0 (M-study-schema), then 1.0.0. Verification alone can advance the current version.
 - Acceptance and sequence: the entries below, in order. Representative manifest `tyche-core 0.5.0`; target 1.0.0.
-- [ ] [patch] Depends on TYCHE-CORRELATION-RANGE-002; a `needs:` line would park the other entries. Reconcile the released Core receipt with it: confirm independently that the correlation repair merged as `ddde0f81` is in the released source and replay the deterministic stream and UQ value oracles.
+- [ ] [patch] Reconcile the released Core receipt: confirm independently that the correlation repair merged as `ddde0f81` is in the released source and replay the deterministic stream and UQ value oracles.
 - [ ] [minor] Exercise the versioned metadata and payload schema through the real Consus adapter. Recover a complete study by manifest and reject missing, reordered or corrupted payloads as its contract requires.
 - [ ] [major] Verify the Core registry endpoint and private adapter boundaries, owned RNG reference cases and the clean study consumer before the stable API freeze.
 - [ ] [patch] **0.5.1 only for compatible repairs, cut from a branch at `tyche-core-v0.5.0`.** Replay the correlation-range case at both endpoints and trace the candidate’s random stream from its recorded seed. Review any changed rejection contract against the board’s major classification. [Source and baseline](gap_audit.md#incremental-release-baseline).
 - [ ] [minor] **0.7.0.** Persist a complete study with the Consus adapter and recover it by manifest. Compare metadata, array shape, payload bytes and sampled values, then check missing or corrupted payload handling.
 - [ ] [major] **1.0.0-beta.1 → 1.0.0-rc.1 → 1.0.0.** Freeze the supported surface at beta. An independent study reader, the example `crates/tyche/examples/study_reader.rs`, `assert_eq!`s the recovered results with the recorded ones and exits nonzero on an inconsistent archive (the file is absent at the basis). Keep private adapters on their declared channel. Repeat the applicable exits on the exact RC before stable promotion. Run the [release scope](docs/adr/0006-release-scope-1-0.md) exits and attach reviewed, exact-revision evidence for this member’s [Atlas qualification criteria](https://github.com/ryancinsight/atlas/blob/17b0124a7548ad81e817284afc5cb115c1d1bc78/docs/parity/repositories.json).
 - Scope: `gap_audit.md`, `CHANGELOG.md`, `docs/adr/`, `crates/tyche-core/tests/main/stream_vectors.rs`, `crates/tyche-consus/`, `crates/tyche/examples/reproducible_study.rs`, `crates/tyche/examples/study_reader.rs`, `.github/workflows/rust-release.yml`.
-- Next step: the registry-endpoint and private-adapter checks of the third entry run now against the `publish` keys and `rust-release.yml`; entry 1 follows TYCHE-CORRELATION-RANGE-002; entries 2 and 5 exercise the schema that TYCHE-005 adds.
+- Next step: the registry-endpoint and private-adapter checks of the third entry run now against the `publish` keys and `rust-release.yml`; entries 2 and 5 exercise the schema that TYCHE-005 adds.
 
 <a id="tyche-adr-0007-accept"></a>
 ## TYCHE-ADR-0007-ACCEPT — Accept the correlation release-boundary ADR [patch] — blocked
-- priority: verification; milestone: M-uq-closure; needs: TYCHE-CORRELATION-RANGE-002; basis: `7ca7f7276ff4dbafb59e1124cf167e0a2a2c092c`.
+- priority: verification; milestone: M-uq-closure; needs: none; basis: `96a98202ed92674e30a907b09f91d9582cb46000`.
 - Outcome: ADR 0007 moves from Proposed to Accepted and its index row follows.
 - Blocker: the hold recorded in `backlog.md` at `refs/pull/117/head`: "ADR 0006 remains Proposed until the owner-led provider/consumer sequence is qualified". There "ADR 0006" is the correlation ADR now numbered 0007; on main ADR 0006 is the 1.0 release scope, a different document.
 - Question to the owner: is the owner-led provider/consumer sequence qualified, so ADR 0007 may be Accepted?
-- Assumption meanwhile: ADR 0007 stays Proposed; the work in TYCHE-CORRELATION-RANGE-002 proceeds and waits on nothing here.
+- Assumption meanwhile: ADR 0007 stays Proposed.
 - Re-open trigger: the owner's answer recorded in `gap_audit.md`. On yes, set `Status: Accepted` and regenerate the index; on no, record the unmet step there and keep the ADR Proposed.
 - Acceptance: ADR 0007 reads `Status: Accepted` and `docs/adr/README.md` lists it Accepted; `python scripts/adr-index.py check --directory docs/adr` passes from an Atlas checkout.
 - Scope: `docs/adr/0007-correlation-provider-release-boundary.md`, `docs/adr/README.md`.

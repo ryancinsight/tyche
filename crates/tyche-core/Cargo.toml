@@ -24,6 +24,10 @@ criterion.workspace = true
 name = "counter_sampling"
 harness = false
 
+[[bench]]
+name = "correlation_report"
+harness = false
+
 [features]
 default = ["std"]
 std = ["eunomia/std"]
