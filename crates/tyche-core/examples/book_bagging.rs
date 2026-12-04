@@ -76,6 +76,19 @@ fn bag(members: u32) -> (f64, f64) {
     (predicted, mean)
 }
 
+/// Bound on `|bagged mean - reference mean|` for `members` nonnegative
+/// predictions, every value the running-mean recurrence forms being at most
+/// `largest` and the reference one rounded quotient of an exact sum.
+///
+/// Each step of `m += (v - m) / k` rounds three times (difference, quotient,
+/// sum) and adds at most `(2 + u/2) u L` for `k >= 2`, the first step being
+/// exact, so the mean errs by at most `(M - 1)(2 + u/2) u L`; the reference
+/// adds `u L`. With `u = EPSILON / 2` the total is at most `2 M u L`, which
+/// is `M * EPSILON * L` (chapter section "Rounding of the mean").
+fn mean_error_bound(members: u32, largest: f64) -> f64 {
+    f64::from(members) * f64::EPSILON * largest
+}
+
 fn main() {
     assert_eq!(SplitMix64::VERSION.get(), 1, "replay boundary");
 
@@ -95,12 +108,10 @@ fn main() {
     assert_eq!(predicted.to_bits(), mean.to_bits());
     println!("2 members: {predicted}");
 
-    // Eight members: the running mean divides by 3, 5, 6 and 7. The distance
-    // from the independent mean is below 4 * members * EPSILON * largest
-    // prediction (the bound derived in the chapter), and no prediction
-    // exceeds the largest observation.
+    // Eight members: the running mean divides by 3, 5, 6 and 7, and the
+    // distance from the independent mean obeys the chapter's derived bound.
     let largest = f64::from(*DATA.iter().max().expect("non-empty"));
     let (predicted, mean) = bag(8);
-    assert!((predicted - mean).abs() <= 4.0 * 8.0 * f64::EPSILON * largest);
+    assert!((predicted - mean).abs() <= mean_error_bound(8, largest));
     println!("8 members: {predicted}");
 }

@@ -80,12 +80,12 @@
 - Next step: state the Git-dependency form in README and the manifest comment, then resolve it from a scratch consumer.
 
 <a id="tyche-gamma-3-dedup-001"></a>
-## TYCHE-GAMMA-3-DEDUP-001 — One gamma_3 bound for the correlation tests [patch] — todo
-- priority: verification; milestone: M-uq-closure; needs: none; basis: `7d0c3370e7cb3b847b5fe7bd84f73cb483364813`.
-- Outcome: the relative bound `gamma_3 = 3u/(1 - 3u)` is computed in two test files: `fn gamma_3` in `crates/tyche-core/src/statistics/sensitivity/correlation_rounding_tests.rs` (library unit tests) and `relative_bound` in `crates/tyche-core/tests/main/layout_allocation.rs` (integration harness, adds `(gamma + u)/(1 - u)`), plus the derivation prose in `crates/tyche-core/tests/main/correlation_range.rs`. The envelope doc at `correlation_rounding_tests.rs:36` states `0.5 + 3.75 EPSILON` as exact where it is a first-order figure, and should say "about".
-- Acceptance: `git grep -n -E 'fn (gamma_3|relative_bound)' -- crates/tyche-core` prints one definition (two at the basis), both test files use it, and `git grep -n '3.75' -- crates/tyche-core/src` shows "about" on its line. The lib unit tests and the integration harness cannot share a test-only helper without a public item, so the home is a decision recorded in the closing change: move the integration assertion into the lib tests, or document a public bound.
-- Scope: `crates/tyche-core/src/statistics/sensitivity/correlation.rs`, `crates/tyche-core/src/statistics/sensitivity/correlation_rounding_tests.rs`, `crates/tyche-core/tests/main/layout_allocation.rs`.
-- Next step: read both bound helpers, pick the home that needs no new public item, and replace the duplicate with a call to it.
+## TYCHE-GAMMA-3-DEDUP-001 — One rounding-bound helper per test compilation unit [patch] — todo
+- priority: tightening; milestone: M-uq-closure; needs: none; basis: `ed52e50a5c27bbafa5b2acdb7ed6693c1a339f3e`.
+- Outcome: the relative rounding bound of the correlation tests is computed three times. `fn gamma_3` (`3u/(1 - 3u)`) in `crates/tyche-core/src/statistics/sensitivity/correlation_rounding_tests.rs:26`; `fn gamma<T: RealField>(roundings: i64)` (`k u/(1 - k u)`) in `crates/tyche-core/tests/main/correlation_range.rs:90`, called at `:271` (`gamma(4)`), `:310` and `:349` (`gamma(3)`); `fn relative_bound` (`(gamma_3 + u)/(1 - u)`) in `crates/tyche-core/tests/main/layout_allocation.rs:177`. The last two sit in one harness, so `layout_allocation.rs` can call `gamma` today; the unit tests under `src/` cannot reach `tests/`. Also, `correlation_rounding_tests.rs:36` states `0.5 + 3.75 EPSILON` as exact where it is a first-order figure and should say "about".
+- Acceptance: `git grep -n -E 'fn (gamma|gamma_3|relative_bound)\b' -- crates/tyche-core/tests` prints one definition (two at the basis) and the same grep over `crates/tyche-core/src` prints at most one (one at the basis); `git grep -n 'about 0.5 + 3.75' -- crates/tyche-core/src` prints the doc line. A harness helper `relative_bound` built on the one `gamma` removes the second harness definition; the unit-test definition stays unless those tests move into the harness, a choice the closing change records.
+- Scope: `crates/tyche-core/src/statistics/sensitivity/correlation_rounding_tests.rs`, `crates/tyche-core/tests/main/correlation_range.rs`, `crates/tyche-core/tests/main/layout_allocation.rs`.
+- Next step: make `relative_bound` call the harness `gamma`, then decide whether the unit tests move into the harness.
 
 <a id="tyche-mutants-001"></a>
 ## TYCHE-MUTANTS-001 — Pin and run cargo-mutants on the bagging module [patch] — todo
