@@ -138,9 +138,12 @@ impl<T: RealField, const N: usize> Covariance<T, N> {
             *self = other;
             return Ok(());
         }
-        self.combine(other.count, &other.origin, &other.mean_offset, |row, col| {
-            other.sums[row][col]
-        })
+        self.combine(
+            other.count,
+            &other.origin,
+            &other.mean_offset,
+            |row, col| other.sums[row][col],
+        )
     }
 
     // Statically dispatched access to the right-hand cross-products lets
