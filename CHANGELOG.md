@@ -24,6 +24,8 @@
 
 ### Fixed
 
+- [patch] Share the correlation rounding-bound helper within the integration test harness; retain the private unit-test witness and clarify its first-order midpoint approximation.
+
 - [patch] Use centered population moments for the Sobol denominator. Small response differences now survive a large common offset in both supported precisions.
 
 ### Changed
