@@ -47,6 +47,10 @@ All boxes are intentionally open until evidence on an exact reviewed revision ex
 
 Counter parity regression: [#175](https://github.com/ryancinsight/tyche/pull/175) `bcebf119fd5800cd50d9be24a135901a22973159` → `9c724a54cb7cef234c3e1aee4c69f76f36942fb5`. [Native mutation job](https://github.com/ryancinsight/tyche/actions/runs/47573392315/job/145841140110) verifies both even-step failures even with regenerated replay vectors; restored source passes. No production code or replay change. Exact locked nextest selection and merged-head verification remain open; no milestone closure.
 
+Bagging retained-state access: [#177](https://github.com/ryancinsight/tyche/pull/177) merged after [native red/green](https://github.com/ryancinsight/tyche/actions/runs/47575082018/job/145846449208) and CI; red E0599, green exact Cargo test, no prediction or allocation change. The named locked nextest receipt remains open.
+
+Covariance candidate [#174](https://github.com/ryancinsight/tyche/pull/174) is **not merged or a release qualification**. NIST NumAcc1 sample variance 1 fails [test-only predecessor](https://github.com/ryancinsight/tyche/actions/runs/47575375715/job/145847368183); [corrected head verify](https://github.com/ryancinsight/tyche/actions/runs/47575479870/job/145847688752) passes 83 tests and 19 doctests, including four-scalar cancellation and allocation witnesses and executable covariance example. Additional state N scalars; comparative timing, exact locked nextest and remaining gates outstanding.
+
 ## Evidence ledger (append one row per completed patch/minor/pre-release)
 
 | Package/version | Base/head | Tests/oracle & results | Platform/features | Consumer lock/receipt | Perf/memory | Review/CI |
