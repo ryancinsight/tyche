@@ -58,7 +58,7 @@ impl core::error::Error for CovarianceError {}
 /// updates allocate no heap memory. The accumulator is intended for small,
 /// fixed-width observations, not arbitrary-size dense matrices.
 ///
-/// Counts use the same scalar conversion as [super::Moments]. Arithmetic is
+/// Counts use the same scalar conversion as [`super::Moments`]. Arithmetic is
 /// performed in T; ill-conditioned data can lose precision. This contract
 /// rejects nonfinite intermediates and nonzero rank-one terms that round to
 /// zero, rather than silently returning a corrupted estimate. It does not
