@@ -47,6 +47,9 @@
 
 ### Added
 
+- [minor] Expose retained `BaggedModel::fitted_members` for any trainable-model
+  target; only mean prediction requires `RealField`. No change to fitting,
+  state layout, resample order or prediction arithmetic.
 - [minor] Trainable-model seam for ensemble bagging: `TrainableModel` fits on
   a resample and returns retained trained state, `Bagging` fits one model per
   `Bootstrap` replicate, and `BaggedModel::predict` averages the retained
