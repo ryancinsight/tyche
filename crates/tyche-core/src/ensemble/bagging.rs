@@ -96,13 +96,15 @@ pub struct BaggedModel<'model, M: TrainableModel<T>, T> {
     scalar: PhantomData<fn() -> T>,
 }
 
-impl<M: TrainableModel<T>, T: RealField> BaggedModel<'_, M, T> {
+impl<M: TrainableModel<T>, T> BaggedModel<'_, M, T> {
     /// Trained state of each member in replicate order.
     #[must_use]
     pub fn fitted_members(&self) -> &[M::Fitted] {
         &self.fitted
     }
+}
 
+impl<M: TrainableModel<T>, T: RealField> BaggedModel<'_, M, T> {
     /// Mean of the members' predictions in replicate order.
     ///
     /// # Errors
