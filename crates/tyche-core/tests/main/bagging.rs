@@ -420,3 +420,34 @@ fn prediction_failure_propagates_from_the_first_member() {
     prediction_failure_is_the_first_rejecting_member::<F32>();
     prediction_failure_is_the_first_rejecting_member::<F64>();
 }
+
+#[test]
+fn fitted_members_are_readable_for_a_target_without_real_field() {
+    // Deliberately no derives: Label is not RealField, Copy, Debug, or Eq.
+    struct Label;
+    struct IndexModel;
+
+    impl TrainableModel<Label> for IndexModel {
+        type Observation = ();
+        type Input = ();
+        type Fitted = usize;
+        type Error = core::convert::Infallible;
+
+        fn fit(&self, _: &[()], resample: &[usize]) -> Result<usize, Self::Error> {
+            Ok(resample.iter().sum())
+        }
+
+        fn predict(&self, _: &usize, (): &()) -> Result<Label, Self::Error> {
+            Ok(Label)
+        }
+    }
+
+    let design = Bootstrap::<SplitMix64>::new(5, 4).expect("positive sizes");
+    let bagged = Bagging::new(design, NonZeroU32::new(MEMBERS).expect("positive"))
+        .fit(&IndexModel, SEED, &[(); 5])
+        .expect("infallible fit");
+    let expected: Vec<usize> = (0..u64::from(MEMBERS))
+        .map(|replicate| (0..4).map(|draw| design.at(SEED, replicate, draw)).sum())
+        .collect();
+    assert_eq!(bagged.fitted_members(), expected.as_slice());
+}
