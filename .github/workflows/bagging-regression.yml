@@ -1,0 +1,42 @@
+name: Bagging retained-state regression qualification
+
+on:
+  pull_request:
+    paths:
+      - crates/tyche-core/src/ensemble/bagging.rs
+      - crates/tyche-core/tests/main/bagging.rs
+      - .github/workflows/bagging-regression.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  retained-state-red-green:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@a5f673d0ba8626c3977bb416a1612774bc82181b
+      - name: Compile the test-only predecessor and verify corrected API
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$(mktemp -d)"
+          lane="$root/red"
+          git worktree add --detach "$lane" 466914209414156a181cda0e8c6c37833c75d924
+          trap 'git worktree remove --force "$lane"; rm -rf "$root"' EXIT
+          export CARGO_TARGET_DIR="$root/target"
+          witness=bagging::fitted_members_are_readable_for_a_target_without_real_field
+          if (cd "$lane" && cargo test -p tyche-core --locked --all-features --test main "$witness" -- --exact) >"$root/red.log" 2>&1; then
+            echo "Test-only predecessor unexpectedly compiled" >&2
+            exit 1
+          fi
+          cat "$root/red.log"
+          grep -F 'error[E0599]' "$root/red.log"
+          grep -F 'fitted_members' "$root/red.log"
+          grep -F 'RealField' "$root/red.log"
+          cargo test -p tyche-core --locked --all-features --test main "$witness" -- --exact | tee "$root/green.log"
+          grep -F "test $witness ... ok" "$root/green.log"
