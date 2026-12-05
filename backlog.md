@@ -121,7 +121,7 @@
 - Acceptance: `git grep -n 'version = "0.4"' -- README.md crates/tyche/Cargo.toml` is empty, README states the Git dependency a consumer of the current facade uses, and the README example compiles in a clean consumer crate outside the workspace that depends on that source: `cargo generate-lockfile`, then `cargo check --locked` there (`--locked` alone fails in a fresh crate, which has no lock). Hypothesis, not run: a `version = "0.2"` edit fails the last clause.
 - Choice: the Git dependency is the recommended option (reversible, within Change authority). The alternatives are a facade release under release authority (publishing is authority-gated) or removing the facade from consumer guidance.
 - Scope: `README.md`, `crates/tyche/Cargo.toml`.
-- Next step: state the Git-dependency form in README and the manifest comment, then resolve it from a scratch consumer.
+- Next step: the documentation candidate distinguishes the published Core from the private Git facade; qualify both in fresh external consumer crates using the README example, record locks and exact source. Do not close this item on documentation review alone.
 
 <a id="tyche-gamma-3-dedup-001"></a>
 ## TYCHE-GAMMA-3-DEDUP-001 — One rounding-bound helper per test compilation unit [patch] — todo
