@@ -28,7 +28,9 @@ jobs:
           lane="$root/red"
           git worktree add --detach "$lane" 466914209414156a181cda0e8c6c37833c75d924
           trap 'git worktree remove --force "$lane"; rm -rf "$root"' EXIT
-          export CARGO_TARGET_DIR="$root/target"
+          # Worktrees share package identity; isolate artifacts so the red build
+          # cannot supply a stale library to the green compile.
+          export CARGO_TARGET_DIR="$root/red-target"
           witness=bagging::fitted_members_are_readable_for_a_target_without_real_field
           if (cd "$lane" && cargo test -p tyche-core --locked --all-features --test main "$witness" -- --exact) >"$root/red.log" 2>&1; then
             echo "Test-only predecessor unexpectedly compiled" >&2
@@ -38,5 +40,6 @@ jobs:
           grep -F 'error[E0599]' "$root/red.log"
           grep -F 'fitted_members' "$root/red.log"
           grep -F 'RealField' "$root/red.log"
+          export CARGO_TARGET_DIR="$root/green-target"
           cargo test -p tyche-core --locked --all-features --test main "$witness" -- --exact | tee "$root/green.log"
           grep -F "test $witness ... ok" "$root/green.log"
