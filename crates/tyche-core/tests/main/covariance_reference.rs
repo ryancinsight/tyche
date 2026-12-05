@@ -1,0 +1,120 @@
+//! Independent integer and floating-point witnesses for streaming covariance.
+
+use eunomia::{F32, F64, RealField};
+use mnemosyne::counting::{AllocationDelta, measure};
+use tyche_core::{Covariance, CovarianceError, PopulationVariance, SampleVariance};
+
+fn exact_matrix<T: RealField>() {
+    // Mean (2,1,7), centered rows (-1,1,0),(1,-1,0),(0,0,0),(0,0,0).
+    // The exact cross-product matrix is [[2,-2,0],[-2,2,0],[0,0,0]].
+    let rows = [[1.0, 2.0, 7.0], [3.0, 0.0, 7.0], [2.0, 1.0, 7.0], [2.0, 1.0, 7.0]];
+    let mut covariance = Covariance::<T, 3>::new();
+    let mut left = Covariance::<T, 3>::new();
+    let mut right = Covariance::<T, 3>::new();
+    for (index, row) in rows.into_iter().enumerate() {
+        let row = row.map(T::from_f64);
+        covariance.update(&row).expect("finite observation");
+        if index < 2 {
+            left.update(&row).expect("finite observation");
+        } else {
+            right.update(&row).expect("finite observation");
+        }
+    }
+    left.merge(right).expect("representable merge");
+    assert!(covariance == left);
+    assert!(covariance.mean().expect("nonempty") == [2.0, 1.0, 7.0].map(T::from_f64));
+    let expected = [[2.0, -2.0, 0.0], [-2.0, 2.0, 0.0], [0.0; 3]];
+    let population = covariance.covariance::<PopulationVariance>().expect("defined");
+    let sample = covariance.covariance::<SampleVariance>().expect("defined");
+    for (row, values) in expected.iter().enumerate() {
+        for (col, &value) in values.iter().enumerate() {
+            assert!(population[row][col] == T::from_f64(value / 4.0));
+            assert!(sample[row][col] == T::from_f64(value) / T::from_f64(3.0));
+        }
+    }
+    assert!(covariance.pearson(0, 1).expect("defined") == -T::ONE);
+    assert_eq!(covariance.pearson(0, 2).err(), Some(CovarianceError::UndefinedCorrelation));
+}
+
+#[test]
+fn analytic_covariance_matrix_all_four_scalars() {
+    exact_matrix::<f32>();
+    exact_matrix::<f64>();
+    exact_matrix::<F32>();
+    exact_matrix::<F64>();
+}
+
+#[test]
+fn large_offsets_and_partition_merge_preserve_small_spread() {
+    let origin = 2.0_f64.powi(40);
+    // Two equal-sized partitions with different means. Exact centered sum:
+    // [-3,-1,1,3] has squared sum 20; second coordinate = -2 * first.
+    let mut left = Covariance::<f64, 2>::new();
+    let mut right = Covariance::<f64, 2>::new();
+    for offset in [-3.0, -1.0] {
+        left.update(&[origin + offset, origin - 2.0 * offset]).expect("finite");
+    }
+    for offset in [1.0, 3.0] {
+        right.update(&[origin + offset, origin - 2.0 * offset]).expect("finite");
+    }
+    left.merge(right).expect("finite");
+    assert_eq!(left.mean().expect("defined").map(f64::to_bits), [origin.to_bits(); 2]);
+    let matrix = left.covariance::<PopulationVariance>().expect("defined");
+    assert_eq!(matrix.map(|row| row.map(f64::to_bits)), [[5.0_f64, -10.0], [-10.0, 20.0]].map(|row| row.map(f64::to_bits)));
+}
+
+#[test]
+fn invalid_updates_and_overflow_leave_previous_state_unchanged() {
+    let mut covariance = Covariance::<f64, 2>::new();
+    assert_eq!(covariance.mean().err(), Some(CovarianceError::InsufficientSamples(tyche_core::InsufficientSamples::new(1, 0))));
+    covariance.update(&[1.0, 2.0]).expect("finite");
+    assert_eq!(covariance.covariance::<SampleVariance>().err(), Some(CovarianceError::InsufficientSamples(tyche_core::InsufficientSamples::new(2, 1))));
+    let before = covariance;
+    assert_eq!(covariance.update(&[0.0, f64::NAN]), Err(CovarianceError::NonFiniteObservation { coordinate: 1 }));
+    assert_eq!(covariance, before);
+    assert_eq!(covariance.update(&[1e200, 2.0]), Err(CovarianceError::Unrepresentable));
+    assert_eq!(covariance, before);
+    assert_eq!(covariance.pearson(0, 2).err(), Some(CovarianceError::IndexOutOfBounds));
+
+    let mut empty = Covariance::<f64, 0>::new();
+    assert_eq!(empty.update(&[]), Err(CovarianceError::EmptyDimension));
+
+    let mut constant = Covariance::<f64, 1>::new();
+    constant.update(&[0.0]).expect("finite");
+    for _ in 0..63 {
+        constant.merge(constant).expect("count fits");
+    }
+    assert_eq!(constant.count(), 1_u64 << 63);
+    let before = constant;
+    assert_eq!(constant.merge(constant), Err(CovarianceError::CountOverflow));
+    assert_eq!(constant, before);
+}
+
+#[test]
+fn signed_correlation_preserves_finite_moments_at_extreme_scales() {
+    for exponent in [-500, 500] {
+        let scale = 2.0_f64.powi(exponent);
+        let mut covariance = Covariance::<f64, 2>::new();
+        covariance.update(&[-scale, scale]).expect("finite");
+        covariance.update(&[scale, -scale]).expect("finite");
+        assert_eq!(covariance.pearson(0, 1).expect("defined").to_bits(), (-1.0_f64).to_bits());
+        let expected = scale * scale;
+        assert_eq!(covariance.covariance::<PopulationVariance>().expect("defined")[0][0].to_bits(), expected.to_bits());
+    }
+}
+
+#[test]
+fn covariance_streaming_and_finalization_allocate_nothing() {
+    let mut covariance = Covariance::<f64, 2>::new();
+    let (matrix, allocations) = measure(|| {
+        for i in 0..128 {
+            let value = f64::from(i);
+            covariance.update(&[value, -value]).expect("finite");
+        }
+        covariance.covariance::<PopulationVariance>().expect("defined")
+    });
+    // Var of integers 0..127 = (128²-1)/12 = 1365.25.
+    assert_eq!(matrix[0][0].to_bits(), 1365.25_f64.to_bits());
+    assert_eq!(matrix[0][1].to_bits(), (-1365.25_f64).to_bits());
+    assert_eq!(allocations, AllocationDelta::default());
+}

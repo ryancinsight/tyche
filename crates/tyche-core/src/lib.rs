@@ -36,7 +36,8 @@ pub use sampling::{
     WeightError, WeightedCategorical,
 };
 pub use statistics::{
-    CorrelationKind, CorrelationScreening, ElementaryEffects, ElementaryEffectsError,
+    CorrelationKind, CorrelationScreening, Covariance, CovarianceError, ElementaryEffects,
+    ElementaryEffectsError,
     InsufficientSamples, Moments, MorrisKind, MorrisReport, MorrisScreening, OnlineEstimator,
     PopulationVariance, Report, SampleVariance, SensitivityKind, SensitivityReport, SobolIndices,
     SobolKind, SobolReport, VariancePolicy,

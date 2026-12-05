@@ -22,6 +22,13 @@
 
 ## Unreleased
 
+### Added
+
+- [minor] Checked fixed-width streaming covariance with transactional updates,
+  Chan partition merging, explicit denominator policies and signed Pearson
+  correlation; typed nonfinite, insufficient-sample and arithmetic failures.
+  Independent integer, large-offset, range and allocation regressions.
+
 ### Fixed
 
 - [patch] Use centered population moments for the Sobol denominator. Small response differences now survive a large common offset in both supported precisions.

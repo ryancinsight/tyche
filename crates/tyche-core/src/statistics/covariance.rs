@@ -1,0 +1,287 @@
+//! Checked streaming covariance for fixed-width observations.
+
+use super::{InsufficientSamples, VariancePolicy, count_as};
+use core::fmt;
+use eunomia::RealField;
+
+/// Failure of a covariance operation. Failed updates and merges leave state unchanged.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CovarianceError {
+    /// An observation must have at least one coordinate.
+    EmptyDimension,
+    /// A supplied observation coordinate is not finite.
+    NonFiniteObservation {
+        /// Zero-based coordinate.
+        coordinate: usize,
+    },
+    /// The observation count cannot be represented in u64.
+    CountOverflow,
+    /// An intermediate or result cannot be represented in the selected scalar.
+    Unrepresentable,
+    /// A requested statistic has too few observations.
+    InsufficientSamples(InsufficientSamples),
+    /// Correlation requires positive variance in both coordinates.
+    UndefinedCorrelation,
+    /// A requested coordinate is outside the observation width.
+    IndexOutOfBounds,
+}
+
+impl fmt::Display for CovarianceError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::EmptyDimension => formatter.write_str("covariance requires a nonempty observation"),
+            Self::NonFiniteObservation { coordinate } => {
+                write!(formatter, "nonfinite observation at coordinate {coordinate}")
+            }
+            Self::CountOverflow => formatter.write_str("covariance count overflow"),
+            Self::Unrepresentable => formatter.write_str("covariance arithmetic out of range"),
+            Self::InsufficientSamples(error) => fmt::Display::fmt(error, formatter),
+            Self::UndefinedCorrelation => formatter.write_str("correlation requires positive variance"),
+            Self::IndexOutOfBounds => formatter.write_str("covariance coordinate out of bounds"),
+        }
+    }
+}
+
+impl core::error::Error for CovarianceError {}
+
+/// Online mean vector and symmetric centered cross-products.
+///
+/// Uses a rank-one Welford/Chan recurrence, never subtracting raw second
+/// moments from squared means. State and transactional scratch are O(N²);
+/// updates allocate no heap memory. The accumulator is intended for small,
+/// fixed-width observations, not arbitrary-size dense matrices.
+///
+/// Counts use the same scalar conversion as [super::Moments]. Arithmetic is
+/// performed in T; ill-conditioned data can lose precision. This contract
+/// rejects nonfinite intermediates and nonzero rank-one terms that round to
+/// zero, rather than silently returning a corrupted estimate. It does not
+/// promise to recover results when the centered sums themselves exceed T's
+/// range, nor guarantee bitwise equality across partition order.
+#[must_use]
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Covariance<T, const N: usize> {
+    count: u64,
+    mean: [T; N],
+    sums: [[T; N]; N],
+}
+
+impl<T: RealField, const N: usize> Default for Covariance<T, N> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl<T: RealField, const N: usize> Covariance<T, N> {
+    /// Construct an empty accumulator.
+    pub fn new() -> Self {
+        Self {
+            count: 0,
+            mean: [T::ZERO; N],
+            sums: [[T::ZERO; N]; N],
+        }
+    }
+
+    /// Number of accepted observations.
+    #[must_use]
+    pub const fn count(&self) -> u64 {
+        self.count
+    }
+
+    /// Add one paired observation.
+    ///
+    /// # Errors
+    ///
+    /// Rejects empty width, nonfinite input, count overflow or unrepresentable
+    /// arithmetic. The previous accumulator remains unchanged on failure.
+    pub fn update(&mut self, observation: &[T; N]) -> Result<(), CovarianceError> {
+        if N == 0 {
+            return Err(CovarianceError::EmptyDimension);
+        }
+        for (coordinate, value) in observation.iter().enumerate() {
+            if !value.is_finite() {
+                return Err(CovarianceError::NonFiniteObservation { coordinate });
+            }
+        }
+        let mut singleton = Self::new();
+        singleton.count = 1;
+        singleton.mean = *observation;
+        self.merge(singleton)
+    }
+
+    /// Merge another accumulator with Chan's centered-product identity.
+    ///
+    /// # Errors
+    ///
+    /// Rejects count overflow or unrepresentable arithmetic; no state changes
+    /// are committed until every coordinate and cross-product is valid.
+    pub fn merge(&mut self, other: Self) -> Result<(), CovarianceError> {
+        if other.count == 0 {
+            return Ok(());
+        }
+        if self.count == 0 {
+            *self = other;
+            return Ok(());
+        }
+        let combined = self
+            .count
+            .checked_add(other.count)
+            .ok_or(CovarianceError::CountOverflow)?;
+        let ratio = count_as::<T>(other.count) / count_as::<T>(combined);
+        let weight = count_as::<T>(self.count) * ratio;
+        let mut candidate = *self;
+        let mut delta = [T::ZERO; N];
+        for (coordinate, difference) in delta.iter_mut().enumerate() {
+            *difference = other.mean[coordinate] - self.mean[coordinate];
+            candidate.mean[coordinate] += *difference * ratio;
+            if !difference.is_finite() || !candidate.mean[coordinate].is_finite() {
+                return Err(CovarianceError::Unrepresentable);
+            }
+        }
+        for (row, &left) in delta.iter().enumerate() {
+            for (col, &right) in delta.iter().enumerate().skip(row) {
+                let increment = scaled_product(left, right, weight)?;
+                let value = (self.sums[row][col] + other.sums[row][col]) + increment;
+                if !value.is_finite() {
+                    return Err(CovarianceError::Unrepresentable);
+                }
+                candidate.sums[row][col] = value;
+                candidate.sums[col][row] = value;
+            }
+        }
+        candidate.count = combined;
+        *self = candidate;
+        Ok(())
+    }
+
+    /// Return the arithmetic mean vector.
+    ///
+    /// # Errors
+    ///
+    /// Rejects an empty accumulator.
+    pub fn mean(&self) -> Result<[T; N], CovarianceError> {
+        if self.count == 0 {
+            return Err(CovarianceError::InsufficientSamples(InsufficientSamples::new(1, 0)));
+        }
+        Ok(self.mean)
+    }
+
+    /// Return centered cross-products, before applying a denominator.
+    #[must_use]
+    pub const fn centered_products(&self) -> &[[T; N]; N] {
+        &self.sums
+    }
+
+    /// Return the covariance matrix under the selected denominator policy.
+    ///
+    /// Population and sample policies divide each entry by n and n-1,
+    /// respectively. Diagonal entries are variances.
+    ///
+    /// # Errors
+    ///
+    /// Rejects an undefined denominator or unrepresentable result.
+    pub fn covariance<P: VariancePolicy<T>>(&self) -> Result<[[T; N]; N], CovarianceError> {
+        if N == 0 {
+            return Err(CovarianceError::EmptyDimension);
+        }
+        if self.count < P::MINIMUM_SAMPLES {
+            return Err(CovarianceError::InsufficientSamples(InsufficientSamples::new(
+                P::MINIMUM_SAMPLES,
+                self.count,
+            )));
+        }
+        let mut result = [[T::ZERO; N]; N];
+        for (row, products) in self.sums.iter().enumerate() {
+            for (col, &product) in products.iter().enumerate().skip(row) {
+                let value = P::variance(self.count, product)
+                    .map_err(CovarianceError::InsufficientSamples)?;
+                if !value.is_finite() || (value == T::ZERO && product != T::ZERO) {
+                    return Err(CovarianceError::Unrepresentable);
+                }
+                result[row][col] = value;
+                result[col][row] = value;
+            }
+        }
+        Ok(result)
+    }
+
+    /// Signed Pearson correlation between two coordinates.
+    ///
+    /// Uses power-of-two scaling instead of multiplying the raw variances or
+    /// squaring the covariance. An out-of-range rounded result is rejected
+    /// rather than unconditionally clamped.
+    ///
+    /// # Errors
+    ///
+    /// Rejects an invalid index, fewer than two observations, a constant
+    /// coordinate, or a result outside the selected scalar's range.
+    pub fn pearson(&self, row: usize, col: usize) -> Result<T, CovarianceError> {
+        if row >= N || col >= N {
+            return Err(CovarianceError::IndexOutOfBounds);
+        }
+        if self.count < 2 {
+            return Err(CovarianceError::InsufficientSamples(InsufficientSamples::new(
+                2, self.count,
+            )));
+        }
+        let left = self.sums[row][row];
+        let right = self.sums[col][col];
+        if left <= T::ZERO || right <= T::ZERO {
+            return Err(CovarianceError::UndefinedCorrelation);
+        }
+        let cross = self.sums[row][col];
+        if cross == T::ZERO {
+            return Ok(T::ZERO);
+        }
+        if row == col {
+            return Ok(T::ONE);
+        }
+        let (Some(a), Some(b), Some(c)) = (
+            left.binary_exponent(),
+            right.binary_exponent(),
+            cross.binary_exponent(),
+        ) else {
+            return Err(CovarianceError::Unrepresentable);
+        };
+        let total = a + b;
+        let mantissa = (left.scale_binary(-a) * right.scale_binary(-b))
+            .scale_binary(total.rem_euclid(2));
+        let result = (cross.scale_binary(-c) / mantissa.sqrt())
+            .scale_binary(c - total.div_euclid(2));
+        if !result.is_finite() || result == T::ZERO || result.abs() > T::ONE {
+            return Err(CovarianceError::Unrepresentable);
+        }
+        Ok(result)
+    }
+}
+
+// The ordinary path avoids extra exponent work. For very small or overflowing
+// products, combine normalized mantissas and exponents before rounding back
+// to the native scalar. Nonzero results below the representable range fail.
+fn scaled_product<T: RealField>(left: T, right: T, weight: T) -> Result<T, CovarianceError> {
+    if left == T::ZERO || right == T::ZERO {
+        return Ok(T::ZERO);
+    }
+    let product = left * right;
+    let value = product * weight;
+    if product.is_finite()
+        && product.abs() >= T::EPSILON
+        && value.is_finite()
+        && value != T::ZERO
+    {
+        return Ok(value);
+    }
+    let (Some(a), Some(b), Some(c)) = (
+        left.binary_exponent(),
+        right.binary_exponent(),
+        weight.binary_exponent(),
+    ) else {
+        return Err(CovarianceError::Unrepresentable);
+    };
+    let result = (left.scale_binary(-a) * right.scale_binary(-b) * weight.scale_binary(-c))
+        .scale_binary(a + b + c);
+    if result.is_finite() && result != T::ZERO {
+        Ok(result)
+    } else {
+        Err(CovarianceError::Unrepresentable)
+    }
+}
