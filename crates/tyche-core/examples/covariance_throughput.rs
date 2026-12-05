@@ -18,7 +18,7 @@ fn batch<const N: usize>() {
             let value = if index % 2 == 0 { -1.0 } else { 1.0 };
             covariance.update(black_box(&[value; N])).expect("finite");
         }
-        black_box(covariance);
+        let _ = black_box(covariance);
     }
 }
 
