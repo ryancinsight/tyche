@@ -173,3 +173,58 @@ fn covariance_streaming_and_finalization_allocate_nothing() {
     assert_eq!(matrix[0][1].to_bits(), (-1365.25_f64).to_bits());
     assert_eq!(allocations, AllocationDelta::default());
 }
+
+fn certified_numacc1<T: RealField>() {
+    // NIST StRD NumAcc1 (certified mean 10_000_002, sample SD 1):
+    // https://www.itl.nist.gov/div898/strd/univ/addinfo/numacc1.html
+    // All three input integers are exact in binary32 and binary64.
+    // The centered values are -1, 0, 1: sum of squares = 2 exactly.
+    // Allow eight epsilons for the two centered rank-one updates and final
+    // divisions, not an error proportional to the large common offset.
+    let tolerance = T::from_f64(8.0) * T::EPSILON;
+    for offsets in [
+        [0.0, -1.0, 1.0],
+        [0.0, 1.0, -1.0],
+        [-1.0, 0.0, 1.0],
+        [-1.0, 1.0, 0.0],
+        [1.0, 0.0, -1.0],
+        [1.0, -1.0, 0.0],
+    ] {
+        let rows = offsets.map(|offset| [T::from_f64(10_000_002.0 + offset)]);
+        let mut sequential = Covariance::<T, 1>::new();
+        let mut left = Covariance::<T, 1>::new();
+        let mut right = Covariance::<T, 1>::new();
+        for (index, row) in rows.iter().enumerate() {
+            sequential.update(row).expect("finite");
+            if index == 0 {
+                left.update(row).expect("finite");
+            } else {
+                right.update(row).expect("finite");
+            }
+        }
+        left.merge(right).expect("finite");
+        for accumulator in [sequential, left] {
+            assert_eq!(
+                accumulator.mean().expect("defined"),
+                [T::from_f64(10_000_002.0)]
+            );
+            let sample = accumulator.covariance::<SampleVariance>().expect("defined")[0][0];
+            let population = accumulator
+                .covariance::<PopulationVariance>()
+                .expect("defined")[0][0];
+            assert!((sample - T::ONE).abs() <= tolerance, "NumAcc1 sample");
+            assert!(
+                (population - T::from_f64(2.0 / 3.0)).abs() <= tolerance,
+                "NumAcc1 population"
+            );
+        }
+    }
+}
+
+#[test]
+fn nist_numacc1_covariance_is_translation_stable() {
+    certified_numacc1::<f32>();
+    certified_numacc1::<f64>();
+    certified_numacc1::<F32>();
+    certified_numacc1::<F64>();
+}
