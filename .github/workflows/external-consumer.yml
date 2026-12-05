@@ -1,0 +1,53 @@
+name: External consumer qualification
+
+on:
+  pull_request:
+    paths:
+      - README.md
+      - crates/tyche/Cargo.toml
+      - .github/workflows/external-consumer.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  external-consumer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: dtolnay/rust-toolchain@a5f673d0ba8626c3977bb416a1612774bc82181b
+      - name: Check both documented dependencies outside the workspace
+        shell: bash
+        run: |
+          set -euo pipefail
+          export QUALIFICATION_ROOT="$(mktemp -d)"
+          trap 'rm -rf "$QUALIFICATION_ROOT"' EXIT
+          python3 - <<'PY'
+          import os
+          import pathlib
+          import re
+          readme = pathlib.Path("README.md").read_text()
+          deps = re.findall(r'^tyche = \{[^\n]+\}$', readme, re.MULTILINE)
+          assert len(deps) == 2, deps
+          example = readme.split("## Example\n", 1)[1].split("```rust\n", 1)[1].split("```", 1)[0]
+          for name, dep in zip(("registry_core", "git_facade"), deps, strict=True):
+              root = pathlib.Path(os.environ["QUALIFICATION_ROOT"]) / name
+              (root / "src").mkdir(parents=True)
+              (root / "Cargo.toml").write_text(
+                  f'[package]\nname = "{name}"\nversion = "0.0.0"\nedition = "2024"\n\n'
+                  f'[workspace]\n\n[dependencies]\n{dep}\n'
+              )
+              (root / "src/main.rs").write_text("fn main() {\n" + example + "}\n")
+          PY
+          for name in registry_core git_facade; do
+            (
+              cd "$QUALIFICATION_ROOT/$name"
+              cargo generate-lockfile
+              cargo check --locked
+              cargo run --locked
+              cargo tree --locked
+              sha256sum Cargo.lock
+            )
+          done

@@ -37,13 +37,25 @@ adapters and the facade are build-time integration packages with
 contracts and release authority are established. The release pipeline is
 package-generic for publishable packages: publishing is tag-gated through the
 `crates-io` GitHub environment and crates.io Trusted Publishing, with the
-release tag format `crate-<package>-v<version>`. The facade package is named
-`tyche-uncertainty` on crates.io while its Rust import remains `tyche`.
-Consumers select that registry package explicitly:
+release tag format `crate-<package>-v<version>`. The released core can be selected directly from
+crates.io. The alias below keeps the import used by the example:
 
 ```toml
-tyche = { package = "tyche-uncertainty", version = "0.4" }
+tyche = { package = "tyche-core", version = "=0.5.0" }
 ```
+
+Consumers requiring the private integration facade select its Git source
+instead. The package name is `tyche-uncertainty` and the import is `tyche`;
+the 0.4 facade is not a registry release.
+
+```toml
+tyche = { package = "tyche-uncertainty", git = "https://github.com/ryancinsight/tyche.git", rev = "29f23f4ef7fe40f31a2ef0e7ced5b9ac2d0711aa" }
+```
+
+Select a reviewed revision for each integration and qualify the resolved
+Moirai and Consus dependency graph. Generate a fresh lockfile and run
+`cargo check --locked` in a clean consumer outside the workspace. The
+registry receipt for the core is recorded in [gap_audit.md](gap_audit.md).
 
 ## Example
 
