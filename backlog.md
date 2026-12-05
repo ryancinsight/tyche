@@ -2,19 +2,63 @@
 
 [Atlas v1 dependency backlog and release checklist](docs/atlas-v1-handoffs.md)
 
+[Statistics and uncertainty roadmap](docs/statistics-uq-v1.md) · [Versioned release checklist](checklist.md)
+
 <a id="tyche-stable-qualification"></a>
-## TYCHE-STABLE-QUALIFICATION — tyche stable-release qualification [major] — todo
-- priority: verification; milestone: M-uq-closure (a non-feature item takes the current milestone; its entries run on through M-study-schema and M-1.0); basis: `d499924114bc200082316e7af2e94a4b9417c755`.
-- Outcome: Close the durable study contract after the 0.5.0 Core release. Follow the [release scope](docs/adr/0006-release-scope-1-0.md) and [milestone exits](backlog/milestones.md). Planning targets for `tyche-core` are 0.5.1 only for compatible repairs, cut from a branch at `tyche-core-v0.5.0` because `main` holds the unreleased [minor] seam (`CHANGELOG.md` `## Unreleased`), then 0.6.0 (M-uq-closure), 0.7.0 (M-study-schema), then 1.0.0. Verification alone can advance the current version.
-- Acceptance and sequence: the entries below, in order. Representative manifest `tyche-core 0.5.0`; target 1.0.0.
-- [ ] [patch] Reconcile the released Core receipt: confirm independently that the correlation repair merged as `ddde0f81` is in the released source and replay the deterministic stream and UQ value oracles.
-- [ ] [minor] Exercise the versioned metadata and payload schema through the real Consus adapter. Recover a complete study by manifest and reject missing, reordered or corrupted payloads as its contract requires.
-- [ ] [major] Verify the Core registry endpoint and private adapter boundaries, owned RNG reference cases and the clean study consumer before the stable API freeze.
-- [ ] [patch] **0.5.1 only for compatible repairs, cut from a branch at `tyche-core-v0.5.0`.** Replay the correlation-range case at both endpoints and trace the candidate’s random stream from its recorded seed. Review any changed rejection contract against the board’s major classification. [Source and baseline](gap_audit.md#incremental-release-baseline).
-- [ ] [minor] **0.7.0.** Persist a complete study with the Consus adapter and recover it by manifest. Compare metadata, array shape, payload bytes and sampled values, then check missing or corrupted payload handling.
-- [ ] [major] **1.0.0-beta.1 → 1.0.0-rc.1 → 1.0.0.** Freeze the supported surface at beta. An independent study reader, the example `crates/tyche/examples/study_reader.rs`, `assert_eq!`s the recovered results with the recorded ones and exits nonzero on an inconsistent archive (the file is absent at the basis). Keep private adapters on their declared channel. Repeat the applicable exits on the exact RC before stable promotion. Run the [release scope](docs/adr/0006-release-scope-1-0.md) exits and attach reviewed, exact-revision evidence for this member’s [Atlas qualification criteria](https://github.com/ryancinsight/atlas/blob/17b0124a7548ad81e817284afc5cb115c1d1bc78/docs/parity/repositories.json).
-- Scope: `gap_audit.md`, `CHANGELOG.md`, `docs/adr/`, `crates/tyche-core/tests/main/stream_vectors.rs`, `crates/tyche-consus/`, `crates/tyche/examples/reproducible_study.rs`, `crates/tyche/examples/study_reader.rs`, `.github/workflows/rust-release.yml`.
-- Next step: the registry-endpoint and private-adapter checks of the third entry run now against the `publish` keys and `rust-release.yml`; entries 2 and 5 exercise the schema that TYCHE-005 adds.
+## TYCHE-STABLE-QUALIFICATION — stable release qualification [major] — todo
+- priority: verification; milestone: M-1.0; basis: `fa50fbdfcb90e479c16cc9c594ee89dca2d290f7`.
+- Outcome: preserve the published Core 0.5.0 receipt, close existing UQ and schema gates and deliver the expanded statistical, propagation and consumer scope in [ADR 0006](docs/adr/0006-release-scope-1-0.md) and [milestones](backlog/milestones.md).
+- Acceptance: 0.5.1 only for compatible repairs from the released tag; replay correlation range and deterministic stream oracles. 0.6.0 through 0.11.0 use the named milestone exits and [checklist](checklist.md). TYCHE-005 persists and independently recovers a versioned study, including missing/reordered/corrupt payload rejection. Beta freezes supported scope and private adapter boundaries; RC repeats exact artifact checks, clean external consumer, registry endpoint, seeded cases, SemVer and publish rehearsal. The example `crates/tyche/examples/study_reader.rs` asserts recovered results against recorded values and rejects inconsistent archives. Attach reviewed exact-revision Atlas handoff evidence; stable promotion is authority-gated.
+- Scope: gap_audit.md, CHANGELOG.md, docs/adr/, crates/tyche-core/tests/main/stream_vectors.rs, crates/tyche-consus/, crates/tyche/examples/reproducible_study.rs, crates/tyche/examples/study_reader.rs, .github/workflows/rust-release.yml.
+- Next step: confirm released package/source graph and reconcile existing open correctness items; no release without qualification.
+
+<a id="tyche-stat-001"></a>
+## TYCHE-STAT-001 — Stable statistical summaries and covariance [minor] — todo
+- priority: feature; milestone: M-statistics; target: 0.6.0; basis: `fa50fbdfcb90e479c16cc9c594ee89dca2d290f7`.
+- Outcome: implement the corresponding capability sprint in [statistics/UQ roadmap](docs/statistics-uq-v1.md) with typed APIs and shared ownership, without duplicating provider primitives.
+- Acceptance: NIST StRD univariate, exact weighted/covariance fixtures, invalid/constant/overflow cases, scalar and merge/alloc bounds; test statistics_reference::certified_moments_and_covariance; example statistics_reference asserts independent values. All applicable [verification gates](checklist.md) pass on reviewed head; exact named tests and examples are planned, absent until delivered.
+- Scope: crates/tyche-core/src/statistics/; crates/tyche-core/tests/main/statistics_reference.rs; crates/tyche-core/examples/statistics_reference.rs.
+- Next step: record estimator contract and independent oracle before implementation; add docs and regression together.
+
+<a id="tyche-resample-001"></a>
+## TYCHE-RESAMPLE-001 — Provider-owned quantile and resampling intervals [minor] — todo
+- priority: feature; milestone: M-study-schema; target: 0.7.0; basis: `fa50fbdfcb90e479c16cc9c594ee89dca2d290f7`.
+- Outcome: implement the corresponding capability sprint in [statistics/UQ roadmap](docs/statistics-uq-v1.md) with typed APIs and shared ownership, without duplicating provider primitives.
+- Acceptance: Enumerated bootstrap quantiles/ties, percentile/basic/qualified BCa, paired dependence and typed degenerate cases; test resampling_reference::enumerated_bootstrap_interval; example resampling_reference asserts independently enumerated endpoints. All applicable [verification gates](checklist.md) pass on reviewed head; exact named tests and examples are planned, absent until delivered.
+- Scope: crates/tyche-core/src/statistics/; crates/tyche-core/tests/main/resampling_reference.rs; crates/tyche-core/examples/resampling_reference.rs.
+- Next step: record estimator contract and independent oracle before implementation; add docs and regression together.
+
+<a id="tyche-prop-001"></a>
+## TYCHE-PROP-001 — Dimension-aware covariance and Jacobian propagation [minor] — todo
+- priority: feature; milestone: M-propagation; target: 0.8.0; basis: `fa50fbdfcb90e479c16cc9c594ee89dca2d290f7`.
+- Outcome: implement the corresponding capability sprint in [statistics/UQ roadmap](docs/statistics-uq-v1.md) with typed APIs and shared ownership, without duplicating provider primitives.
+- Acceptance: J C J^T exact integer matrix and signed correlation, unit transformation, invalid PSD and singular covariance, typed errors and high precision extremes; test propagation_reference::correlated_joint_output_covariance; example propagation_reference asserts 0/8/16 variance and matrix entries. All applicable [verification gates](checklist.md) pass on reviewed head; exact named tests and examples are planned, absent until delivered.
+- Scope: crates/tyche-core/src/uncertainty/; crates/tyche-core/tests/main/propagation_reference.rs; crates/tyche-core/examples/propagation_reference.rs.
+- Next step: record estimator contract and independent oracle before implementation; add docs and regression together.
+
+<a id="tyche-prop-002"></a>
+## TYCHE-PROP-002 — Joint distribution Monte Carlo propagation [minor] — todo
+- priority: feature; milestone: M-nonlinear; target: 0.9.0; basis: `fa50fbdfcb90e479c16cc9c594ee89dca2d290f7`.
+- Outcome: implement the corresponding capability sprint in [statistics/UQ roadmap](docs/statistics-uq-v1.md) with typed APIs and shared ownership, without duplicating provider primitives.
+- Acceptance: Affine and X squared normal moments, correlation mutation, reproducible streams, coverage and bounded stopping with independently justified sampling error; test monte_carlo_reference::nonlinear_normal_square_moments; example monte_carlo_reference checks analytical moments with predeclared sampling bound. All applicable [verification gates](checklist.md) pass on reviewed head; exact named tests and examples are planned, absent until delivered.
+- Scope: crates/tyche-core/src/uncertainty/; crates/tyche-core/tests/main/monte_carlo_reference.rs; crates/tyche-core/examples/monte_carlo_reference.rs.
+- Next step: record estimator contract and independent oracle before implementation; add docs and regression together.
+
+<a id="tyche-infer-001"></a>
+## TYCHE-INFER-001 — Qualified distribution, inference and regression breadth [minor] — todo
+- priority: feature; milestone: M-inference; target: 0.10.0; basis: `fa50fbdfcb90e479c16cc9c594ee89dca2d290f7`.
+- Outcome: implement the corresponding capability sprint in [statistics/UQ roadmap](docs/statistics-uq-v1.md) with typed APIs and shared ownership, without duplicating provider primitives.
+- Acceptance: Distribution-tail and quantile, exact and NIST regression/ANOVA fixtures, signed p-value/tail policy, independent SciPy/R comparison and rank rejection; test inference_reference::certified_regression_and_anova; example inference_reference checks a hand-derived two-group or regression result. All applicable [verification gates](checklist.md) pass on reviewed head; exact named tests and examples are planned, absent until delivered.
+- Scope: crates/tyche-core/src/statistics/; crates/tyche-core/tests/main/inference_reference.rs; crates/tyche-core/examples/inference_reference.rs.
+- Next step: record estimator contract and independent oracle before implementation; add docs and regression together.
+
+<a id="tyche-atlas-001"></a>
+## TYCHE-ATLAS-001 — Atlas statistics inventory and consumer migration [minor] — todo
+- priority: feature; milestone: M-consumer-closure; target: 0.11.0; basis: `fa50fbdfcb90e479c16cc9c594ee89dca2d290f7`.
+- Outcome: implement the corresponding capability sprint in [statistics/UQ roadmap](docs/statistics-uq-v1.md) with typed APIs and shared ownership, without duplicating provider primitives.
+- Acceptance: Pinned all-member inventory, categorized ownership/exception, provider-first adoption and removal of duplicates, exact consumer tests and dependency locks; test consumer_reference::kwavers_bootstrap_and_covariance_contract; example consumer_reference checks independent public-consumer fixture. F01/F04/F11/F22 handoff evidence required. All applicable [verification gates](checklist.md) pass on reviewed head; exact named tests and examples are planned, absent until delivered.
+- Scope: docs/statistics-consumer-ledger.md; crates/tyche-core/tests/main/consumer_reference.rs; crates/tyche-core/examples/consumer_reference.rs; consumer PRs.
+- Next step: record estimator contract and independent oracle before implementation; add docs and regression together.
 
 <a id="tyche-adr-0007-accept"></a>
 ## TYCHE-ADR-0007-ACCEPT — Accept the correlation release-boundary ADR [patch] — blocked
@@ -63,12 +107,12 @@
 - Next step: add the test beside `counter_words_and_units_match_stream_version`, then run the two even-step mutants in a lane outside the tree. The retry constant's parity is asserted by TYCHE-RETRY-COUPLING-001's own `splitmix.rs` unit test (its acceptance, (b)), not by this integration test.
 
 <a id="tyche-ladder-001"></a>
-## TYCHE-LADDER-001 — Rewrite the milestone ladder to the roadmap rules [patch] — todo
-- priority: verification; milestone: M-uq-closure; needs: TYCHE-DOCS-002; basis: `d499924114bc200082316e7af2e94a4b9417c755`.
-- Outcome: `backlog/milestones.md` has three defects against the roadmap rules. M-study-schema's exit (`milestones.md:6`) is the whole-workspace `cargo test --workspace --locked --all-features`, which needs no schema to pass (derived: it runs the workspace's tests, as `.github/workflows/ci.yml:57` does, and the tree holds no schema, `git grep -n -i manifest -- crates` is empty). M-1.0 (`:8-9`) has no `exit:` line. No milestone has an example exit check that checks its own result (`git grep -n -i example -- backlog/milestones.md` is empty).
-- Acceptance: (1) `awk '/ id="M-/{match($0,/M-[^"]*/);k=substr($0,RSTART,RLENGTH);ks[k]=1} /^- exit:/{x[k]=1} /^- exit:.*cargo run .*--example/{e[k]=1} END{for(k in ks)print k,x[k]+0,e[k]+0}' backlog/milestones.md | sort` prints `M-1.0 1 1`, `M-study-schema 1 1` and `M-uq-closure 1 1` (at the basis `M-1.0 0 0`, `M-study-schema 1 0`, `M-uq-closure 1 0`; the last line is absent once the closing sweep has deleted that block); (2) `git grep -n -E '^- exit:.*cargo (test|nextest run)' -- backlog/milestones.md | grep -v -E ' -p | --package '` prints nothing (line 6 at the basis): no exit runs a whole-workspace test command, with or without `--workspace`; (3) `git grep -n -E 'include\.path.*core\.hooksPath.*target-dir' -- backlog/milestones.md` prints one line while M-uq-closure is open (line 4 at the basis: its `standing:` keeps the installed-state conditions); (4) `git grep -h -o -E '^- exit:.*cargo run .*--example[ =][A-Za-z0-9_]+' -- backlog/milestones.md | sed -E 's/.*--example[ =]//' | while read n; do f=$(git ls-files "crates/*/examples/$n.rs"); if [ -n "$f" ]; then sed 's,//.*,,' "$f" | grep -q -E 'assert_(eq|ne)!|assert!\(.*(==|!=|<|>)' && echo "$f" || echo "no assertion: $n"; else git grep -q -F "examples/$n.rs" -- backlog.md && echo "owned: $n" || echo "unowned: $n"; fi; done` prints, per `cargo run --example NAME` exit, either the path of an existing example that holds `assert_eq!`, `assert_ne!` or an `assert!` of a comparison outside `//` comments, or `owned: NAME` for an example that is absent and whose file path `examples/NAME.rs` another item of `backlog.md` names, and no `no assertion:` or `unowned:` line (it prints nothing at the basis). The owner of an absent example is the item that delivers the exit's feature (TYCHE-005 for M-study-schema, TYCHE-STABLE-QUALIFICATION for M-1.0), so that exit fails at the rewrite commit; M-uq-closure's `book_bagging` exists once TYCHE-DOCS-002, a prerequisite, has landed. A judge reads that each example's expected value is derived independently of the code under test. Each exit is one `<action> <result> <object>` feature whose named check fails without its feature and, for a milestone still open at the rewrite commit, fails there; M-uq-closure is the exception, its test `bagging::bagged_prediction_is_the_member_mean_and_reuses_fitted_state_for_every_scalar` (`crates/tyche-core/tests/main/bagging.rs:148`) existing and passing, so only a regression fails it, and it keeps that exit beside the example exit. M-study-schema's other exit is the named TYCHE-005 test, which TYCHE-005's delivering change adds under that name. ADR 0006 gains a revision note naming each moved check, and a judge verdict confirms every capability area and open feature item maps to an exit check, a non-goal or delivered capability. If M-uq-closure is still open when the rewrite starts, the closing sweep decides it first: its standing conditions pass and the sweep deletes the block, or they fail and its `standing:` stays unchanged.
-- Scope: `backlog/milestones.md`, `docs/adr/0006-release-scope-1-0.md`.
-- Next step: after TYCHE-DOCS-002 lands, add to M-uq-closure an exit that runs `cargo run -p tyche-core --example book_bagging`, give M-study-schema an exit that runs `cargo run -p tyche-uncertainty --example study_schema` and M-1.0 one that runs `cargo run -p tyche-uncertainty --example study_reader` (examples that TYCHE-005 and TYCHE-STABLE-QUALIFICATION own), replace line 6 with the TYCHE-005 test, then open the rewrite under `judge-required`.
+## TYCHE-LADDER-001 — Qualify expanded milestone ladder [patch] — todo
+- priority: verification; milestone: M-uq-closure; needs: TYCHE-DOCS-002 (reconcile whether delivered); basis: `fa50fbdfcb90e479c16cc9c594ee89dca2d290f7`.
+- Outcome: review updated milestone ladder against Atlas roadmap rules, preserving installed-state and whole-suite standing checks. Each milestone has focused named package test and self-checking example; every capability maps to an exit or explicit non-goal. No claimed pass for planned missing tests.
+- Acceptance: mechanically check every M-* heading has an exit naming a focused package test and a cargo run example; absent examples have an owning backlog item; no whole-workspace test is used as feature exit; reviewer checks independent expected values and existing feature-to-milestone coverage. TYCHE-BAGGING-MEMBERS-001 remains blocked until a reviewed exit explicitly qualifies it; close or remove it if not required. Preserve original installed-state conditions and judge-required review. Reconcile old TYCHE-DOCS-002 reference against current source before closing.
+- Scope: backlog/milestones.md, docs/adr/0006-release-scope-1-0.md, checklist.md.
+- Next step: review ladder with Atlas gate and run named exits as implemented; do not mark planned features complete.
 
 <a id="tyche-docs-001"></a>
 ## TYCHE-DOCS-001 — Facade registry claims disagree with the registry [patch] — todo
