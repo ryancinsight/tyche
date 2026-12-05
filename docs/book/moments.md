@@ -71,8 +71,16 @@ with exponent scaling to avoid overflowing intermediate products.
 Constant-coordinate correlation is undefined, not zero. Nonfinite input,
 count overflow and unrepresentable arithmetic fail transactionally. The
 fixed-width state and scratch use O(N²) storage and no heap allocations per
-observation. Floating-point cancellation and centered-sum range remain
-limitations; the API does not claim exact or arbitrary-range arithmetic.
+observation. To reduce cancellation in the mean difference, the accumulator
+stores the first observation as an origin and the running mean as an offset
+from that origin. Merging translates the right group into the left origin;
+the public mean adds the offset back. For fixed dimension N this costs N
+additional scalars relative to an absolute-mean accumulator. The [NIST StRD
+NumAcc1](https://www.itl.nist.gov/div898/strd/univ/addinfo/numacc1.html) exact
+mean (10,000,002) and sample variance (1) are checked in both precisions,
+including permutations and partition merging. Floating-point rounding,
+origin-difference overflow and centered-sum range remain limitations; the
+API does not claim exact or arbitrary-range arithmetic.
 Covariance entries carry the product of the units of their coordinates;
 callers must retain those dimensions. The executable example
 `cargo run -p tyche-core --example covariance_reference` checks an independent
