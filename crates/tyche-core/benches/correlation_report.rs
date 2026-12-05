@@ -7,8 +7,15 @@
 //! every coordinate by the reciprocal of the precision's extreme power of two,
 //! where `C^2` and `AB` leave the ordinary range and the power-of-two
 //! normalized quotient applies (ADR 0007). Criterion's default 3 s warm-up,
-//! 5 s measurement, and 100-sample analysis report medians with 95%
-//! confidence intervals; the PR that changes this file attaches them.
+//! 5 s measurement and 100-sample analysis report the slope estimate on the
+//! `time:` line when available. Read the median point estimate and its 95%
+//! confidence interval separately from `median` in `estimates.json`.
+//! Save a named baseline with `cargo bench -p tyche-core --bench
+//! correlation_report -- --save-baseline report-isolated`. Record the exact
+//! revision, command, ISA, core count, core affinity, process priority and
+//! load average before and after. Shared-target baselines such as
+//! `report-0007` are subject to cache retention and eviction; attach the
+//! results and machine-class metadata to the reviewing PR for a durable record.
 
 use core::hint::black_box;
 
@@ -63,9 +70,10 @@ fn report_regimes<T: ExtremeScale, const OUTPUTS: usize>(
 ) {
     let ordinary = screening::<T, OUTPUTS>(T::ONE);
     let recovery = screening::<T, OUTPUTS>(T::ONE.scale_binary(-T::EXTREME_EXPONENT));
-    // Scaling by a power of two keeps every moment normal and exact, so the
-    // normalized path rounds the same mantissa products as the direct one:
-    // equal reports prove the recovery case runs the same computation.
+    // The final centered sums of this design remain normal; power-of-two
+    // scaling preserves the rounded mantissas (bit-exact scaled multiples in
+    // the fixture emulation), not exact real-valued Welford moments. The
+    // assertion compares final reports, not every intermediate or stored sum.
     assert_eq!(
         ordinary.report().expect("observations suffice"),
         recovery.report().expect("observations suffice"),
