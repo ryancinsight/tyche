@@ -87,7 +87,7 @@ fn power_of_two<T: RealField>(exponent: i32) -> T {
 /// `gamma_k = ku/(1-ku)` for unit roundoff `u = EPSILON/2`: the relative
 /// bound on `k` correctly rounded operations (Higham, Accuracy and Stability
 /// of Numerical Algorithms, Lemma 3.1).
-fn gamma<T: RealField>(roundings: i64) -> T {
+pub(super) fn gamma<T: RealField>(roundings: i64) -> T {
     let bound = T::from_integer(roundings) * (T::EPSILON / (T::ONE + T::ONE));
     bound / (T::ONE - bound)
 }

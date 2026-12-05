@@ -3,6 +3,7 @@
 //! Allocation windows count allocations made by the calling thread only,
 //! through the stack's shared `mnemosyne::counting` instrument.
 
+use super::correlation_range::gamma;
 use core::mem::size_of;
 use core::num::NonZeroU32;
 use eunomia::{F32, F64, RealField};
@@ -174,19 +175,13 @@ fn scaled_design_reports<T: RealField>(exponents: [i32; 3]) -> [[[T; 3]; 2]; 3] 
 /// `from_f64(C^2)/from_f64(A*B)` is one further rounded quotient of exact
 /// integers, `v(1 + theta0)` with `|theta0| <= u`, so the ratio of the two
 /// differs from one by at most `(gamma_3 + u)/(1 - u)`.
-fn relative_bound<T: RealField>() -> T {
-    let unit = T::EPSILON / T::from_f64(2.0);
-    let three = T::from_f64(3.0) * unit;
-    let gamma = three / (T::ONE - three);
-    (gamma + unit) / (T::ONE - unit)
-}
-
 fn assert_design_reports<T: RealField>(reports: &[[[T; 3]; 2]; 3]) {
+    let unit = T::EPSILON / T::from_f64(2.0);
     for report in reports {
         for (actual, (numerator, denominator)) in report.iter().flatten().zip(DESIGN_INDICES) {
             let expected = T::from_f64(numerator) / T::from_f64(denominator);
             assert!(
-                (*actual - expected).abs() <= expected * relative_bound::<T>(),
+                (*actual - expected).abs() <= expected * ((gamma::<T>(3) + unit) / (T::ONE - unit)),
                 "{actual:?} != {expected:?}"
             );
         }
