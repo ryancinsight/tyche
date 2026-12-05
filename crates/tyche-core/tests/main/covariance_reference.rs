@@ -27,7 +27,10 @@ fn exact_matrix<T: RealField>() {
     }
     left.merge(right).expect("representable merge");
     assert_eq!(covariance, left);
-    assert_eq!(covariance.mean().expect("nonempty"), [2.0, 1.0, 7.0].map(T::from_f64));
+    assert_eq!(
+        covariance.mean().expect("nonempty"),
+        [2.0, 1.0, 7.0].map(T::from_f64)
+    );
     let expected = [[2.0, -2.0, 0.0], [-2.0, 2.0, 0.0], [0.0; 3]];
     let population = covariance
         .covariance::<PopulationVariance>()
