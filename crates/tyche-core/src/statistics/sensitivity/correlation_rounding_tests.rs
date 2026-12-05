@@ -33,7 +33,7 @@ fn gamma_3<T: RealField>() -> T {
 /// midpoint (the recorded property of the witnesses). The pre-rounding value
 /// is the exact index times `(1 + eta)(1 + theta)` with `|eta| <= EPSILON`
 /// (witness offset) and `|theta| <= gamma_3`; rounding to a whole unit adds
-/// at most [`HALF_UNIT`]. At `units = 1.5` this is `0.5 + 3.75 EPSILON`.
+/// at most [`HALF_UNIT`]. At `units = 1.5` this is about `0.5 + 3.75 EPSILON`.
 fn midpoint_envelope<T: RealField>(units: T) -> T {
     let witness = T::EPSILON;
     let gamma = gamma_3::<T>();
