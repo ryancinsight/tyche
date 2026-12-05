@@ -26,8 +26,8 @@ fn exact_matrix<T: RealField>() {
         }
     }
     left.merge(right).expect("representable merge");
-    assert!(covariance == left);
-    assert!(covariance.mean().expect("nonempty") == [2.0, 1.0, 7.0].map(T::from_f64));
+    assert_eq!(covariance, left);
+    assert_eq!(covariance.mean().expect("nonempty"), [2.0, 1.0, 7.0].map(T::from_f64));
     let expected = [[2.0, -2.0, 0.0], [-2.0, 2.0, 0.0], [0.0; 3]];
     let population = covariance
         .covariance::<PopulationVariance>()
@@ -35,11 +35,11 @@ fn exact_matrix<T: RealField>() {
     let sample = covariance.covariance::<SampleVariance>().expect("defined");
     for (row, values) in expected.iter().enumerate() {
         for (col, &value) in values.iter().enumerate() {
-            assert!(population[row][col] == T::from_f64(value / 4.0));
-            assert!(sample[row][col] == T::from_f64(value) / T::from_f64(3.0));
+            assert_eq!(population[row][col], T::from_f64(value / 4.0));
+            assert_eq!(sample[row][col], T::from_f64(value) / T::from_f64(3.0));
         }
     }
-    assert!(covariance.pearson(0, 1).expect("defined") == -T::ONE);
+    assert_eq!(covariance.pearson(0, 1).expect("defined"), -T::ONE);
     assert_eq!(
         covariance.pearson(0, 2).err(),
         Some(CovarianceError::UndefinedCorrelation)
