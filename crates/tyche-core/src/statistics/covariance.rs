@@ -114,10 +114,14 @@ impl<T: RealField, const N: usize> Covariance<T, N> {
                 return Err(CovarianceError::NonFiniteObservation { coordinate });
             }
         }
-        let mut singleton = Self::new();
-        singleton.count = 1;
-        singleton.origin = *observation;
-        self.merge(singleton)
+        if self.count == 0 {
+            self.count = 1;
+            self.origin = *observation;
+            return Ok(());
+        }
+        // The singleton has zero offsets and centered products. Do not build
+        // an N-by-N zero matrix just to feed the shared rank-one recurrence.
+        self.combine(1, observation, &[T::ZERO; N], |_, _| T::ZERO)
     }
 
     /// Merge another accumulator with Chan's centered-product identity.
@@ -134,17 +138,31 @@ impl<T: RealField, const N: usize> Covariance<T, N> {
             *self = other;
             return Ok(());
         }
+        self.combine(other.count, &other.origin, &other.mean_offset, |row, col| {
+            other.sums[row][col]
+        })
+    }
+
+    // Statically dispatched access to the right-hand cross-products lets
+    // singleton updates and partition merges share exactly one recurrence.
+    fn combine(
+        &mut self,
+        other_count: u64,
+        other_origin: &[T; N],
+        other_mean_offset: &[T; N],
+        other_sum: impl Fn(usize, usize) -> T,
+    ) -> Result<(), CovarianceError> {
         let combined = self
             .count
-            .checked_add(other.count)
+            .checked_add(other_count)
             .ok_or(CovarianceError::CountOverflow)?;
-        let ratio = count_as::<T>(other.count) / count_as::<T>(combined);
+        let ratio = count_as::<T>(other_count) / count_as::<T>(combined);
         let weight = count_as::<T>(self.count) * ratio;
         let mut candidate = *self;
         let mut delta = [T::ZERO; N];
         for (coordinate, difference) in delta.iter_mut().enumerate() {
-            let origin_delta = other.origin[coordinate] - self.origin[coordinate];
-            let offset_delta = other.mean_offset[coordinate] - self.mean_offset[coordinate];
+            let origin_delta = other_origin[coordinate] - self.origin[coordinate];
+            let offset_delta = other_mean_offset[coordinate] - self.mean_offset[coordinate];
             *difference = origin_delta + offset_delta;
             candidate.mean_offset[coordinate] += *difference * ratio;
             let mean = self.origin[coordinate] + candidate.mean_offset[coordinate];
@@ -158,7 +176,7 @@ impl<T: RealField, const N: usize> Covariance<T, N> {
         for (row, &left) in delta.iter().enumerate() {
             for (col, &right) in delta.iter().enumerate().skip(row) {
                 let increment = scaled_product(left, right, weight)?;
-                let value = (self.sums[row][col] + other.sums[row][col]) + increment;
+                let value = (self.sums[row][col] + other_sum(row, col)) + increment;
                 if !value.is_finite() {
                     return Err(CovarianceError::Unrepresentable);
                 }
