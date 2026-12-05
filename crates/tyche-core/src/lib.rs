@@ -37,10 +37,9 @@ pub use sampling::{
 };
 pub use statistics::{
     CorrelationKind, CorrelationScreening, Covariance, CovarianceError, ElementaryEffects,
-    ElementaryEffectsError,
-    InsufficientSamples, Moments, MorrisKind, MorrisReport, MorrisScreening, OnlineEstimator,
-    PopulationVariance, Report, SampleVariance, SensitivityKind, SensitivityReport, SobolIndices,
-    SobolKind, SobolReport, VariancePolicy,
+    ElementaryEffectsError, InsufficientSamples, Moments, MorrisKind, MorrisReport,
+    MorrisScreening, OnlineEstimator, PopulationVariance, Report, SampleVariance, SensitivityKind,
+    SensitivityReport, SobolIndices, SobolKind, SobolReport, VariancePolicy,
 };
 pub use study::{Sample, Study, StudyError};
 pub use uncertainty::{ConformalCalibrator, ConformalError, PredictionInterval};

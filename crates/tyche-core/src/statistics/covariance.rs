@@ -29,14 +29,21 @@ pub enum CovarianceError {
 impl fmt::Display for CovarianceError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::EmptyDimension => formatter.write_str("covariance requires a nonempty observation"),
+            Self::EmptyDimension => {
+                formatter.write_str("covariance requires a nonempty observation")
+            }
             Self::NonFiniteObservation { coordinate } => {
-                write!(formatter, "nonfinite observation at coordinate {coordinate}")
+                write!(
+                    formatter,
+                    "nonfinite observation at coordinate {coordinate}"
+                )
             }
             Self::CountOverflow => formatter.write_str("covariance count overflow"),
             Self::Unrepresentable => formatter.write_str("covariance arithmetic out of range"),
             Self::InsufficientSamples(error) => fmt::Display::fmt(error, formatter),
-            Self::UndefinedCorrelation => formatter.write_str("correlation requires positive variance"),
+            Self::UndefinedCorrelation => {
+                formatter.write_str("correlation requires positive variance")
+            }
             Self::IndexOutOfBounds => formatter.write_str("covariance coordinate out of bounds"),
         }
     }
@@ -160,7 +167,9 @@ impl<T: RealField, const N: usize> Covariance<T, N> {
     /// Rejects an empty accumulator.
     pub fn mean(&self) -> Result<[T; N], CovarianceError> {
         if self.count == 0 {
-            return Err(CovarianceError::InsufficientSamples(InsufficientSamples::new(1, 0)));
+            return Err(CovarianceError::InsufficientSamples(
+                InsufficientSamples::new(1, 0),
+            ));
         }
         Ok(self.mean)
     }
@@ -184,10 +193,9 @@ impl<T: RealField, const N: usize> Covariance<T, N> {
             return Err(CovarianceError::EmptyDimension);
         }
         if self.count < P::MINIMUM_SAMPLES {
-            return Err(CovarianceError::InsufficientSamples(InsufficientSamples::new(
-                P::MINIMUM_SAMPLES,
-                self.count,
-            )));
+            return Err(CovarianceError::InsufficientSamples(
+                InsufficientSamples::new(P::MINIMUM_SAMPLES, self.count),
+            ));
         }
         let mut result = [[T::ZERO; N]; N];
         for (row, products) in self.sums.iter().enumerate() {
@@ -219,9 +227,9 @@ impl<T: RealField, const N: usize> Covariance<T, N> {
             return Err(CovarianceError::IndexOutOfBounds);
         }
         if self.count < 2 {
-            return Err(CovarianceError::InsufficientSamples(InsufficientSamples::new(
-                2, self.count,
-            )));
+            return Err(CovarianceError::InsufficientSamples(
+                InsufficientSamples::new(2, self.count),
+            ));
         }
         let left = self.sums[row][row];
         let right = self.sums[col][col];
@@ -243,10 +251,10 @@ impl<T: RealField, const N: usize> Covariance<T, N> {
             return Err(CovarianceError::Unrepresentable);
         };
         let total = a + b;
-        let mantissa = (left.scale_binary(-a) * right.scale_binary(-b))
-            .scale_binary(total.rem_euclid(2));
-        let result = (cross.scale_binary(-c) / mantissa.sqrt())
-            .scale_binary(c - total.div_euclid(2));
+        let mantissa =
+            (left.scale_binary(-a) * right.scale_binary(-b)).scale_binary(total.rem_euclid(2));
+        let result =
+            (cross.scale_binary(-c) / mantissa.sqrt()).scale_binary(c - total.div_euclid(2));
         if !result.is_finite() || result == T::ZERO || result.abs() > T::ONE {
             return Err(CovarianceError::Unrepresentable);
         }
@@ -263,11 +271,7 @@ fn scaled_product<T: RealField>(left: T, right: T, weight: T) -> Result<T, Covar
     }
     let product = left * right;
     let value = product * weight;
-    if product.is_finite()
-        && product.abs() >= T::EPSILON
-        && value.is_finite()
-        && value != T::ZERO
-    {
+    if product.is_finite() && product.abs() >= T::EPSILON && value.is_finite() && value != T::ZERO {
         return Ok(value);
     }
     let (Some(a), Some(b), Some(c)) = (
