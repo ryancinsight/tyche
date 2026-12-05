@@ -56,19 +56,23 @@ impl core::error::Error for CovarianceError {}
 /// Uses a rank-one Welford/Chan recurrence, never subtracting raw second
 /// moments from squared means. State and transactional scratch are O(N²);
 /// updates allocate no heap memory. The accumulator is intended for small,
-/// fixed-width observations, not arbitrary-size dense matrices.
+/// fixed-width observations, not arbitrary-size dense matrices. Means are
+/// stored relative to the first observation to retain small variations on a
+/// large common offset; merged groups are translated to the left origin.
 ///
 /// Counts use the same scalar conversion as [`super::Moments`]. Arithmetic is
 /// performed in T; ill-conditioned data can lose precision. This contract
 /// rejects nonfinite intermediates and nonzero rank-one terms that round to
 /// zero, rather than silently returning a corrupted estimate. It does not
 /// promise to recover results when the centered sums themselves exceed T's
-/// range, nor guarantee bitwise equality across partition order.
+/// range, nor guarantee bitwise equality across partition order. A difference
+/// between origins or a translated mean that exceeds T's range is rejected.
 #[must_use]
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Covariance<T, const N: usize> {
     count: u64,
-    mean: [T; N],
+    origin: [T; N],
+    mean_offset: [T; N],
     sums: [[T; N]; N],
 }
 
@@ -83,7 +87,8 @@ impl<T: RealField, const N: usize> Covariance<T, N> {
     pub fn new() -> Self {
         Self {
             count: 0,
-            mean: [T::ZERO; N],
+            origin: [T::ZERO; N],
+            mean_offset: [T::ZERO; N],
             sums: [[T::ZERO; N]; N],
         }
     }
@@ -111,7 +116,7 @@ impl<T: RealField, const N: usize> Covariance<T, N> {
         }
         let mut singleton = Self::new();
         singleton.count = 1;
-        singleton.mean = *observation;
+        singleton.origin = *observation;
         self.merge(singleton)
     }
 
@@ -138,9 +143,15 @@ impl<T: RealField, const N: usize> Covariance<T, N> {
         let mut candidate = *self;
         let mut delta = [T::ZERO; N];
         for (coordinate, difference) in delta.iter_mut().enumerate() {
-            *difference = other.mean[coordinate] - self.mean[coordinate];
-            candidate.mean[coordinate] += *difference * ratio;
-            if !difference.is_finite() || !candidate.mean[coordinate].is_finite() {
+            let origin_delta = other.origin[coordinate] - self.origin[coordinate];
+            let offset_delta = other.mean_offset[coordinate] - self.mean_offset[coordinate];
+            *difference = origin_delta + offset_delta;
+            candidate.mean_offset[coordinate] += *difference * ratio;
+            let mean = self.origin[coordinate] + candidate.mean_offset[coordinate];
+            if !difference.is_finite()
+                || !candidate.mean_offset[coordinate].is_finite()
+                || !mean.is_finite()
+            {
                 return Err(CovarianceError::Unrepresentable);
             }
         }
@@ -171,7 +182,9 @@ impl<T: RealField, const N: usize> Covariance<T, N> {
                 InsufficientSamples::new(1, 0),
             ));
         }
-        Ok(self.mean)
+        Ok(core::array::from_fn(|coordinate| {
+            self.origin[coordinate] + self.mean_offset[coordinate]
+        }))
     }
 
     /// Return centered cross-products, before applying a denominator.
