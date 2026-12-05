@@ -37,8 +37,8 @@ adapters and the facade are build-time integration packages with
 contracts and release authority are established. The release pipeline is
 package-generic for publishable packages: publishing is tag-gated through the
 `crates-io` GitHub environment and crates.io Trusted Publishing, with the
-release tag format `crate-<package>-v<version>`. The released core can be selected directly from crates.io. The alias below
-keeps the import used by the example:
+release tag format `crate-<package>-v<version>`. The released core can be selected directly from
+crates.io. The alias below keeps the import used by the example:
 
 ```toml
 tyche = { package = "tyche-core", version = "=0.5.0" }
