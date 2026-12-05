@@ -228,3 +228,34 @@ fn nist_numacc1_covariance_is_translation_stable() {
     certified_numacc1::<F32>();
     certified_numacc1::<F64>();
 }
+
+fn singleton_and_partition_recurrence<T: RealField>() {
+    // The exact centered products for rows (1, 5), (3, 1), (5, -3)
+    // are [[8, -16], [-16, 32]], with mean (3, 1).
+    let mut sequential = Covariance::<T, 2>::new();
+    let mut merged = Covariance::<T, 2>::new();
+    for row in [[1.0, 5.0], [3.0, 1.0], [5.0, -3.0]] {
+        let row = row.map(T::from_f64);
+        sequential.update(&row).expect("finite");
+        let mut singleton = Covariance::<T, 2>::new();
+        singleton.update(&row).expect("finite");
+        merged.merge(singleton).expect("finite");
+        assert_eq!(sequential, merged);
+    }
+    assert_eq!(
+        sequential.mean().expect("defined"),
+        [T::from_f64(3.0), T::ONE]
+    );
+    assert_eq!(
+        *sequential.centered_products(),
+        [[8.0, -16.0], [-16.0, 32.0]].map(|row| row.map(T::from_f64))
+    );
+}
+
+#[test]
+fn singleton_and_partition_share_the_same_rank_one_recurrence() {
+    singleton_and_partition_recurrence::<f32>();
+    singleton_and_partition_recurrence::<f64>();
+    singleton_and_partition_recurrence::<F32>();
+    singleton_and_partition_recurrence::<F64>();
+}
