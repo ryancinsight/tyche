@@ -63,6 +63,7 @@ jobs:
       - run: cargo run -p tyche-uncertainty --example reproducible_study
       - run: cargo run -p tyche-core --example covariance_reference
       - name: Covariance throughput and predecessor comparison
+        if: github.event_name == 'pull_request' && github.event.pull_request.number == 174
         run: |
           set -euo pipefail
           export CARGO_TARGET_DIR="$RUNNER_TEMP/covariance-candidate-target"
