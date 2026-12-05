@@ -38,6 +38,13 @@ All boxes are intentionally open until evidence on an exact reviewed revision ex
 - [ ] README, rustdoc, book, changelog, migration guide, parity matrix and gap audit updated; any limitations explicit.
 - [ ] Review release archive and external clean consumer; no unsupported registry or durability claim. Release only under explicit authority.
 
+## Qualified implementation slices (not package releases)
+
+| Backlog item | Reviewed source and merge | Native evidence | Remaining scope |
+| --- | --- | --- | --- |
+| TYCHE-DOCS-001 | [#176](https://github.com/ryancinsight/tyche/pull/176), `c19a6c3c0d123db88cc6e09cf2cb6eb4adf22cdf` → `78bb8f912b6374358b65aacbb6fbbc2890048cdf` | [CI](https://github.com/ryancinsight/tyche/actions/runs/47570419519), [fresh consumers](https://github.com/ryancinsight/tyche/actions/runs/47570419289/job/145831727078): registry 0.5.0 and private facade 0.4.0, locked checks and execution | Existing release and consumer-handoff gates remain open |
+| TYCHE-GAMMA-3-DEDUP-001 | [#178](https://github.com/ryancinsight/tyche/pull/178), `fdb17811612ad7522171efe5db94ca1058830967` → `c63aebf4a51a69acc622ce8f66789a39a258e648` | [CI](https://github.com/ryancinsight/tyche/actions/runs/47573247769/job/145840678113): 75/75 tests, 19 doctests; four-scalar allocation and midpoint witnesses pass; one integration helper, five bare layout-test functions | Test-only consolidation; no production timing claim |
+
 ## Evidence ledger (append one row per completed patch/minor/pre-release)
 
 | Package/version | Base/head | Tests/oracle & results | Platform/features | Consumer lock/receipt | Perf/memory | Review/CI |
