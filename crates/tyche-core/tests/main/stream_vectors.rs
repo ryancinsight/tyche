@@ -47,6 +47,24 @@ fn counter_words_and_units_match_stream_version() {
     );
 }
 
+/// With an odd step S, adding 2^63 to either coordinate changes the
+/// modular counter key by 2^63. An even step makes the keys identical.
+/// This witness detects an even-step mutation even after golden vectors
+/// are regenerated; it does not claim global injectivity across coordinates.
+#[test]
+fn counter_keys_are_injective_in_each_coordinate() {
+    let seed = Seed::new(0x5459_4348_455F_5354);
+    let origin = Counter::<VectorDomain, SplitMix64>::word(seed, 0, 0);
+    assert_ne!(
+        origin,
+        Counter::<VectorDomain, SplitMix64>::word(seed, 0, 1_u64 << 63)
+    );
+    assert_ne!(
+        origin,
+        Counter::<VectorDomain, SplitMix64>::word(seed, 1_u64 << 63, 0)
+    );
+}
+
 #[test]
 fn equal_coordinates_are_separated_by_domain() {
     let seed = Seed::new(0x5459_4348_455F_444F);

@@ -1,0 +1,120 @@
+name: Counter mutation qualification
+
+on:
+  pull_request:
+    paths:
+      - crates/tyche-core/src/sampling/counter/splitmix.rs
+      - crates/tyche-core/tests/main/stream_vectors.rs
+      - .github/workflows/counter-mutation.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  odd-step-mutations:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: dtolnay/rust-toolchain@a5f673d0ba8626c3977bb416a1612774bc82181b
+      - name: Verify the exact counter witness and both even-step mutants
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$(mktemp -d)"
+          lane="$root/lane"
+          git worktree add --detach "$lane" HEAD
+          trap 'git worktree remove --force "$lane"; rm -rf "$root"' EXIT
+          cd "$lane"
+          export CARGO_TARGET_DIR="$root/target"
+          source=crates/tyche-core/src/sampling/counter/splitmix.rs
+          witness=stream_vectors::counter_keys_are_injective_in_each_coordinate
+          cp "$source" "$root/original.rs"
+          vectors=crates/tyche-core/tests/main/stream_vectors.rs
+          cp "$vectors" "$root/original-vectors.rs"
+          cargo test -p tyche-core --locked --all-features --test main "$witness" -- --exact | tee "$root/green.log"
+          grep -F "test $witness ... ok" "$root/green.log"
+          for pair in 0xD1B5_4A32_D192_ED03:0xD1B5_4A32_D192_ED02 0x9E37_79B9_7F4A_7C15:0x9E37_79B9_7F4A_7C14; do
+            old="${pair%:*}"
+            new="${pair#*:}"
+            cp "$root/original.rs" "$source"
+            cp "$root/original-vectors.rs" "$vectors"
+            python3 - "$source" "$old" "$new" <<'PY'
+          import pathlib
+          import sys
+          path = pathlib.Path(sys.argv[1])
+          text = path.read_text()
+          assert text.count(sys.argv[2]) == 1
+          path.write_text(text.replace(sys.argv[2], sys.argv[3]))
+          PY
+            if cargo test -p tyche-core --locked --all-features --test main "$witness" -- --exact >"$root/red.log" 2>&1; then
+              echo "Even step $new was not rejected" >&2
+              exit 1
+            fi
+            cat "$root/red.log"
+            grep -F "test $witness ... FAILED" "$root/red.log"
+            grep -F 'assertion `left != right` failed' "$root/red.log"
+            # Regenerate only the known-answer oracle in the isolated mutant
+            # lane using the independent modular formula, then require the
+            # same witness to fail despite the regenerated vectors passing.
+            python3 - "$vectors" "$old" "$new" <<'PY'
+          import pathlib
+          import re
+          import struct
+          import sys
+
+          mask = (1 << 64) - 1
+          seed = 0x54594348455F5354
+          tag = int.from_bytes(b"testvect", "little")
+          index_step = 0x9E3779B97F4A7C15
+          draw_step = 0xD1B54A32D192ED03
+
+          def word(index, draw, i, d):
+              x = (seed + tag + index * i + draw * d) & mask
+              x = ((x ^ (x >> 30)) * 0xBF58476D1CE4E5B9) & mask
+              x = ((x ^ (x >> 27)) * 0x94D049BB133111EB) & mask
+              return x ^ (x >> 31)
+
+          def bits(x, shift, fmt, out, opened=False):
+              cell = x >> shift
+              value = (0.5 if opened and cell == 0 else cell) / (1 << (64-shift))
+              return struct.unpack(out, struct.pack(fmt, value))[0]
+
+          def expected(i, d):
+              w = [word(a, b, i, d) for a,b in [(0,0),(1,0),(0,1),(mask,mask)]]
+              return [w, [bits(x,40,">f",">I") for x in w[:2]],
+                      [bits(w[2],11,">d",">Q"), bits(w[3],11,">d",">Q",True)]]
+
+          p = pathlib.Path(sys.argv[1])
+          text = p.read_text()
+          fields = ["words", "single_units", "double_units"]
+          baseline = expected(index_step, draw_step)
+          old, new = map(lambda s: int(s.replace("_", ""),16), sys.argv[2:])
+          assert old in (index_step, draw_step)
+          mutant = expected(new if old == index_step else index_step,
+                            new if old == draw_step else draw_step)
+          for field, original, changed in zip(fields, baseline, mutant, strict=True):
+              pattern = rf"assert_eq!\(\s*{field},\s*\[([^\]]*)\]\s*\);"
+              m = re.search(pattern, text)
+              assert m is not None, field
+              assert [int(x.replace("_", "")) for x in re.findall(r"[0-9][0-9_]*",m[1])] == original, field
+              text = text[:m.start(1)] + ", ".join(map(str,changed)) + text[m.end(1):]
+          p.write_text(text)
+          PY
+            oracle=stream_vectors::counter_words_and_units_match_stream_version
+            cargo test -p tyche-core --locked --all-features --test main "$oracle" -- --exact | tee "$root/replayed.log"
+            grep -F "test $oracle ... ok" "$root/replayed.log"
+            if cargo test -p tyche-core --locked --all-features --test main "$witness" -- --exact >"$root/red.log" 2>&1; then
+              echo "Regenerated vectors hid even step $new" >&2
+              exit 1
+            fi
+            cat "$root/red.log"
+            grep -F "test $witness ... FAILED" "$root/red.log"
+            grep -F 'assertion `left != right` failed' "$root/red.log"
+          done
+          cp "$root/original.rs" "$source"
+          cp "$root/original-vectors.rs" "$vectors"
+          cargo test -p tyche-core --locked --all-features --test main "$witness" -- --exact | tee "$root/restored.log"
+          grep -F "test $witness ... ok" "$root/restored.log"
+          git diff --exit-code
