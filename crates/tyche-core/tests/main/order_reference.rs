@@ -69,14 +69,23 @@ fn validation_and_extreme_midpoints() {
     let extremes = [-f64::MAX, f64::MAX];
     let sample = SortedSample::new(&extremes).expect("finite");
     assert_eq!(sample.median().to_bits(), 0.0_f64.to_bits());
-    assert_eq!(sample.empirical_iqr().err(), Some(OrderError::Unrepresentable));
+    assert_eq!(
+        sample.empirical_iqr().err(),
+        Some(OrderError::Unrepresentable)
+    );
     let positive = [f64::MAX; 2];
     assert_eq!(
-        SortedSample::new(&positive).expect("finite").median().to_bits(),
+        SortedSample::new(&positive)
+            .expect("finite")
+            .median()
+            .to_bits(),
         f64::MAX.to_bits()
     );
     let tiny = [f64::from_bits(1); 2];
-    assert_eq!(SortedSample::new(&tiny).expect("finite").median().to_bits(), 1);
+    assert_eq!(
+        SortedSample::new(&tiny).expect("finite").median().to_bits(),
+        1
+    );
     let zero = [-0.0_f64, 0.0];
     let sample = SortedSample::new(&zero).expect("finite");
     assert_eq!(sample.minimum().to_bits(), (-0.0_f64).to_bits());
