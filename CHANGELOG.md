@@ -22,6 +22,8 @@
 
 ## Unreleased
 
+- [major] Saltelli Sobol updates use checked translated scalar moments and reject nonfinite or out-of-range rows transactionally; `OnlineEstimator::accumulate` now exposes a typed update error.
+
 - [minor] Add checked batch population skewness and excess kurtosis with normalized shared moments.
 
 - [minor] Extend fixed relative reliability weighting to multivariate covariance; scalar reliability moments reuse the width-one implementation.

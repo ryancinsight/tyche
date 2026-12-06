@@ -193,3 +193,5 @@ Population shape candidate: unadjusted skewness/excess kurtosis, normalized batc
 Ensemble consumer migration candidate: checked width-one moments replace the legacy infallible accumulator in Ensemble::moments; error contract intentionally changes at 0.6.0. Native four-scalar certified, invalid/overflow, allocation and legacy comparison pending. Bagging and sensitivity migrations remain open.
 
 
+
+Sobol sensitivity migration candidate: share CheckedMoments denominator; independent large-offset M2=2, first=1/2, total=1/4 (legacy binary32 M2=1), typed row rejection, zero allocation, native red/green and timing pending. Correlation and Morris remain unchecked; legacy Moments deletion follows remaining consumers. No gate closed.
