@@ -22,6 +22,8 @@
 
 ## Unreleased
 
+- [minor] Add checked batch population skewness and excess kurtosis with normalized shared moments.
+
 - [major] Route ensemble summaries through checked scalar moments; arithmetic failures now return CovarianceError instead of silently producing invalid summaries.
 
 - [minor] Expose checked scalar frequency updates through the existing covariance kernel and deliver the named M-statistics executable reference.

@@ -186,4 +186,7 @@ MAD candidate (stacked on robust order statistics): independent doubled-integer 
 
 MAD dedicated native evidence at `034deb9`: [qualification](https://github.com/ryancinsight/tyche/actions/runs/47612414811/job/145964842772) passed three locked targeted tests, test-only predecessor rejection and upper-rank production mutation. 128 queries, 4096 observations, nine samples: sorted scratch 8.086540 ms median vs two-run selection 0.365532 ms; descriptive hosted measurements. Full CI failed rustfmt on the example, corrected in `6e1d963`; integrated exact-head gates pending.
 
+Population shape candidate: unadjusted skewness/excess kurtosis, normalized batch with shared checked mean/variance; independent rational references, conservative interval error analysis and binary32/64 permutation emulation. Native four-scalar, extreme-scale, allocation, raw-kurtosis mutation and comparative timing pending. No milestone closure.
+
 Ensemble consumer migration candidate: checked width-one moments replace the legacy infallible accumulator in Ensemble::moments; error contract intentionally changes at 0.6.0. Native four-scalar certified, invalid/overflow, allocation and legacy comparison pending. Bagging and sensitivity migrations remain open.
+

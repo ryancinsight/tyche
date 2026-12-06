@@ -77,4 +77,9 @@ MAD dedicated native evidence at `034deb9`: [qualification](https://github.com/r
 
 M-statistics named exit candidate: test-only predecessor `fd785a48e572706f091be36fb405b31cc210bc2a`; exact named statistics and bagging nextest receipts, executable reference, scalar count-discard mutation and allocation/timing qualification pending. No capability or release gate marked complete.
 
+Population shape candidate: unadjusted skewness/excess kurtosis, normalized batch with shared checked mean/variance; independent rational references, conservative interval error analysis and binary32/64 permutation emulation. Native four-scalar, extreme-scale, allocation, raw-kurtosis mutation and comparative timing pending. No milestone closure.
+
 Ensemble migration candidate: test-only predecessor `63013d74e6cec4eef8322a04602aef5fffa2c942`; typed error and certified NIST regression, zero-allocation measurement, executable study and timing pending. No external registry consumer receipt yet.
+
+
+Ensemble candidate `98fead4c2b06add4a320e1cb25415a6bf954738d`: [native qualification](https://github.com/ryancinsight/tyche/actions/runs/47626519944/job/146009109644) passed 2 tests, E0308 test-only predecessor and numeric example predecessor failure. Hosted median 2.853211/7.462428 ms (524288 observations), state 24/32 B. [CI](https://github.com/ryancinsight/tyche/actions/runs/47626520174) 107 tests, 19 doctests. Fresh integration required; no release gate closed.
