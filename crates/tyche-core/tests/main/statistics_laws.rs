@@ -1,9 +1,9 @@
 //! Statistics and sensitivity evidence.
 
 use tyche_core::{
-    CorrelationScreening, Counter, ElementaryEffects, ElementaryEffectsError, Moments,
-    MorrisScreening, PopulationVariance, SampleVariance, Seed, SobolIndices, SplitMix64,
-    UserDomain,
+    CheckedMoments, CorrelationScreening, Counter, CovarianceError, ElementaryEffects,
+    ElementaryEffectsError, InsufficientSamples, MorrisScreening, PopulationVariance,
+    SampleVariance, Seed, SobolIndices, SplitMix64, UserDomain,
 };
 
 #[test]
@@ -15,9 +15,9 @@ fn welford_matches_two_pass_oracle() {
         .map(|value| (value - mean).powi(2))
         .sum::<f64>()
         / 6.0;
-    let mut moments = Moments::new();
+    let mut moments = CheckedMoments::new();
     for value in values {
-        moments.update(value);
+        moments.update(value).expect("finite");
     }
     assert_eq!(moments.mean().expect("defined").to_bits(), mean.to_bits());
     assert_eq!(
@@ -38,19 +38,19 @@ fn welford_matches_two_pass_oracle() {
 
 #[test]
 fn chan_merge_and_singleton_policy_are_explicit() {
-    let mut left = Moments::new();
-    let mut right = Moments::new();
+    let mut left = CheckedMoments::new();
+    let mut right = CheckedMoments::new();
     for value in [1.0_f64, 2.0, 3.0] {
-        left.update(value);
+        left.update(value).expect("finite");
     }
     for value in [4.0_f64, 5.0, 6.0] {
-        right.update(value);
+        right.update(value).expect("finite");
     }
-    left.merge(right);
+    left.merge(right).expect("representable");
     assert_eq!(left.mean().expect("defined").to_bits(), 3.5_f64.to_bits());
     assert_eq!(left.centered_sum().to_bits(), 17.5_f64.to_bits());
-    let mut singleton = Moments::<f64>::new();
-    singleton.update(3.0);
+    let mut singleton = CheckedMoments::<f64>::new();
+    singleton.update(3.0).expect("finite");
     assert_eq!(
         singleton
             .variance::<PopulationVariance>()
@@ -59,11 +59,10 @@ fn chan_merge_and_singleton_policy_are_explicit() {
         0.0_f64.to_bits()
     );
     assert_eq!(
-        singleton
-            .variance::<SampleVariance>()
-            .expect_err("undefined")
-            .required(),
-        2
+        singleton.variance::<SampleVariance>(),
+        Err(CovarianceError::InsufficientSamples(
+            InsufficientSamples::new(2, 1)
+        ))
     );
 }
 

@@ -10,7 +10,15 @@ use super::{Covariance, CovarianceError, InsufficientSamples, VariancePolicy};
 /// This is a scalar facade over `Covariance<T, 1>`, with no separate
 /// accumulation algorithm, allocation or additional state. The same range
 /// and rounding limitations apply. Failed updates and merges are transactional.
-/// Unlike the legacy `Moments` API, arithmetic failures are explicit.
+/// Arithmetic failures are explicit. The unchecked accumulator was removed at
+/// the 0.6.0 boundary.
+///
+/// ```compile_fail
+/// use tyche_core::Moments;
+/// ```
+/// ```compile_fail
+/// use tyche_core::statistics::Moments;
+/// ```
 #[must_use]
 #[repr(transparent)]
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -24,6 +32,16 @@ impl<T: RealField> Default for CheckedMoments<T> {
 
 impl<T: RealField> CheckedMoments<T> {
     /// Construct an empty accumulator.
+    ///
+    /// ```
+    /// use tyche_core::{CheckedMoments, SampleVariance};
+    /// let mut m = CheckedMoments::<f64>::new();
+    /// for value in [1.0, 2.0, 3.0] {
+    ///     m.update(value).unwrap();
+    /// }
+    /// assert_eq!(m.mean().unwrap(), 2.0);
+    /// assert_eq!(m.variance::<SampleVariance>().unwrap(), 1.0);
+    /// ```
     pub fn new() -> Self {
         Self(Covariance::new())
     }

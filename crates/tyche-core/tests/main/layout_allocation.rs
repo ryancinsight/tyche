@@ -11,8 +11,8 @@ use mnemosyne::counting::{AllocationDelta, measure};
 use std::borrow::Cow;
 
 use tyche_core::{
-    Categorical, CategoryCount, CorrelationScreening, Counter, Design, DigitalShift,
-    DiscreteImportance, DiscreteWeights, LatinHypercube, Moments, PopulationVariance, RuntimeSobol,
+    Categorical, CategoryCount, CheckedMoments, CorrelationScreening, Counter, Design, DigitalShift,
+    DiscreteImportance, DiscreteWeights, LatinHypercube, PopulationVariance, RuntimeSobol,
     Seed, Sobol, SobolDimensions, SobolRange, SplitMix64, StandardNormal, Unscrambled, UserDomain,
     WeightedCategorical,
 };
@@ -67,7 +67,7 @@ fn repeated_sampling_and_statistics_allocate_nothing() {
     );
     let mut sobol_point = [0.0; 3];
     let mut sobol_rows = [0.0; 128 * 3];
-    let mut moments = Moments::new();
+    let mut moments = CheckedMoments::new();
     let categorical =
         Categorical::<SplitMix64>::new(CategoryCount::new(4).expect("positive category count"));
     let weighted_masses = [1.0_f64, 2.0, 3.0, 4.0];
@@ -107,7 +107,7 @@ fn repeated_sampling_and_statistics_allocate_nothing() {
                 u32::try_from(categorical_index.get() + weighted_index.get())
                     .expect("bounded category sum"),
             ) + importance_sample.likelihood_ratio();
-            moments.update(point[0]);
+            moments.update(point[0]).expect("finite");
         }
         runtime_sobol
             .sample_unit_rows_into(&mut sobol_rows)

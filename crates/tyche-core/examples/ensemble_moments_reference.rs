@@ -2,7 +2,7 @@
 
 use std::hint::black_box;
 use std::time::Instant;
-use tyche_core::{Ensemble, Moments, PopulationVariance, SampleVariance};
+use tyche_core::{Ensemble, PopulationVariance, SampleVariance};
 
 const ROWS: usize = 4096;
 const BATCHES: usize = 128;
@@ -41,23 +41,10 @@ fn main() {
         .collect();
     let checked = Ensemble::new(&values).moments().expect("finite");
     assert!((checked.variance::<PopulationVariance>().expect("defined") - 1.0).abs() < 1e-10);
-    timings("legacy unchecked", || {
-        for _ in 0..BATCHES {
-            let mut moments = Moments::new();
-            for &x in black_box(&values) {
-                moments.update(x);
-            }
-            let _ = black_box(moments);
-        }
-    });
     timings("checked ensemble", || {
         for _ in 0..BATCHES {
             let _ = black_box(Ensemble::new(black_box(&values)).moments().expect("finite"));
         }
     });
-    println!(
-        "state_bytes checked={} legacy={}",
-        size_of_val(&checked),
-        size_of::<Moments<f64>>()
-    );
+    println!("state_bytes checked={}", size_of_val(&checked));
 }
