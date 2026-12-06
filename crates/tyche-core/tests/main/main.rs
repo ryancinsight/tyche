@@ -32,5 +32,6 @@ mod shape_reference;
 mod sobol_design;
 mod sobol_range;
 mod statistics_laws;
+mod statistics_reference;
 mod stream_vectors;
 mod study_contract;

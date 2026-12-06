@@ -24,6 +24,8 @@
 
 - Candidate reliability-weight slice: positive finite relative weights, population and independent/common-variance reliability denominators, scale invariance and effective sample size. Shared translated centered-product kernel; avoid W-Q/W cancellation through positive partition terms. Independent rational oracle, dominant-weight f32 fixture, native mutation and benchmark pending; no multivariate reliability or importance claim.
 
+- Named M-statistics exit candidate: `statistics_reference::certified_moments_and_covariance` and executable `statistics_reference` cover certified scalar, literal frequency multiplicities, signed covariance, reliability weights and robust summaries through public APIs. Scalar `CheckedMoments::update_frequency` forwards to the shared covariance kernel. Native predecessor, production count-discard mutation, allocation and throughput qualification pending. Full milestone remains open (shape, legacy migration, consumer and release gates).
+
 <a id="tyche-resample-001"></a>
 ## TYCHE-RESAMPLE-001 — Provider-owned quantile and resampling intervals [minor] — todo
 - priority: feature; milestone: M-study-schema; target: 0.7.0; basis: `fa50fbdfcb90e479c16cc9c594ee89dca2d290f7`.
