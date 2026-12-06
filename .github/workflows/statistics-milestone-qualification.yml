@@ -1,0 +1,67 @@
+name: Statistics milestone qualification
+
+on:
+  pull_request:
+    paths:
+      - crates/tyche-core/src/statistics/checked_moments.rs
+      - crates/tyche-core/tests/main/statistics_reference.rs
+      - crates/tyche-core/examples/statistics_reference.rs
+      - .github/workflows/statistics-milestone-qualification.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  statistics-reference:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@a5f673d0ba8626c3977bb416a1612774bc82181b
+      - uses: taiki-e/install-action@ea4c0b50b0d394ee91c5bb68a6a295b0556feb8e
+        with:
+          tool: nextest@0.9.140
+      - name: Named milestone exits and scalar frequency qualification
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$(mktemp -d)"
+          red="$root/red"
+          mutant="$root/mutant"
+          git worktree add --detach "$red" fd785a48e572706f091be36fb405b31cc210bc2a
+          git worktree add --detach "$mutant" HEAD
+          trap 'git worktree remove --force "$red"; git worktree remove --force "$mutant"; rm -rf "$root"' EXIT
+          git rev-parse HEAD
+          rustc -Vv
+          lscpu
+          cargo nextest run -p tyche-core --locked --all-features --test main -E 'test(=statistics_reference::certified_moments_and_covariance)'
+          cargo nextest run -p tyche-core --locked --all-features --test main -E 'test(=statistics_reference::scalar_frequency_count_overflow_is_transactional)'
+          cargo nextest run -p tyche-core --locked --all-features --test main -E 'test(=bagging::bagged_prediction_is_the_member_mean_and_reuses_fitted_state_for_every_scalar)'
+          cargo run -p tyche-core --locked --example book_bagging
+          cargo run -p tyche-core --locked --release --example statistics_reference
+          if (cd "$red" && CARGO_TARGET_DIR="$root/red-target" cargo test -p tyche-core --locked --all-features --test main statistics_reference::) >"$root/red.log" 2>&1; then
+            echo "Unexpected predecessor success" >&2
+            exit 1
+          fi
+          cat "$root/red.log"
+          grep -F 'error[E0599]' "$root/red.log"
+          grep -F 'update_frequency' "$root/red.log"
+          python3 - "$mutant" <<'PY'
+          from pathlib import Path
+          import sys
+          p = Path(sys.argv[1]) / "crates/tyche-core/src/statistics/checked_moments.rs"
+          s = p.read_text()
+          old = "self.0.update_frequency(&[value], frequency)"
+          assert s.count(old) == 1
+          p.write_text(s.replace(old, "self.0.update_frequency(&[value], NonZeroU64::MIN)"))
+          PY
+          (cd "$mutant" && CARGO_TARGET_DIR="$root/mutant-target" cargo test -p tyche-core --locked --all-features --test main --no-run)
+          if (cd "$mutant" && CARGO_TARGET_DIR="$root/mutant-target" cargo test -p tyche-core --locked --all-features --test main statistics_reference::certified_moments_and_covariance -- --exact) >"$root/mutation.log" 2>&1; then
+            echo "Scalar multiplicity mutant survived" >&2
+            exit 1
+          fi
+          cat "$root/mutation.log"
+          grep -F 'test statistics_reference::certified_moments_and_covariance ... FAILED' "$root/mutation.log"
