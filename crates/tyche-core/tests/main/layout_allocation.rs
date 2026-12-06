@@ -152,13 +152,15 @@ fn scaled_design_reports<T: RealField>(exponents: [i32; 3]) -> [[[T; 3]; 2]; 3] 
         let mut screening = CorrelationScreening::<T, 3, 2>::new();
         for (x0, x1) in DESIGN_OBSERVATIONS {
             let (x0, x1) = (T::from_f64(x0), T::from_f64(x1));
-            screening.update_outputs(
-                &[x0 * scale, x1 * scale, T::ONE],
-                &[
-                    (x0 + T::from_f64(2.0) * x1) * scale,
-                    (T::from_f64(3.0) * x0 - x1) * scale,
-                ],
-            ).expect("finite representable observation");
+            screening
+                .update_outputs(
+                    &[x0 * scale, x1 * scale, T::ONE],
+                    &[
+                        (x0 + T::from_f64(2.0) * x1) * scale,
+                        (T::from_f64(3.0) * x0 - x1) * scale,
+                    ],
+                )
+                .expect("finite representable observation");
         }
         *screening
             .report()

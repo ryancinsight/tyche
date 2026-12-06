@@ -38,7 +38,7 @@ jobs:
           grep -F 'CheckedMoments' "$root/red.log"
           export CARGO_TARGET_DIR="$root/green-target"
           cargo test -p tyche-core --locked --all-features --test main checked_moments_reference:: | tee "$root/green.log"
-          grep -F 'test result: ok. 3 passed;' "$root/green.log"
+          grep -F 'test result: ok. 4 passed;' "$root/green.log"
           rustc -Vv
           lscpu
           cargo run --locked --release -p tyche-core --example checked_moments_reference

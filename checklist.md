@@ -109,4 +109,12 @@ Sobol #196: reviewed integrated head `cfc323aee662841b403de4a488e35a9720f2788d`,
 
 - Translated-mean recenter candidate: zero/nonzero cancellation witnesses, all four scalars, merge and allocation test, executable reference, old-versus-new covariance throughput and disabled-recenter mutation. Pending exact-head native receipts; no release closure.
 
+
+- Recenter #198: corrected reviewed head `a6e1c165f15d0c9e83b05e106e73ad7ed64987aa`, merged `c69ac53d2bbcf087a0c13e044a488ce7d3088877`. [Full CI](https://github.com/ryancinsight/tyche/actions/runs/47652043422) and [native qualification](https://github.com/ryancinsight/tyche/actions/runs/47652042952/job/146090077956) passed; 10 covariance regressions, predecessor and disabled-recenter mutant rejected. Native median per 524288 rows width 1/2/8: 3.993422/15.912085/142.946679 ms predecessor, 7.955686/18.156896/153.962340 ms candidate. State unchanged 32/72/648 B. Descriptive timings, no isolated confidence bounds. Post-merge and full release qualification pending.
+
+
+- Shared standard-deviation range candidate (0.6.0): population and sample policies compute representable roots even when variance underflows; Morris delegates to the same provider method. Four-scalar dyadic oracle, separate predecessor/mutation, zero-allocation witness and executable reference. Native evidence pending; no milestone closure.
+
+- Shared standard deviation #199: reviewed head `012563242b8c8017bb392497121f371544502b4c`, merged `509fc7d2b99c06d0ba92b01905a709dc4a17aec2`; [native](https://github.com/ryancinsight/tyche/actions/runs/47659827312/job/146114567274) passed 4 targeted tests, executable dyadic witness and numerical predecessor/disabled-root mutant rejection; [full CI](https://github.com/ryancinsight/tyche/actions/runs/47659827646) passed 123 tests and 19 doctests. Other five exact-head workflows passed; root-specific comparative throughput not measured. No release claim.
+
 - Checked correlation candidate (0.6.0): reuse translated mean and scaled rank-one product, rectangular marginal/cross state, fallible atomic update; preserve existing squared-index finalization and screening convention. Independent exact fixture A=1, B=3/4, C=1/2 gives r²=1/3, predecessor emulation approximately 0.453704 in binary32/64. Native red/green, allocation and timing qualification pending; no release closure.

@@ -52,5 +52,4 @@ jobs:
           cargo run --locked --release -p tyche-core --example correlation_checked_reference
           # Compare the same accepted workload; only skip the already-proven
           # failing analytical assertion in the historical timing run.
-          sed -i '/assert!((value - 1.0 \/ 3.0)/d' "$red/crates/tyche-core/examples/correlation_checked_reference.rs"
-          (cd "$red" && CARGO_TARGET_DIR="$root/red-target" cargo run --locked --release -p tyche-core --example correlation_checked_reference)
+          (cd "$red" && TYCHE_BENCH_ONLY=1 CARGO_TARGET_DIR="$root/red-target" cargo run --locked --release -p tyche-core --example correlation_checked_reference)

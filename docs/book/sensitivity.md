@@ -14,7 +14,10 @@ influence without storing the full response history.
 `CorrelationScreening<T, PARAMETERS, OUTPUTS = 1>` is an online squared-Pearson
 accumulator. The default single-output form accepts `(parameters, response)`
 pairs through `update`; multi-output studies use `update_outputs` with one
-response array per observation. Updates are fallible and transactional: nonfinite observations, count overflow and unrepresentable centered products are rejected. Parameter coordinates precede response coordinates in error indices. `report` returns one independent correlation
+response array per observation. Updates are fallible and transactional:
+nonfinite observations, count overflow and unrepresentable centered products
+are rejected. Parameter coordinates precede response coordinates in error
+indices. `report` returns one independent correlation
 vector per output, clamped to the unit interval. Two observations are required
 for a defined correlation.
 

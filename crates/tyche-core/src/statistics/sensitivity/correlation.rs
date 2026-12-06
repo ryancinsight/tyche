@@ -5,11 +5,16 @@ use eunomia::RealField;
 use super::estimator::OnlineEstimator;
 use super::private::Sealed;
 use super::report::SensitivityReport;
-use crate::statistics::{CovarianceError, InsufficientSamples, count_as};
 use crate::statistics::covariance::scaled_product;
 use crate::statistics::mean::translated_mean_step;
+use crate::statistics::{CovarianceError, InsufficientSamples, count_as};
 
 /// Online parameter-response correlation screening.
+///
+/// Stores only marginal centered sums and the parameter-response cross block.
+/// Uses the shared checked translated mean and rank-one product arithmetic.
+/// Constant-coordinate screening indices retain the historical zero convention;
+/// use `crate::statistics::Covariance::pearson` for signed correlation with undefined-variance errors.
 #[must_use]
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct CorrelationScreening<T, const PARAMETERS: usize, const OUTPUTS: usize = 1> {

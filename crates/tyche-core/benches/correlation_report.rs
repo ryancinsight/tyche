@@ -59,7 +59,9 @@ fn screening<T: RealField, const OUTPUTS: usize>(
     for row in 0..OBSERVATIONS {
         let parameters = core::array::from_fn(|column| level::<T>(row, column) * scale);
         let responses = core::array::from_fn(|output| level::<T>(row, PARAMETERS + output) * scale);
-        screening.update_outputs(&parameters, &responses).expect("finite representable observation");
+        screening
+            .update_outputs(&parameters, &responses)
+            .expect("finite representable observation");
     }
     screening
 }
