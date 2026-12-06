@@ -4,6 +4,7 @@ mod checked_moments;
 mod covariance;
 mod error;
 mod moments;
+mod order;
 mod sensitivity;
 mod variance;
 
@@ -13,6 +14,7 @@ pub use checked_moments::CheckedMoments;
 pub use covariance::{Covariance, CovarianceError, ReliabilityError, ReliabilityMoments};
 pub use error::InsufficientSamples;
 pub use moments::Moments;
+pub use order::{EmpiricalProbability, OrderError, SortedSample};
 pub use sensitivity::{
     CorrelationKind, CorrelationScreening, ElementaryEffects, ElementaryEffectsError, MorrisKind,
     MorrisReport, MorrisScreening, OnlineEstimator, Report, SensitivityKind, SensitivityReport,
