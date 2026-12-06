@@ -1,5 +1,6 @@
 //! Canonically ordered online statistics and sensitivity screening.
 
+mod checked_moments;
 mod covariance;
 mod error;
 mod moments;
@@ -9,6 +10,7 @@ mod variance;
 
 use eunomia::RealField;
 
+pub use checked_moments::CheckedMoments;
 pub use covariance::{Covariance, CovarianceError, ReliabilityError, ReliabilityMoments};
 pub use error::InsufficientSamples;
 pub use moments::Moments;

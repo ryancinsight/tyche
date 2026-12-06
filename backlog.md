@@ -175,3 +175,7 @@
 - Robust order-statistics candidate: borrowed validated sorted sample, exact rational type-1 rank, median and IQR, no allocation or sorting. Independent rational rank oracle, boundary/tie/four-scalar tests, floor-rank mutation and executable timing planned for native qualification. MAD, other quantile policies, and consumer migration remain open.
 
 - Native candidate 6e68e9b: [qualification](https://github.com/ryancinsight/tyche/actions/runs/47607780880/job/145950237610) 2/2 targeted tests passed; floor-rank mutant failed exact value assertion. 32768 queries, nine timings, borrowed view reuse 0.109274 ms median vs repeated validation 26.823087 ms, view 16 B. Hosted descriptive timings, not isolated benchmark; sorted-input contract is unchanged. Integrated revision requires fresh gates.
+
+- Candidate scalar slice: checked width-one covariance facade with explicit fallible operations; NIST NumAcc1, four-scalar permutation and merge, allocation/layout and native comparative timing qualification pending. Legacy infallible `Moments` consumers still require migration; no statistical milestone closure.
+
+- Native candidate f849ba0: [qualification](https://github.com/ryancinsight/tyche/actions/runs/47607671980/job/145949905626) test-only predecessor rejected unresolved import, 3/3 native reference tests passed; 524288 rows, nine timings, checked 7.962358 ms median / 32 B vs legacy 3.638755 ms / 24 B. Correctness improvement costs ~2.19x time and 8 B state; hosted descriptive measurements, not isolated benchmark. Integrated revision requires fresh gates.

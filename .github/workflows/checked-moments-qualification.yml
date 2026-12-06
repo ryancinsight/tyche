@@ -1,0 +1,44 @@
+name: Checked scalar moments qualification
+
+on:
+  pull_request:
+    paths:
+      - crates/tyche-core/src/statistics/checked_moments.rs
+      - crates/tyche-core/tests/main/checked_moments_reference.rs
+      - crates/tyche-core/examples/checked_moments_reference.rs
+      - .github/workflows/checked-moments-qualification.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  scalar-reference:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@a5f673d0ba8626c3977bb416a1612774bc82181b
+      - name: Verify test-only predecessor and checked scalar implementation
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$(mktemp -d)"
+          lane="$root/red"
+          git worktree add --detach "$lane" 19340800f7b5ceaeeda1b236d7be41c6040cbc1f
+          trap 'git worktree remove --force "$lane"; rm -rf "$root"' EXIT
+          if (cd "$lane" && CARGO_TARGET_DIR="$root/red-target" cargo test -p tyche-core --locked --all-features --test main checked_moments_reference::) >"$root/red.log" 2>&1; then
+            echo "Test-only predecessor unexpectedly compiled" >&2
+            exit 1
+          fi
+          cat "$root/red.log"
+          grep -F 'error[E0432]' "$root/red.log"
+          grep -F 'CheckedMoments' "$root/red.log"
+          export CARGO_TARGET_DIR="$root/green-target"
+          cargo test -p tyche-core --locked --all-features --test main checked_moments_reference:: | tee "$root/green.log"
+          grep -F 'test result: ok. 3 passed;' "$root/green.log"
+          rustc -Vv
+          lscpu
+          cargo run --locked --release -p tyche-core --example checked_moments_reference
