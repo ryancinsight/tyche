@@ -22,6 +22,8 @@
 
 ## Unreleased
 
+- [minor] Add checked scalar moments as a transparent width-one covariance facade, with explicit arithmetic failure and standard deviation policies.
+
 ### Breaking
 
 - [major] Stream version 2 separates bounded rejection retries from logical draw offsets; rejected bootstrap and categorical replay changes. Non-rejected words are unchanged. No package version is bumped by this candidate.
