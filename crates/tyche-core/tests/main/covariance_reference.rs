@@ -350,3 +350,57 @@ fn frequency_count_overflow_and_invalid_input_are_transactional() {
         Err(CovarianceError::EmptyDimension)
     );
 }
+
+fn cancelled_origin_fixture<T: RealField>() {
+    // Independent centered-product oracle:
+    // x=(0,0,3), y=(1,-1,3e), mean=(1,e), cross=6e.
+    // The old fixed origin evaluates (3e-1)+1 as zero in T.
+    let e = T::EPSILON.scale_binary(-8);
+    let three = T::from_f64(3.0);
+    let six = T::from_f64(6.0);
+    let mut prefix = Covariance::<T, 2>::new();
+    prefix.update(&[T::ZERO, T::ONE]).expect("finite");
+    prefix.update(&[T::ZERO, -T::ONE]).expect("finite");
+    let last = [three, three * e];
+    let mut sequential = prefix;
+    let ((), allocations) = measure(|| sequential.update(&last).expect("finite"));
+    assert_eq!(allocations, AllocationDelta::default());
+    let mut singleton = Covariance::<T, 2>::new();
+    singleton.update(&last).expect("finite");
+    prefix.merge(singleton).expect("finite");
+    for result in [sequential, prefix] {
+        assert_eq!(
+            result.centered_products()[0][1],
+            six * e,
+            "cancelled origin cross product"
+        );
+        assert_eq!(result.mean().expect("nonempty"), [T::ONE, e]);
+    }
+
+    // Nonzero cancellation: first two responses have exact mean 1/4.
+    // The last response is the next representable value above that mean.
+    // Its exact centered cross product is twice the perturbation.
+    let quarter = T::from_f64(0.25);
+    let step = T::EPSILON.scale_binary(-2);
+    let mut partial = Covariance::<T, 2>::new();
+    for row in [
+        [T::ZERO, T::ONE],
+        [T::ZERO, -T::from_f64(0.5)],
+        [three, quarter + step],
+    ] {
+        partial.update(&row).expect("finite");
+    }
+    assert_eq!(
+        partial.centered_products()[0][1],
+        step + step,
+        "partially cancelled origin cross product"
+    );
+}
+
+#[test]
+fn cancelled_origin_preserves_small_cross_products() {
+    cancelled_origin_fixture::<f32>();
+    cancelled_origin_fixture::<f64>();
+    cancelled_origin_fixture::<F32>();
+    cancelled_origin_fixture::<F64>();
+}
