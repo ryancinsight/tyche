@@ -52,7 +52,10 @@ whole input matrix to a whole output matrix per call
   local modulo schedule.
 - `BaggedModel` (`bagging.rs:93-124`) retains one `Fitted` per member in
   replicate order. `predict` returns the mean of the members' predictions,
-  accumulated through `Moments`, and never refits.
+  accumulated through the shared checked translated mean step, without
+  unnecessary variance state, and never refits. Prediction failures are
+  typed separately as `BaggingPredictionError::Model` or `Aggregation`.
+  This is an intentional 0.6.0 pre-1.0 API change; no stream or fit change.
 - `BaggingError<E>` (`bagging.rs:130-150`, `#[non_exhaustive]`) separates an
   observation count that differs from the bootstrap population
   (`PopulationLength`), a resample buffer or the storage for the member

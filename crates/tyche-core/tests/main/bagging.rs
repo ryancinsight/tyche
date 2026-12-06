@@ -150,7 +150,7 @@ fn bagged_prediction_is_the_member_mean_and_reuses_fitted_state<T: RealField>(
     );
 }
 
-/// Bound on Welford's mean against the rounded sum over eight members.
+/// Fixed-fixture regression guard against the rounded sum over eight members.
 /// All fixture predictions are positive, normal and bounded by `largest`.
 /// The recurrence is bounded by the chapter's (M - 1)(2 + u/2) u L,
 /// with u = EPSILON / 2 and L = largest. The fixture's positive,
@@ -158,7 +158,9 @@ fn bagged_prediction_is_the_member_mean_and_reuses_fitted_state<T: RealField>(
 /// The reference contributes [gamma_(M-1)(1+u) + u] L, where
 /// `gamma_n = n u / (1 - n u)`. At M = 8 the combined bound is less
 /// than 22.000004 u L for binary32 and binary64, so 32 u L suffices.
-/// No assertion is made for other member counts.
+/// The bound above was derived for the absolute-mean predecessor.
+/// The translated implementation retains this fixed-fixture guard and the
+/// perturbation witness; no general bound for the new operation order is claimed.
 fn aggregation_bound<T: RealField>(largest: T) -> T {
     T::from_integer(2 * i64::from(MEMBERS)) * T::EPSILON * largest
 }
@@ -424,9 +426,8 @@ fn prediction_failure_is_the_first_rejecting_member<T: RealField>() {
             .expect("fitting never fails");
         let outcome = bagged.predict(&());
         if first_rejected == members {
-            // `Moments` starts its mean at zero (`moments.rs:38`), so the first
-            // update adds `(1 - 0) / 1 = 1` exactly and every later update
-            // adds `(1 - 1) / k = 0` (`moments.rs:56-57`): the mean is exactly one.
+            // All accepted predictions equal one, so the translated offsets
+            // remain exactly zero.
             assert_eq!(outcome, Ok(T::ONE), "no member rejects");
         } else {
             assert_eq!(

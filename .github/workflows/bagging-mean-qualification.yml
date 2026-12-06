@@ -1,0 +1,51 @@
+name: Bagging checked mean qualification
+
+on:
+  pull_request:
+    paths:
+      - crates/tyche-core/src/ensemble/bagging.rs
+      - crates/tyche-core/src/statistics/mean.rs
+      - crates/tyche-core/src/statistics/covariance.rs
+      - crates/tyche-core/tests/main/bagging.rs
+      - .github/workflows/bagging-mean-qualification.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mean-reference:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@a5f673d0ba8626c3977bb416a1612774bc82181b
+      - name: Native red/green and comparative performance
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$(mktemp -d)"
+          red="$root/red"
+          git worktree add --detach "$red" 7907c154eda1055a253703480cc138f0d915c95e
+          trap 'git worktree remove --force "$red"; rm -rf "$root"' EXIT
+          for witness in bagging_preserves_large_offset_mean_all_four_scalars bagging_rejects_nonfinite_predictions_without_requiring_variance; do
+            if (cd "$red" && CARGO_TARGET_DIR="$root/red-target" cargo test -p tyche-core --locked --all-features --test main "bagging::$witness" -- --exact) >"$root/red.log" 2>&1; then
+              echo "Predecessor unexpectedly passed $witness" >&2
+              exit 1
+            fi
+            cat "$root/red.log"
+            grep -F "test bagging::$witness ... FAILED" "$root/red.log"
+          done
+          git rev-parse HEAD
+          rustc -Vv
+          lscpu
+          cargo test -p tyche-core --locked --all-features --test main bagging::
+          cargo test -p tyche-core --locked --all-features --lib mean_only_state_has_no_centered_product -- --nocapture
+          cargo run --locked --release -p tyche-core --example book_bagging
+          echo "Candidate"
+          cargo run --locked --release -p tyche-core --example bagging_mean_reference
+          cp crates/tyche-core/examples/bagging_mean_reference.rs "$red/crates/tyche-core/examples/"
+          echo "Predecessor"
+          (cd "$red" && CARGO_TARGET_DIR="$root/red-target" cargo run --locked --release -p tyche-core --example bagging_mean_reference)

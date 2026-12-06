@@ -78,3 +78,5 @@ MAD dedicated native evidence at `034deb9`: [qualification](https://github.com/r
 M-statistics named exit candidate: test-only predecessor `fd785a48e572706f091be36fb405b31cc210bc2a`; exact named statistics and bagging nextest receipts, executable reference, scalar count-discard mutation and allocation/timing qualification pending. No capability or release gate marked complete.
 
 Population shape candidate: unadjusted skewness/excess kurtosis, normalized batch with shared checked mean/variance; independent rational references, conservative interval error analysis and binary32/64 permutation emulation. Native four-scalar, extreme-scale, allocation, raw-kurtosis mutation and comparative timing pending. No milestone closure.
+
+Bagging mean consolidation: test-only predecessor `7907c154eda1055a253703480cc138f0d915c95e`, independent exact mean origin + 3/4, correctly rounded origin + 1 versus legacy origin in binary32/64. Native red/green, exact typed failures, allocation/state and comparative timing evidence pending; prior bagging production mutation and cargo-mutants gates retained.

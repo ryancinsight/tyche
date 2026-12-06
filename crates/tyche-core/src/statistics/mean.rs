@@ -72,3 +72,17 @@ impl<T: RealField> CheckedMean<T> {
         Ok(self.origin + self.offset)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::CheckedMean;
+
+    #[test]
+    fn mean_only_state_has_no_centered_product() {
+        assert_eq!(
+            size_of::<CheckedMean<f64>>(),
+            size_of::<u64>() + 2 * size_of::<f64>()
+        );
+        println!("mean_only_state_bytes={}", size_of::<CheckedMean<f64>>());
+    }
+}
