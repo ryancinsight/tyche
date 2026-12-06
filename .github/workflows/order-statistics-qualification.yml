@@ -1,0 +1,56 @@
+name: Order statistics qualification
+
+on:
+  pull_request:
+    paths:
+      - crates/tyche-core/src/statistics/order.rs
+      - crates/tyche-core/tests/main/order_reference.rs
+      - crates/tyche-core/examples/order_reference.rs
+      - .github/workflows/order-statistics-qualification.yml
+
+permissions:
+  contents: read
+
+jobs:
+  order-red-green:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: dtolnay/rust-toolchain@a5f673d0ba8626c3977bb416a1612774bc82181b
+      - uses: taiki-e/install-action@ea4c0b50b0d394ee91c5bb68a6a295b0556feb8e
+      - name: Native green and executable oracle
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD
+          cargo nextest run -p tyche-core --locked --all-features --test main -E 'test(=order_reference::exact_ranks_and_robust_summaries_all_four_scalars) | test(=order_reference::validation_and_extreme_midpoints)'
+          rustc -Vv
+          lscpu
+          cargo run --locked --release -p tyche-core --example order_reference
+      - name: Reject floor-rank mutation
+        run: |
+          set -euo pipefail
+          root="$(mktemp -d)"
+          mutant="$root/mutant"
+          git worktree add --detach "$mutant" HEAD
+          trap 'git worktree remove --force "$mutant"; rm -rf "$root"' EXIT
+          python3 - "$mutant" <<'PY'
+          import pathlib
+          import sys
+          path = pathlib.Path(sys.argv[1]) / "crates/tyche-core/src/statistics/order.rs"
+          source = path.read_text()
+          before = ".div_ceil(u128::from(self.denominator.get()))"
+          after = "/ u128::from(self.denominator.get())"
+          assert source.count(before) == 1
+          path.write_text(source.replace(before, after))
+          PY
+          if (cd "$mutant" && CARGO_TARGET_DIR="$root/target" cargo test -p tyche-core --locked --all-features --test main order_reference::exact_ranks_and_robust_summaries_all_four_scalars -- --exact) >"$root/mutant.log" 2>&1; then
+            echo "Unexpected mutation pass" >&2
+            exit 1
+          fi
+          cat "$root/mutant.log"
+          grep -F 'test order_reference::exact_ranks_and_robust_summaries_all_four_scalars ... FAILED' "$root/mutant.log"
+          grep -F 'assertion `left == right` failed' "$root/mutant.log"

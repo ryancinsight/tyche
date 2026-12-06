@@ -125,3 +125,23 @@ The state includes three additional scalar fields beyond width-one covariance.
 The example `cargo run --locked --release -p tyche-core --example reliability_reference`
 checks the analytic reference and compares native runtime/state size against
 ordinary covariance on the same unit-weight workload. Timings are descriptive.
+
+## Borrowed robust order statistics
+
+`SortedSample` validates a finite nondecreasing slice once and then borrows
+it without allocating or mutating it. Min/max, conventional sample median
+and empirical inverse-CDF quantiles are O(1) per query after O(n) validation.
+`EmpiricalProbability` expresses p exactly as a rational in [0,1].
+The type-1 rank is max(1, ceil(n p)), with p=0 selecting the first value.
+Integer multiplication uses u128, so rank selection never rounds a scalar
+probability across an integer boundary. The even-sample median is the
+midpoint of the central pair, deliberately distinct from the type-1
+half-quantile. Empirical IQR is Q(3/4) minus Q(1/4), with no interpolation.
+Midpoints avoid overflowing the sum of large same-sign values; results
+retain native floating-point rounding. Nonfinite/empty/decreasing input
+and unrepresentable IQR fail explicitly. Callers own sorting and scratch;
+MAD and other quantile methods are not yet supplied. The conformal
+finite-sample corrected rank is a distinct policy, not this estimator.
+
+Run `cargo run --locked --release -p tyche-core --example order_reference`
+for the exact rational witness and reusable-view timing.
