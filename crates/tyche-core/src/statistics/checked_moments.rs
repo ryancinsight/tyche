@@ -94,19 +94,13 @@ impl<T: RealField> CheckedMoments<T> {
     }
 
     /// Standard deviation under an explicit denominator policy.
+    /// Built-in policies preserve a representable root even if the variance
+    /// itself would underflow. Custom policies define their own root contract.
     ///
     /// # Errors
     /// Rejects an undefined denominator, negative variance or
     /// unrepresentable result.
     pub fn standard_deviation<P: VariancePolicy<T>>(&self) -> Result<T, CovarianceError> {
-        let variance = self.variance::<P>()?;
-        if variance < T::ZERO {
-            return Err(CovarianceError::Unrepresentable);
-        }
-        let result = variance.sqrt();
-        if !result.is_finite() || (result == T::ZERO && variance != T::ZERO) {
-            return Err(CovarianceError::Unrepresentable);
-        }
-        Ok(result)
+        P::standard_deviation(self.count(), self.centered_sum())
     }
 }

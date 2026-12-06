@@ -106,3 +106,6 @@ Sobol #196 original head `e0a5fb647bcb0502dba43661b7562aededf9b1ec`: [native qua
 Morris candidate: test-only predecessor `bc0ef6a10e527d04c5c0018d014fdab31309b905`; all four scalar types, allocation and late-output rejection, native comparison pending. Population denominator preserved. No release claim.
 
 Sobol #196: reviewed integrated head `cfc323aee662841b403de4a488e35a9720f2788d`, merged `a5676fe7e94a3edd67fadf7e2031273eb8251e9f`. [Full CI](https://github.com/ryancinsight/tyche/actions/runs/47642876248) 118 workspace tests, 19 doctests, no_std, formatting, Clippy and docs; [native](https://github.com/ryancinsight/tyche/actions/runs/47642875770/job/146061030653) 2 targeted, 6 range and 10 statistics tests; numerical and type predecessors rejected. 524288 rows median 2.575758/7.213706 ms, 48/56 B state (legacy/checked); hosted descriptive timing, no release claim.
+
+
+- Shared standard-deviation range candidate (0.6.0): population and sample policies compute representable roots even when variance underflows; Morris delegates to the same provider method. Four-scalar dyadic oracle, separate predecessor/mutation, zero-allocation witness and executable reference. Native evidence pending; no milestone closure.

@@ -8,7 +8,7 @@ use super::estimator::OnlineEstimator;
 use super::private::Sealed;
 use super::report::MorrisReport;
 use crate::statistics::mean::CheckedMean;
-use crate::statistics::{CheckedMoments, CovarianceError, InsufficientSamples};
+use crate::statistics::{CheckedMoments, CovarianceError, InsufficientSamples, PopulationVariance};
 
 /// Morris trajectory elementary-effect batch.
 ///
@@ -272,7 +272,6 @@ impl<T: RealField, const PARAMETERS: usize, const OUTPUTS: usize>
         let mut mu_star = [[T::ZERO; PARAMETERS]; OUTPUTS];
         let mut sigma = [[T::ZERO; PARAMETERS]; OUTPUTS];
         if self.count != 0 {
-            let count = self.count_as();
             for ((((mu_row, mu_star_row), sigma_row), moments), absolute_means) in mu
                 .iter_mut()
                 .zip(mu_star.iter_mut())
@@ -291,16 +290,9 @@ impl<T: RealField, const PARAMETERS: usize, const OUTPUTS: usize>
                     // empty accumulator can fail these mean queries.
                     *mu = moments.mean().unwrap_or(T::ZERO);
                     *mu_star = absolute_mean.mean().unwrap_or(T::ZERO);
-                    let sum = moments.centered_sum();
-                    let variance = sum / count;
-                    // Avoid premature variance underflow when its square
-                    // root is still representable. For ordinary scales retain
-                    // the single division followed by a square root.
-                    *sigma = if variance < T::EPSILON && sum > T::ZERO {
-                        sum.sqrt() / count.sqrt()
-                    } else {
-                        variance.sqrt()
-                    };
+                    *sigma = moments
+                        .standard_deviation::<PopulationVariance>()
+                        .expect("accepted finite nonnegative sum and positive count");
                 }
             }
         }
