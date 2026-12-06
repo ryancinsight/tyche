@@ -1,0 +1,61 @@
+name: Frequency covariance qualification
+
+on:
+  pull_request:
+    paths:
+      - crates/tyche-core/src/statistics/covariance.rs
+      - crates/tyche-core/tests/main/covariance_reference.rs
+      - crates/tyche-core/examples/frequency_reference.rs
+      - .github/workflows/frequency-covariance-qualification.yml
+
+permissions:
+  contents: read
+
+jobs:
+  frequency-red-green:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: dtolnay/rust-toolchain@a5f673d0ba8626c3977bb416a1612774bc82181b
+      - uses: taiki-e/install-action@ea4c0b50b0d394ee91c5bb68a6a295b0556feb8e
+      - name: Native green and executable oracle
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD
+          cargo nextest run -p tyche-core --locked --all-features --test main -E 'test(=covariance_reference::integer_frequency_weights_match_expanded_observations) | test(=covariance_reference::frequency_count_overflow_and_invalid_input_are_transactional)'
+          rustc -Vv
+          lscpu
+          cargo run --locked --release -p tyche-core --example frequency_reference
+      - name: Reject both production weight-discard mutations
+        run: |
+          set -euo pipefail
+          root="$(mktemp -d)"
+          mutant="$root/mutant"
+          git worktree add --detach "$mutant" HEAD
+          trap 'git worktree remove --force "$mutant"; rm -rf "$root"' EXIT
+          for site in initial combine; do
+            git -C "$mutant" restore crates/tyche-core/src/statistics/covariance.rs
+            python3 - "$mutant" "$site" <<'PY'
+          import pathlib
+          import sys
+          path = pathlib.Path(sys.argv[1]) / "crates/tyche-core/src/statistics/covariance.rs"
+          source = path.read_text()
+          before, after = {
+              "initial": ("self.count = frequency.get();", "self.count = 1;"),
+              "combine": ("self.combine(frequency.get(),", "self.combine(1,"),
+          }[sys.argv[2]]
+          assert source.count(before) == 1
+          path.write_text(source.replace(before, after))
+          PY
+            if (cd "$mutant" && CARGO_TARGET_DIR="$root/target-$site" cargo test -p tyche-core --locked --all-features --test main covariance_reference::integer_frequency_weights_match_expanded_observations -- --exact) >"$root/$site.log" 2>&1; then
+              echo "Unexpected mutation pass: $site" >&2
+              exit 1
+            fi
+            cat "$root/$site.log"
+            grep -F 'test covariance_reference::integer_frequency_weights_match_expanded_observations ... FAILED' "$root/$site.log"
+            grep -F 'assertion `left == right` failed' "$root/$site.log"
+          done

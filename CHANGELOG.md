@@ -22,13 +22,15 @@
 
 ## Unreleased
 
-- [minor] Add checked scalar moments as a transparent width-one covariance facade, with explicit arithmetic failure and standard deviation policies.
-
 ### Breaking
 
 - [major] Stream version 2 separates bounded rejection retries from logical draw offsets; rejected bootstrap and categorical replay changes. Non-rejected words are unchanged. No package version is bumped by this candidate.
 
 ### Added
+
+- [minor] Add checked scalar moments as a transparent width-one covariance facade, with explicit arithmetic failure and standard deviation policies.
+
+- [minor] Add positive integer frequency-weighted covariance through the existing checked Chan recurrence. Counts and population/sample denominators reflect literal multiplicities; no reliability or importance weighting claim.
 
 - [minor] Checked fixed-width streaming covariance with transactional updates,
   Chan partition merging, explicit denominator policies and signed Pearson
