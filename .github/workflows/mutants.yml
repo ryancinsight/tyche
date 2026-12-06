@@ -6,6 +6,9 @@ on:
   workflow_dispatch:
   pull_request:
     paths:
+      - Cargo.toml
+      - crates/tyche-core/Cargo.toml
+      - crates/tyche-core/examples/book_bagging.rs
       - crates/tyche-core/src/ensemble/bagging.rs
       - crates/tyche-core/tests/main/bagging.rs
       - .github/workflows/mutants.yml
