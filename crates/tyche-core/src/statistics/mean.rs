@@ -24,11 +24,9 @@ pub(crate) fn translated_mean_step<T: RealField>(
     // Sterbenz's lemma: subtracting comparable finite magnitudes is exact.
     // Recenter after substantial cancellation, so a later small observation
     // is not lost when subtracting the obsolete, much larger origin.
-    let opposite = (origin > T::ZERO && offset < T::ZERO)
-        || (origin < T::ZERO && offset > T::ZERO);
+    let opposite = (origin > T::ZERO && offset < T::ZERO) || (origin < T::ZERO && offset > T::ZERO);
     let half = T::from_f64(0.5);
-    let comparable = origin.abs() * half <= offset.abs()
-        && offset.abs() * half <= origin.abs();
+    let comparable = origin.abs() * half <= offset.abs() && offset.abs() * half <= origin.abs();
     if opposite && comparable {
         Ok((difference, absolute, T::ZERO))
     } else {

@@ -208,14 +208,17 @@ impl<T: RealField, const N: usize> Covariance<T, N> {
         let mut candidate = *self;
         let mut delta = [T::ZERO; N];
         for (coordinate, difference) in delta.iter_mut().enumerate() {
-            (*difference, candidate.origin[coordinate], candidate.mean_offset[coordinate]) =
-                translated_mean_step(
-                    self.origin[coordinate],
-                    self.mean_offset[coordinate],
-                    other_origin[coordinate],
-                    other_mean_offset[coordinate],
-                    ratio,
-                )?;
+            (
+                *difference,
+                candidate.origin[coordinate],
+                candidate.mean_offset[coordinate],
+            ) = translated_mean_step(
+                self.origin[coordinate],
+                self.mean_offset[coordinate],
+                other_origin[coordinate],
+                other_mean_offset[coordinate],
+                ratio,
+            )?;
         }
         for (row, &left) in delta.iter().enumerate() {
             for (col, &right) in delta.iter().enumerate().skip(row) {
