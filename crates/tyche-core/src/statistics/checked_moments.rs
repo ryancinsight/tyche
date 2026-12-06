@@ -1,0 +1,96 @@
+//! Checked scalar moments backed by the width-one covariance kernel.
+
+use eunomia::RealField;
+
+use super::{Covariance, CovarianceError, VariancePolicy};
+
+/// Translation-stable, checked scalar moments.
+///
+/// This is a scalar facade over `Covariance<T, 1>`, with no separate
+/// accumulation algorithm, allocation or additional state. The same range
+/// and rounding limitations apply. Failed updates and merges are transactional.
+/// Unlike the legacy `Moments` API, arithmetic failures are explicit.
+#[must_use]
+#[repr(transparent)]
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CheckedMoments<T>(Covariance<T, 1>);
+
+impl<T: RealField> Default for CheckedMoments<T> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl<T: RealField> CheckedMoments<T> {
+    /// Construct an empty accumulator.
+    pub fn new() -> Self {
+        Self(Covariance::new())
+    }
+
+    /// Number of accepted observations.
+    #[must_use]
+    pub const fn count(&self) -> u64 {
+        self.0.count()
+    }
+
+    /// Whether no observations have been accepted.
+    #[must_use]
+    pub const fn is_empty(&self) -> bool {
+        self.count() == 0
+    }
+
+    /// Add one scalar observation.
+    ///
+    /// # Errors
+    /// Rejects nonfinite input, count overflow or unrepresentable arithmetic.
+    pub fn update(&mut self, value: T) -> Result<(), CovarianceError> {
+        self.0.update(&[value])
+    }
+
+    /// Merge a partition without re-reading its observations.
+    ///
+    /// # Errors
+    /// Rejects count overflow or unrepresentable arithmetic.
+    pub fn merge(&mut self, other: Self) -> Result<(), CovarianceError> {
+        self.0.merge(other.0)
+    }
+
+    /// Arithmetic mean.
+    ///
+    /// # Errors
+    /// Rejects an empty accumulator.
+    pub fn mean(&self) -> Result<T, CovarianceError> {
+        self.0.mean().map(|[value]| value)
+    }
+
+    /// Centered sum of squared deviations.
+    #[must_use]
+    pub const fn centered_sum(&self) -> T {
+        self.0.centered_products()[0][0]
+    }
+
+    /// Variance under an explicit denominator policy.
+    ///
+    /// # Errors
+    /// Rejects an undefined denominator or unrepresentable result.
+    pub fn variance<P: VariancePolicy<T>>(&self) -> Result<T, CovarianceError> {
+        self.0.covariance::<P>().map(|[[value]]| value)
+    }
+
+    /// Standard deviation under an explicit denominator policy.
+    ///
+    /// # Errors
+    /// Rejects an undefined denominator, negative variance or
+    /// unrepresentable result.
+    pub fn standard_deviation<P: VariancePolicy<T>>(&self) -> Result<T, CovarianceError> {
+        let variance = self.variance::<P>()?;
+        if variance < T::ZERO {
+            return Err(CovarianceError::Unrepresentable);
+        }
+        let result = variance.sqrt();
+        if !result.is_finite() || (result == T::ZERO && variance != T::ZERO) {
+            return Err(CovarianceError::Unrepresentable);
+        }
+        Ok(result)
+    }
+}
