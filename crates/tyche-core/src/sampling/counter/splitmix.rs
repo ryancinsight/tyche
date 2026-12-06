@@ -53,7 +53,8 @@ pub struct SplitMix64;
 
 impl SplitMix64 {
     /// Version of Tyche's domain-separated counter schedule.
-    pub const VERSION: StreamVersion = StreamVersion(NonZeroU32::new(2).expect("nonzero stream version"));
+    pub const VERSION: StreamVersion =
+        StreamVersion(NonZeroU32::new(2).expect("nonzero stream version"));
 
     const fn mix(mut value: u64) -> u64 {
         value = (value ^ (value >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);

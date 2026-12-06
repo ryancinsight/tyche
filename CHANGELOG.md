@@ -37,9 +37,11 @@
   Singleton updates and partition merges share a statically dispatched
   rank-one kernel; singleton updates no longer explicitly materialize a zero
   cross-product matrix. A comparative release instrument reports sample timing
-  spread and actual accumulator size; hosted timing receipts are available; integration qualification remains pending.
+  spread and actual accumulator size; hosted timing and integration CI receipts are recorded in the checklist.
 
 ### Fixed
+
+- [patch] Tighten the eight-member bagging regression to its derived rounding tolerance and qualify detection of a deliberately perturbed mean. Production prediction arithmetic and replay are unchanged.
 
 - [patch] Share the correlation rounding-bound helper within the integration test harness; retain the private unit-test witness and clarify its first-order midpoint approximation.
 

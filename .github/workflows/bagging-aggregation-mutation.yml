@@ -1,0 +1,72 @@
+name: Bagging aggregation mutation qualification
+
+on:
+  pull_request:
+    paths:
+      - crates/tyche-core/src/ensemble/bagging.rs
+      - crates/tyche-core/tests/main/bagging.rs
+      - .github/workflows/bagging-aggregation-mutation.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  aggregation-mutation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: dtolnay/rust-toolchain@a5f673d0ba8626c3977bb416a1612774bc82181b
+      - uses: taiki-e/install-action@ea4c0b50b0d394ee91c5bb68a6a295b0556feb8e
+      - name: Confirm unmodified arithmetic and measure mutation margins
+        shell: bash
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD
+          cargo nextest run -p tyche-core --locked --all-features --test main -E 'test(=bagging::bagged_prediction_is_the_member_mean_and_reuses_fitted_state_for_every_scalar) | test(=bagging::fitted_members_are_readable_for_a_target_without_real_field)'
+          cargo test -p tyche-core --locked --all-features --test main bagging::aggregation_bound_rejects_a_previously_accepted_perturbation -- --exact --nocapture
+          cargo run -p tyche-core --locked --example book_bagging
+      - name: Production mutation must pass old tolerance and fail corrected tolerance
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$(mktemp -d)"
+          old="$root/old"
+          new="$root/new"
+          git worktree add --detach "$old" HEAD
+          git worktree add --detach "$new" HEAD
+          trap 'git worktree remove --force "$old"; git worktree remove --force "$new"; rm -rf "$root"' EXIT
+          python3 - "$old" "$new" <<'PY'
+          import pathlib
+          import sys
+
+          for lane in map(pathlib.Path, sys.argv[1:]):
+              p = lane / "crates/tyche-core/src/ensemble/bagging.rs"
+              source = p.read_text()
+              before = '.expect("invariant: a bagged model holds at least one member"))'
+              after = '.expect("invariant: a bagged model holds at least one member") * (T::ONE + T::from_integer(24) * T::EPSILON))'
+              assert source.count(before) == 1
+              p.write_text(source.replace(before, after))
+          p = pathlib.Path(sys.argv[1]) / "crates/tyche-core/tests/main/bagging.rs"
+          source = p.read_text()
+          before = "T::from_integer(2 * i64::from(MEMBERS)) * T::EPSILON * largest"
+          after = "T::from_integer(4 * i64::from(MEMBERS)) * T::EPSILON * largest"
+          assert source.count(before) == 1
+          p.write_text(source.replace(before, after))
+          PY
+          witness=bagging::bagged_prediction_is_the_member_mean_and_reuses_fitted_state_for_every_scalar
+          export CARGO_TARGET_DIR="$root/old-target"
+          (cd "$old" && cargo test -p tyche-core --locked --all-features --test main "$witness" -- --exact) | tee "$root/old.log"
+          grep -F "test $witness ... ok" "$root/old.log"
+          export CARGO_TARGET_DIR="$root/new-target"
+          if (cd "$new" && cargo test -p tyche-core --locked --all-features --test main "$witness" -- --exact) >"$root/new.log" 2>&1; then
+            echo "Mutated mean unexpectedly passed the corrected tolerance" >&2
+            exit 1
+          fi
+          cat "$root/new.log"
+          grep -F "test $witness ... FAILED" "$root/new.log"
+          grep -F "bagged prediction differs from the member mean" "$root/new.log"

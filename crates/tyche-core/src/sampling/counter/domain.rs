@@ -121,16 +121,16 @@ impl StreamDomain for BootstrapIndex {
 }
 
 pub(super) const INTERNAL_TAGS: [u64; 9] = [
-        LatinHypercubeStride::TAG,
-        LatinHypercubeOffset::TAG,
-        LatinHypercubeJitter::TAG,
-        StandardNormalRadius::TAG,
-        StandardNormalAngle::TAG,
-        SobolDigitalShift::TAG,
-        CategoricalSelection::TAG,
-        WeightedSelection::TAG,
-        BootstrapIndex::TAG,
- ];
+    LatinHypercubeStride::TAG,
+    LatinHypercubeOffset::TAG,
+    LatinHypercubeJitter::TAG,
+    StandardNormalRadius::TAG,
+    StandardNormalAngle::TAG,
+    SobolDigitalShift::TAG,
+    CategoricalSelection::TAG,
+    WeightedSelection::TAG,
+    BootstrapIndex::TAG,
+];
 
 const _: () = {
     let tags = INTERNAL_TAGS;

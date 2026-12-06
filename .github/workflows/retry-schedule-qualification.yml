@@ -1,0 +1,59 @@
+name: Retry schedule qualification
+
+on:
+  pull_request:
+    paths:
+      - crates/tyche-core/src/sampling/counter/**
+      - crates/tyche-core/tests/main/bootstrap.rs
+      - crates/tyche-core/tests/main/discrete_sampling.rs
+      - crates/tyche-core/examples/retry_reference.rs
+      - .github/workflows/retry-schedule-qualification.yml
+
+permissions:
+  contents: read
+
+jobs:
+  retry-red-green:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: dtolnay/rust-toolchain@a5f673d0ba8626c3977bb416a1612774bc82181b
+      - uses: taiki-e/install-action@ea4c0b50b0d394ee91c5bb68a6a295b0556feb8e
+      - name: Native green and finite lattice
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD
+          cargo nextest run -p tyche-core --locked --all-features -E 'test(=bootstrap::bootstrap_indices_are_distinct_for_a_rejecting_population) | test(=bootstrap::bootstrap_rejected_first_word_matches_v2_known_answer) | test(=discrete_sampling::categorical_rejected_first_word_matches_v2_known_answer) | test(=bootstrap::rejecting_bootstrap_draws_allocate_nothing) | test(=sampling::counter::splitmix::tests::retry_key_lattice_excludes_local_aliases)'
+      - name: Test-only predecessor must fail the three public witnesses
+        run: |
+          set -euo pipefail
+          root="$(mktemp -d)"
+          old="$root/old"
+          git fetch --no-tags origin 5b2af0a3358f2ee05ac1d595ad7d7c23d76bfa61
+          git worktree add --detach "$old" 5b2af0a3358f2ee05ac1d595ad7d7c23d76bfa61
+          trap 'git worktree remove --force "$old"; rm -rf "$root"' EXIT
+          for witness in bootstrap::bootstrap_indices_are_distinct_for_a_rejecting_population bootstrap::bootstrap_rejected_first_word_matches_v2_known_answer discrete_sampling::categorical_rejected_first_word_matches_v2_known_answer; do
+            if (cd "$old" && CARGO_TARGET_DIR="$root/old-target" cargo test -p tyche-core --locked --all-features --test main "$witness" -- --exact) >"$root/red.log" 2>&1; then
+              echo "Unexpected pass: $witness" >&2
+              exit 1
+            fi
+            cat "$root/red.log"
+            grep -F "test $witness ... FAILED" "$root/red.log"
+            grep -F 'assertion `left == right` failed' "$root/red.log"
+          done
+      - name: Compare release timings and actual state sizes
+        run: |
+          set -euo pipefail
+          rustc -Vv
+          lscpu
+          root="$(mktemp -d)"
+          old="$root/old"
+          git worktree add --detach "$old" 5b2af0a3358f2ee05ac1d595ad7d7c23d76bfa61
+          trap 'git worktree remove --force "$old"; rm -rf "$root"' EXIT
+          cp crates/tyche-core/examples/retry_reference.rs "$old/crates/tyche-core/examples/"
+          CARGO_TARGET_DIR="$root/new-target" cargo run -p tyche-core --locked --release --example retry_reference
+          (cd "$old" && CARGO_TARGET_DIR="$root/old-target" cargo run -p tyche-core --locked --release --example retry_reference -- --measure-only)
