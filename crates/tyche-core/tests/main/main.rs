@@ -28,6 +28,7 @@ mod layout_allocation;
 mod order_reference;
 mod reliability_reference;
 mod sampling_laws;
+mod shape_reference;
 mod sobol_design;
 mod sobol_range;
 mod statistics_laws;
