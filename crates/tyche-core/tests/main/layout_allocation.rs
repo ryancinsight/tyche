@@ -11,10 +11,10 @@ use mnemosyne::counting::{AllocationDelta, measure};
 use std::borrow::Cow;
 
 use tyche_core::{
-    Categorical, CategoryCount, CheckedMoments, CorrelationScreening, Counter, Design, DigitalShift,
-    DiscreteImportance, DiscreteWeights, LatinHypercube, PopulationVariance, RuntimeSobol,
-    Seed, Sobol, SobolDimensions, SobolRange, SplitMix64, StandardNormal, Unscrambled, UserDomain,
-    WeightedCategorical,
+    Categorical, CategoryCount, CheckedMoments, CorrelationScreening, Counter, Design,
+    DigitalShift, DiscreteImportance, DiscreteWeights, LatinHypercube, PopulationVariance,
+    RuntimeSobol, Seed, Sobol, SobolDimensions, SobolRange, SplitMix64, StandardNormal,
+    Unscrambled, UserDomain, WeightedCategorical,
 };
 
 #[test]
