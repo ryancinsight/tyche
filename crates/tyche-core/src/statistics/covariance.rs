@@ -141,9 +141,7 @@ impl<T: RealField, const N: usize> Covariance<T, N> {
         }
         // Identical observations have zero offsets and centered products.
         // No N-by-N zero matrix is needed to feed the shared recurrence.
-        self.combine(frequency.get(), observation, &[T::ZERO; N], |_, _| {
-            T::ZERO
-        })
+        self.combine(frequency.get(), observation, &[T::ZERO; N], |_, _| T::ZERO)
     }
 
     /// Merge another accumulator with Chan's centered-product identity.
