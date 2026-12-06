@@ -22,6 +22,8 @@
 
 ## Unreleased
 
+- [verification] Add isolated registry-v1 and candidate-v2 consumer replay migration witnesses and cross-version rejection.
+
 - [major] Correlation screening uses checked shared covariance arithmetic and fallible transactional updates; retains the squared-index convention.
 
 - [patch] Share standard-deviation finalization between checked scalar moments and Morris, preserving representable roots of underflowing population/sample variance.
