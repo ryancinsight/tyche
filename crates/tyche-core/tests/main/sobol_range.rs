@@ -19,13 +19,17 @@ fn check_offsets<T: RealField>(offset: T) {
         for (&a, &b) in a.iter().zip(&b) {
             let base = shift + a;
             let independent = shift + b;
-            scalar.update(base, independent, &[independent]).expect("finite row");
+            scalar
+                .update(base, independent, &[independent])
+                .expect("finite row");
             // Second parameter has no influence. Second output is constant.
-            outputs.update_outputs(
-                &[base, shift],
-                &[independent, shift],
-                &[[independent, base], [shift, shift]],
-            ).expect("finite row");
+            outputs
+                .update_outputs(
+                    &[base, shift],
+                    &[independent, shift],
+                    &[[independent, base], [shift, shift]],
+                )
+                .expect("finite row");
         }
         let scalar = scalar.report().expect("four balanced rows");
         assert_eq!(scalar.sample_count(), 4);
@@ -68,7 +72,9 @@ fn centered_sobol_updates_and_reporting_allocate_nothing() {
     let (report, allocations) = measure(|| {
         let mut indices = SobolIndices::<f64, 1>::new();
         for (base, independent) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
-            indices.update(base, independent, &[independent]).expect("finite row");
+            indices
+                .update(base, independent, &[independent])
+                .expect("finite row");
         }
         indices.report().expect("four balanced observations")
     });

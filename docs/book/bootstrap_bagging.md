@@ -17,23 +17,17 @@ Breiman 1994, Section 6.3). Each resample therefore repeats some observations
 and omits about a third of the population (\\(e^{-1} \approx 0.368\\)), and the
 fitted models differ from replicate to replicate.
 
-Tyche's draws are independent by construction when \\(N\\) is a power of two.
-For other \\(N\\) the reduction below retries a rejected word at the next draw
-address, so draw \\(d\\) takes the index of draw \\(d + 1\\) whenever its own word is rejected,
-which has probability \\(t / 2^{64}\\) with \\(t = 2^{64} \bmod N < N\\). Each
-draw has a uniform marginal, but the joint law of the \\(n\\) indices is not
-the product law: build \\(Z_i\\) from the word \\(W_i\\) of draw \\(i\\) when it is
-accepted and from a fresh independent word stream otherwise. The \\(Z_i\\) are
-independent and uniform, and they equal Tyche's indices unless some of the
-\\(n\\) first words is rejected, so the total variation distance between the two
-laws is at most \\(n t / 2^{64} < nN / 2^{64}\\). For \\(N = n = 10^6\\) this is
-below \\(6 \cdot 10^{-8}\\). The cruder bound \\(nN / 2^{64}\\) reaches 1 at
-\\(N = n = 2^{32}\\), where it says nothing, and \\(n t / 2^{64}\\) itself says
-nothing once \\(t\\) is large: \\(N = n = 3 \cdot 2^{31}\\) has \\(t = 2^{32}\\) and
-gives 1.5. The coupling is large for \\(N = 2^{63} + 1\\), where
-\\(t = 2^{63} - 1\\) and about half of all words are rejected. The absence probability above is the
-independent-draw figure: exact for power-of-two \\(N\\), and otherwise within
-\\(n t / 2^{64}\\) of it.
+The independent-draw calculation above is a mathematical reference, not a
+proof of independence of a deterministic counter stream. Stream version 2
+uses an explicit retry coordinate instead of consuming the next logical
+draw's initial word. The finite lattice acceptance regions and known-answer
+witnesses in [ADR 0003](../adr/0003-domain-separated-counter-schedule.md)
+qualify the specified separation; they do not establish global injectivity
+or exact joint independence. For a uniformly distributed initial word,
+the rejected fraction is `(2^64 mod N) / 2^64`. The subsequent deterministic
+retry sequence does not on its own prove exact marginal probabilities.
+Version 1 coupled retries to adjacent draws and must not be used as the
+replay identity of version 2 outputs.
 
 Averaging the members is sound for squared error. For member predictions
 \\(f_1(x), \dots, f_M(x)\\) and a target \\(y\\), convexity of the square gives
@@ -76,8 +70,8 @@ Let \\(w\\) be a 64-bit word and \\(b\\) the population size. The reducer forms 
 \\(l < t\\), where \\(t = 2^{64} \bmod b\\) (`bound.wrapping_neg() % bound`). This is
 Algorithm 5 of Lemire (2019, Section 4), whose Lemma 4.1 states that exactly
 \\(\lfloor 2^{64}/b \rfloor\\) words with \\(l \ge t\\) map to each index. Lemire
-draws a fresh word after a rejection; Tyche retries at the next draw address
-of the same replicate, which is the coupling described above.
+draws a fresh independent word after a rejection; Tyche version 2 advances
+its explicit retry coordinate at the same logical draw address.
 
 The count follows directly. Write \\(2^{64} = Qb + t\\). The words with \\(h = k\\)
 have \\(l = r_k + jb\\) for \\(j = 0, 1, \dots\\), where
@@ -96,7 +90,9 @@ rejection probability of one attempt is \\(t / 2^{64} < b / 2^{64}\\). For
 The word at an address comes from the `StreamAlgorithm`. `SplitMix64::VERSION`
 is the version of Tyche's domain-separated counter schedule, so a recorded
 study identifies the resample of replicate `r` by `(seed, SplitMix64::VERSION,
-N, n, r)`. The bagging test asserts version one at its replay boundary.
+N, n, r)`. The bagging test asserts version two at its replay boundary. Keep the old
+version attached to archived results; re-executing under version two is a
+new replay identity.
 
 ## Bagging and retained state
 
@@ -110,44 +106,29 @@ owns it.
 model per replicate `0..members`, calling `Bootstrap::fill_into` into one
 reused buffer, and returns a `BaggedModel` that keeps every `Fitted` in
 replicate order (`fitted_members`). `BaggedModel::predict` calls the model's
-`predict` on each retained state and returns their running mean from
-`Moments`; it never calls `fit` again, so the fit count equals `members`
+`predict` on each retained state and returns their checked mean using the translated mean step shared by covariance;
+it never calls `fit` again, so the fit count equals `members`
 after any number of predictions.
 
 ### Rounding of the mean
 
-Assume binary64 arithmetic with round-to-nearest and no overflow or
-underflow, so each operation returns its exact result times \\((1 + \delta)\\)
-with \\(|\delta| \le u = \varepsilon/2\\) (the standard computational model of
-van de Geijn and Myers, Subsubsection 6.2.3.2, which states the bound with
-\\(\varepsilon\\); half of it follows because round-to-nearest errs by at most
-half a unit in the last place, which is at most \\(\varepsilon/2\\) of the
-magnitude).
+The checked accumulator keeps the first prediction as an origin and
+updates the relative mean. With origin o and current offset m, the next
+offset is m + ((v - o) - m) / k in exact arithmetic. This is the same
+translation and mean step used by the covariance kernel; no centered
+products are formed when only the mean is requested.
 
-The running mean updates \\(m_k = m_{k-1} + (v_k - m_{k-1})/k\\) in three roundings:
-\\(d_k = \mathrm{fl}(v_k - m_{k-1})\\), \\(q_k = \mathrm{fl}(d_k/k)\\), \\(m_k = \mathrm{fl}(m_{k-1} + q_k)\\).
-Let \\(m^\ast_k\\) be the exact mean of the first \\(k\\) predictions, which obeys
-the same recurrence without rounding, and \\(e_k = m_k - m^\ast_k\\). Let \\(L\\)
-bound the magnitude of the predictions and of every real number the recurrence
-forms: \\(m_{k-1}\\), \\(v_k - m_{k-1}\\) and the sum \\(X_k = m_{k-1} + (v_k - m_{k-1})(1 + \theta)/k\\) before its
-last rounding, where \\(1 + \theta = (1 + \delta_1)(1 + \delta_2)\\) and
-\\(|\theta| \le 2u + u^2\\). Then \\(m_k = X_k(1 + \delta_3)\\) and
-
-\\[
-e_k = \Big(1 - \tfrac1k\Big) e_{k-1} + \frac{(v_k - m_{k-1})\theta}{k} + \delta_3 X_k.
-\\]
-
-The first step is exact (\\(d_1 = v_1\\), \\(q_1 = v_1\\), \\(m_1 = v_1\\)), so \\(e_1 = 0\\).
-For \\(k \ge 2\\), \\(0 \le 1 - 1/k \le 1\\) and \\((2 + u)/k \le 1 + u/2\\) give
-\\(|e_k| \le |e_{k-1}| + (2 + u/2)uL\\), hence \\(|e_M| \le (M - 1)(2 + u/2)uL\\).
-A reference mean formed as one rounded quotient of an exact sum adds at most
-\\(uL\\). The total is at most
-\\((2M - 1 + (M - 1)u/2)uL \le 2MuL = M\varepsilon L\\), because
-\\((M - 1)u/2 \le 1\\) for every \\(M \le 2^{52}\\). The example asserts exactly this
-bound for eight members. With two members the step is \\(p_0 + (p_1 - p_0)/2\\),
-and the predictions are multiples of \\(1/8\\) that are at most 9, so the difference, the
-halving and the sum are exact; the reference is an exact dyadic quotient, so
-the comparison is bitwise.
+At o = 1/epsilon the scalar spacing is one. For predictions
+[o, o+1, o+1, o+1], the exact mean is o+3/4, rounded to o+1.
+The absolute-mean predecessor loses each fractional increment and returns
+o. The four-scalar regression uses this independently derived witness.
+The mean of [0, 1e200] is representable in binary64 even though its
+centered sum of squares is not. The mean-only implementation must accept
+this case. The existing eight-member reference and 24-epsilon production
+perturbation retain their original fixed-fixture guards; the former
+absolute-mean recurrence proof is not a general error bound for this
+changed operation order. Floating-point rounding, origin difference
+overflow and extreme offset arithmetic remain limitations.
 
 ## Failures
 
@@ -155,7 +136,10 @@ the comparison is bitwise.
 count differs from the design's population, `ResampleAllocation` and
 `MemberAllocation` when the resample buffer or member storage cannot be
 reserved (both are checked before any member fits), and `Model(error)` for
-the first member's failure. `BootstrapError` rejects empty or unaddressable
+the first member's failure. `BaggedModel::predict` now returns
+`BaggingPredictionError::Model(error)` for a member failure or
+`Aggregation(error)` for checked arithmetic failure, in replicate order.
+No failed prediction is silently skipped. `BootstrapError` rejects empty or unaddressable
 sizes and a wrong output length.
 
 ## What the provider does not own

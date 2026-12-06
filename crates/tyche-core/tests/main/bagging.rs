@@ -10,7 +10,10 @@ use core::fmt;
 use core::num::NonZeroU32;
 
 use eunomia::{F32, F64, RealField};
-use tyche_core::{Bagging, BaggingError, Bootstrap, Seed, SplitMix64, TrainableModel};
+use tyche_core::{
+    Bagging, BaggingError, BaggingPredictionError, Bootstrap, CovarianceError, Seed, SplitMix64,
+    TrainableModel,
+};
 
 const SEED: Seed = Seed::new(0x5459_4348_455F_4247);
 const MEMBERS: u32 = 8;
@@ -147,7 +150,7 @@ fn bagged_prediction_is_the_member_mean_and_reuses_fitted_state<T: RealField>(
     );
 }
 
-/// Bound on Welford's mean against the rounded sum over eight members.
+/// Fixed-fixture regression guard against the rounded sum over eight members.
 /// All fixture predictions are positive, normal and bounded by `largest`.
 /// The recurrence is bounded by the chapter's (M - 1)(2 + u/2) u L,
 /// with u = EPSILON / 2 and L = largest. The fixture's positive,
@@ -155,7 +158,9 @@ fn bagged_prediction_is_the_member_mean_and_reuses_fitted_state<T: RealField>(
 /// The reference contributes [gamma_(M-1)(1+u) + u] L, where
 /// `gamma_n = n u / (1 - n u)`. At M = 8 the combined bound is less
 /// than 22.000004 u L for binary32 and binary64, so 32 u L suffices.
-/// No assertion is made for other member counts.
+/// The bound above was derived for the absolute-mean predecessor.
+/// The translated implementation retains this fixed-fixture guard and the
+/// perturbation witness; no general bound for the new operation order is claimed.
 fn aggregation_bound<T: RealField>(largest: T) -> T {
     T::from_integer(2 * i64::from(MEMBERS)) * T::EPSILON * largest
 }
@@ -421,16 +426,15 @@ fn prediction_failure_is_the_first_rejecting_member<T: RealField>() {
             .expect("fitting never fails");
         let outcome = bagged.predict(&());
         if first_rejected == members {
-            // `Moments` starts its mean at zero (`moments.rs:38`), so the first
-            // update adds `(1 - 0) / 1 = 1` exactly and every later update
-            // adds `(1 - 1) / k = 0` (`moments.rs:56-57`): the mean is exactly one.
+            // All accepted predictions equal one, so the translated offsets
+            // remain exactly zero.
             assert_eq!(outcome, Ok(T::ONE), "no member rejects");
         } else {
             assert_eq!(
                 outcome,
-                Err(Rejected {
+                Err(BaggingPredictionError::Model(Rejected {
                     member: first_rejected
-                }),
+                })),
                 "the first rejecting member's failure is returned"
             );
         }
@@ -474,4 +478,108 @@ fn fitted_members_are_readable_for_a_target_without_real_field() {
         .map(|replicate| (0..4).map(|draw| design.at(SEED, replicate, draw)).sum())
         .collect();
     assert_eq!(bagged.fitted_members(), expected.as_slice());
+}
+
+struct FixedPredictions<'a, T> {
+    values: &'a [T],
+    fits: Cell<usize>,
+}
+
+impl<T: RealField> TrainableModel<T> for FixedPredictions<'_, T> {
+    type Observation = ();
+    type Input = ();
+    type Fitted = T;
+    type Error = LineError;
+
+    fn fit(&self, _: &[()], _: &[usize]) -> Result<T, LineError> {
+        let index = self.fits.get();
+        self.fits.set(index + 1);
+        Ok(self.values[index])
+    }
+
+    fn predict(&self, fitted: &T, (): &()) -> Result<T, LineError> {
+        Ok(*fitted)
+    }
+}
+
+fn translated_prediction<T: RealField>() {
+    // At 1/epsilon the spacing is one. The exact mean is origin + 3/4,
+    // which rounds to origin + 1. Absolute Welford loses each increment.
+    let origin = T::ONE / T::EPSILON;
+    let values = [origin, origin + T::ONE, origin + T::ONE, origin + T::ONE];
+    let model = FixedPredictions {
+        values: &values,
+        fits: Cell::new(0),
+    };
+    let design = Bootstrap::<SplitMix64>::new(1, 1).expect("positive sizes");
+    let bag = Bagging::new(design, NonZeroU32::new(4).expect("positive"))
+        .fit(&model, SEED, &[()])
+        .expect("fit");
+    let (mean, allocations) = mnemosyne::counting::measure(|| bag.predict(&()).expect("finite"));
+    assert_eq!(mean, origin + T::ONE);
+    assert_eq!(allocations, mnemosyne::counting::AllocationDelta::default());
+    assert_eq!(model.fits.get(), 4);
+}
+
+#[test]
+fn bagging_preserves_large_offset_mean_all_four_scalars() {
+    translated_prediction::<f32>();
+    translated_prediction::<f64>();
+    translated_prediction::<F32>();
+    translated_prediction::<F64>();
+}
+
+#[test]
+fn bagging_rejects_nonfinite_predictions_without_requiring_variance() {
+    let design = Bootstrap::<SplitMix64>::new(1, 1).expect("positive sizes");
+    for values in [[0.0_f64, f64::NAN], [0.0, f64::INFINITY]] {
+        let model = FixedPredictions {
+            values: &values,
+            fits: Cell::new(0),
+        };
+        let bag = Bagging::new(design, NonZeroU32::new(2).expect("positive"))
+            .fit(&model, SEED, &[()])
+            .expect("fit");
+        assert_eq!(
+            bag.predict(&()),
+            Err(BaggingPredictionError::Aggregation(
+                CovarianceError::NonFiniteObservation { coordinate: 0 }
+            ))
+        );
+    }
+    // The mean is representable even though a centered second moment is not.
+    let model = FixedPredictions {
+        values: &[0.0_f64, 1e200],
+        fits: Cell::new(0),
+    };
+    let bag = Bagging::new(design, NonZeroU32::new(2).expect("positive"))
+        .fit(&model, SEED, &[()])
+        .expect("fit");
+    assert_eq!(
+        bag.predict(&()).expect("finite mean").to_bits(),
+        5e199_f64.to_bits()
+    );
+}
+
+#[test]
+fn prediction_errors_display_and_preserve_sources() {
+    let model = BaggingPredictionError::Model(LineError::DegenerateDesign);
+    assert_eq!(model.to_string(), "bagging member prediction failed");
+    assert_eq!(
+        model.source().expect("source").downcast_ref::<LineError>(),
+        Some(&LineError::DegenerateDesign)
+    );
+    let arithmetic =
+        BaggingPredictionError::<LineError>::Aggregation(CovarianceError::Unrepresentable);
+    assert_eq!(
+        arithmetic.to_string(),
+        CovarianceError::Unrepresentable.to_string()
+    );
+    assert_eq!(
+        arithmetic
+            .source()
+            .expect("source")
+            .downcast_ref::<CovarianceError>(),
+        Some(&CovarianceError::Unrepresentable)
+    );
 }

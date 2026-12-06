@@ -81,7 +81,10 @@ impl<T: RealField, const PARAMETERS: usize, const OUTPUTS: usize>
         self.count
     }
 
-    fn accumulate(&mut self, (parameters, responses): Self::Observation<'_>) -> Result<(), Self::UpdateError> {
+    fn accumulate(
+        &mut self,
+        (parameters, responses): Self::Observation<'_>,
+    ) -> Result<(), Self::UpdateError> {
         self.count += 1;
         let count = self.count_as();
         let mut response_delta = [T::ZERO; OUTPUTS];

@@ -14,7 +14,9 @@ fn batch() {
         for index in 0..ROWS {
             let a = if index % 2 == 0 { -1.0 } else { 1.0 };
             let b = if index % 4 < 2 { -1.0 } else { 1.0 };
-            estimator.update(black_box(a), black_box(b), &[b]).expect("finite row");
+            estimator
+                .update(black_box(a), black_box(b), &[b])
+                .expect("finite row");
         }
         let _ = black_box(estimator);
     }
