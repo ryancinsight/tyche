@@ -335,10 +335,7 @@ fn frequency_count_overflow_and_invalid_input_are_transactional() {
         .expect("count fits");
     assert_eq!(accumulator.count(), u64::MAX);
     assert_eq!(
-        accumulator
-            .covariance::<SampleVariance>()
-            .expect("defined")[0][0]
-            .to_bits(),
+        accumulator.covariance::<SampleVariance>().expect("defined")[0][0].to_bits(),
         0.0_f64.to_bits()
     );
     let before = accumulator;
