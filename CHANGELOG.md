@@ -22,6 +22,8 @@
 
 ## Unreleased
 
+- [minor] Add checked batch population skewness and excess kurtosis with normalized shared moments.
+
 - [minor] Add checked scalar moments as a transparent width-one covariance facade, with explicit arithmetic failure and standard deviation policies.
 
 - [minor] Add validated borrowed sorted-sample statistics with exact rational empirical ranks, median and empirical IQR.
