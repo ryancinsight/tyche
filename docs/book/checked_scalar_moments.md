@@ -23,3 +23,7 @@ Eunomia real scalar types. Run the self-checking comparison with
 It reports nine native timings per implementation for an identical alternating
 ±1 workload and actual state sizes. Hosted measurements are descriptive,
 not isolated-machine confidence intervals.
+
+### Integer frequency weights
+
+`update_frequency(value, NonZeroU64)` counts literal repeated observations without looping over their multiplicity. The population and sample denominators count all represented observations. The operation shares the width-one covariance kernel, retains transactional failure, and adds no accumulator fields. Run `cargo run --locked --release -p tyche-core --example statistics_reference` for the certified and analytic milestone fixtures and a compressed-versus-expanded comparison. Native qualification is pending.

@@ -1,5 +1,6 @@
 //! Checked scalar moments backed by the width-one covariance kernel.
 
+use core::num::NonZeroU64;
 use eunomia::RealField;
 
 use super::{Covariance, CovarianceError, VariancePolicy};
@@ -45,6 +46,21 @@ impl<T: RealField> CheckedMoments<T> {
     /// Rejects nonfinite input, count overflow or unrepresentable arithmetic.
     pub fn update(&mut self, value: T) -> Result<(), CovarianceError> {
         self.0.update(&[value])
+    }
+
+    /// Add a scalar observation with positive integer multiplicity.
+    ///
+    /// Frequency is literal repetition, not reliability weighting. Work is
+    /// independent of the multiplicity and state is unchanged on failure.
+    ///
+    /// # Errors
+    /// Rejects nonfinite input, count overflow or unrepresentable arithmetic.
+    pub fn update_frequency(
+        &mut self,
+        value: T,
+        frequency: NonZeroU64,
+    ) -> Result<(), CovarianceError> {
+        self.0.update_frequency(&[value], frequency)
     }
 
     /// Merge a partition without re-reading its observations.

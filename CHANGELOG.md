@@ -22,6 +22,8 @@
 
 ## Unreleased
 
+- [minor] Expose checked scalar frequency updates through the existing covariance kernel and deliver the named M-statistics executable reference.
+
 - [minor] Add unscaled median absolute deviation for validated sorted samples without a deviation buffer.
 
 - [minor] Add checked scalar moments as a transparent width-one covariance facade, with explicit arithmetic failure and standard deviation policies.
