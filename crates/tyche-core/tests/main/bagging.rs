@@ -86,7 +86,7 @@ fn oracle_slope<T: RealField>(design: Bootstrap<SplitMix64>, replicate: u64) -> 
 fn bagged_prediction_is_the_member_mean_and_reuses_fitted_state<T: RealField>(
     check_mutation: bool,
 ) {
-    assert_eq!(SplitMix64::VERSION.get(), 1, "replay boundary");
+    assert_eq!(SplitMix64::VERSION.get(), 2, "replay boundary");
     let design =
         Bootstrap::<SplitMix64>::new(ORDINATES.len(), ORDINATES.len()).expect("positive sizes");
     let bagging = Bagging::new(design, NonZeroU32::new(MEMBERS).expect("positive"));

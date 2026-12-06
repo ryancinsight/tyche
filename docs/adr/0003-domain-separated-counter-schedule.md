@@ -43,6 +43,25 @@ creates a double-precision unit value and narrows it. The open-unit mapping
 sends the otherwise-zero cell to its positive half-cell midpoint. Box-Muller
 uses distinct radius and angle domains.
 
+## Revision (2026-12-05): stream version 2
+
+Bounded integer retries previously used draw + attempt, reusing a later
+draw's word on rejection. Version 2 adds an explicit retry coordinate:
+`key_v2 = key_v1 + attempt * 0xA24BAED4963EE407 (mod 2^64)`.
+The odd step permutes all words for a fixed address, so rejection terminates.
+Attempt zero and non-rejection counter, unit, normal and LHS vectors remain
+unchanged. Rejected bootstrap and categorical draws intentionally change;
+archives must preserve the stream version and use the old released source
+for v1 replay. Do not silently regenerate prior results.
+
+An independent modular-integer oracle checks the finite lattice boxes in
+TYCHE-RETRY-COUPLING-001: 131073 seed/index combinations in the first box,
+270369 in the second, 129 signed retry offsets and 16 tag offsets in the
+second box, with no nonzero solution. This excludes the specified local
+aliases, not global injectivity or statistical independence. For 4096
+bootstrap draws at N=2^63+1 the oracle gives 2065 distinct v1 indices and
+4096 distinct v2 indices. Native qualification is tracked in PR #184.
+
 ## Proof obligations
 
 ### Coordinate separation

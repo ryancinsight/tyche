@@ -22,6 +22,10 @@
 
 ## Unreleased
 
+### Breaking
+
+- [major] Stream version 2 separates bounded rejection retries from logical draw offsets; rejected bootstrap and categorical replay changes. Non-rejected words are unchanged. No package version is bumped by this candidate.
+
 ### Added
 
 - [minor] Add positive integer frequency-weighted covariance through the existing checked Chan recurrence. Counts and population/sample denominators reflect literal multiplicities; no reliability or importance weighting claim.

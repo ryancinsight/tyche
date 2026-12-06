@@ -31,7 +31,8 @@ support condition `q(x) > 0` whenever `f(x) p(x) != 0`.
   validates equal cardinality and target support contained in proposal
   support, and returns `ImportanceSample<T>` with ratio `p_i / q_i`.
 - The counter address is the complete logical draw identity. Rejection retries
-  use the draw coordinate within a dedicated categorical stream domain.
+  use an explicit retry coordinate within a dedicated categorical stream
+  domain (stream version 2; revision 2026-12-05).
 - Scalar arithmetic remains native to `T: SampleScalar`; no distribution
   converts through a fixed precision.
 
@@ -56,6 +57,15 @@ accepted 128-bit product partitions the accepted 64-bit words into equally
 sized residue classes, so every category receives exactly the same number of
 source words. `SplitMix64` maps the retry coordinate bijectively over `u64`,
 so an accepted word exists for every non-zero category count.
+
+## Revision (2026-12-05)
+
+Stream version 2 preserves the first word and uses the odd retry step from
+ADR 0003 after rejection. The permutation proves termination for each fixed
+address. Independent exact-integer bootstrap and categorical known-answer
+fixtures and a bounded lattice test qualify the changed replay contract;
+native receipts are tracked in PR #184. Rejected v1 draws are not v2
+replay-compatible.
 
 ## Alternatives rejected
 
@@ -82,8 +92,10 @@ unsupported mass functions before sampling.
 The weighted proof is exact for an ideal uniform real variate. The
 implementation samples from `T: SampleScalar`'s finite native unit grid, so
 weighted probabilities are quantized at that grid's resolution; the code does
-not claim bit-exact real-valued probabilities. The categorical integer path is
-unbiased over the complete `u64` source space. Importance ratios likewise obey
+not claim bit-exact real-valued probabilities. The categorical integer reduction assigns equal counts to accepted uniform
+source words. This proves the reduction's ideal independent-uniform-word
+law, not exact marginal probabilities or independence for the deterministic
+retry schedule. Importance ratios likewise obey
 the identity in `T` when the normalized probabilities and ratio remain finite;
 construction rejects a non-finite ratio.
 

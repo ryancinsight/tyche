@@ -25,10 +25,10 @@ fn counter_words_and_units_match_stream_version() {
         Counter::<VectorDomain, SplitMix64>::open_unit::<f64>(seed, u64::MAX, u64::MAX).to_bits(),
     ];
 
-    assert_eq!(Counter::<VectorDomain, SplitMix64>::VERSION.get(), 1);
+    assert_eq!(Counter::<VectorDomain, SplitMix64>::VERSION.get(), 2);
     assert_eq!(tyche_core::StreamVersion::new(0), None);
     assert_eq!(
-        tyche_core::StreamVersion::new(1),
+        tyche_core::StreamVersion::new(2),
         Some(Counter::<VectorDomain, SplitMix64>::VERSION)
     );
     assert_eq!(
