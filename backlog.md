@@ -22,6 +22,8 @@
 
 - Frequency-weight slice: positive integer multiplicities reuse the checked rank-one recurrence; expanded-data oracle and both production count mutations. Exact candidate `bc3e57bed331d360d1ebb73f391b35eea69309d3`: [full CI](https://github.com/ryancinsight/tyche/actions/runs/47602362617) 87 tests, 19 doctests; [native qualification](https://github.com/ryancinsight/tyche/actions/runs/47602362478/job/145933239554) both count-discard mutants rejected, targeted locked nextest 2/2, 524288 logical observations, nine samples: expanded 17.513453 ms median vs compressed 8.798104 ms, both 72 B state. Hosted timing only; ordinary-update predecessor and clean consumer comparisons remain open. Integration after #184 requires fresh CI. Reliability weights, scalar Moments consolidation and robust summaries remain open.
 
+- Candidate reliability-weight slice: positive finite relative weights, population and independent/common-variance reliability denominators, scale invariance and effective sample size. Shared translated centered-product kernel; avoid W-Q/W cancellation through positive partition terms. Independent rational oracle, dominant-weight f32 fixture, native mutation and benchmark pending; no multivariate reliability or importance claim.
+
 <a id="tyche-resample-001"></a>
 ## TYCHE-RESAMPLE-001 — Provider-owned quantile and resampling intervals [minor] — todo
 - priority: feature; milestone: M-study-schema; target: 0.7.0; basis: `fa50fbdfcb90e479c16cc9c594ee89dca2d290f7`.
