@@ -4,10 +4,12 @@ use core::num::{NonZeroU64, NonZeroUsize};
 
 use super::{Counter, Seed, StreamAlgorithm, StreamDomain};
 
-/// Reduce a typed counter word into a non-zero `u64` bound without modulo bias.
+/// Reduce a typed counter word into a non-zero `u64` bound by multiply-high rejection.
 ///
 /// Rejected words advance only the retry coordinate for this logical address;
 /// the caller's index and draw coordinates remain stable and random-accessible.
+/// The odd retry step is a permutation for each address, so an accepted
+/// word exists. Equal accepted-word counts do not prove independent draws.
 pub(in crate::sampling) fn bounded_integer<D: StreamDomain, A: StreamAlgorithm>(
     seed: Seed,
     index: u64,
@@ -19,7 +21,7 @@ pub(in crate::sampling) fn bounded_integer<D: StreamDomain, A: StreamAlgorithm>(
     let mut attempt = 0_u64;
 
     loop {
-        let word = Counter::<D, A>::word(seed, index, draw.wrapping_add(attempt));
+        let word = Counter::<D, A>::retry_word(seed, index, draw, attempt);
         let product = u128::from(word) * u128::from(bound);
         let low = u64::try_from(product & u128::from(u64::MAX))
             .expect("invariant: product low half is bounded by u64");

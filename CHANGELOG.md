@@ -22,6 +22,10 @@
 
 ## Unreleased
 
+### Breaking
+
+- [major] Stream version 2 separates bounded rejection retries from logical draw offsets; rejected bootstrap and categorical replay changes. Non-rejected words are unchanged. No package version is bumped by this candidate.
+
 ### Added
 
 - [minor] Checked fixed-width streaming covariance with transactional updates,

@@ -90,7 +90,7 @@ fn mean_error_bound(members: u32, largest: f64) -> f64 {
 }
 
 fn main() {
-    assert_eq!(SplitMix64::VERSION.get(), 1, "replay boundary");
+    assert_eq!(SplitMix64::VERSION.get(), 2, "replay boundary");
 
     // `fill_into` writes the same indices as repeated `at` addresses.
     let design = Bootstrap::<SplitMix64>::new(DATA.len(), RESAMPLE_SIZE).expect("positive sizes");

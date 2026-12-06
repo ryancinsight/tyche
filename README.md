@@ -156,7 +156,10 @@ For a nonzero category count `s`, categorical sampling multiplies a uniform
 `2^64 mod s`, and returns the high half. The accepted source-space cardinality
 is divisible by `s`, so every category has the same number of preimages. The
 counter retry coordinate is a permutation of all `u64` words, so rejection
-terminates for each address.
+terminates for each address. Stream version 2 advances retries by a separate
+odd step, not the next draw coordinate (ADR 0003). The finite lattice
+qualification does not imply global injectivity or independent outputs.
+Version 1 archives must use the released v1 provider for bitwise replay.
 
 Weighted sampling returns the first category whose cumulative mass exceeds
 the native-precision uniform threshold. In ideal real arithmetic the interval
