@@ -129,7 +129,9 @@ fn rejecting_bootstrap_draws_allocate_nothing() {
     let mut output = [0_usize; 64];
     let seed = Seed::new(0x5459_4348_455F_4247);
     let ((), allocations) = measure(|| {
-        design.fill_into(seed, 0, &mut output).expect("exact length");
+        design
+            .fill_into(seed, 0, &mut output)
+            .expect("exact length");
     });
     assert_eq!(output[1], 2_750_462_919_795_057_047);
     assert_eq!(allocations, AllocationDelta::default());

@@ -41,9 +41,8 @@ fn main() {
     let population = (1_usize << 63) + 1;
     if !std::env::args().any(|arg| arg == "--measure-only") {
         let design = Bootstrap::<SplitMix64>::new(population, 4096).expect("positive sizes");
-        let sampler = Categorical::<SplitMix64>::new(
-            CategoryCount::new(population).expect("positive count"),
-        );
+        let sampler =
+            Categorical::<SplitMix64>::new(CategoryCount::new(population).expect("positive count"));
         assert_eq!(design.at(SEED, 0, 1), 2_750_462_919_795_057_047);
         assert_eq!(sampler.at(SEED, 0).get(), 2_494_861_941_575_547_588);
     }
