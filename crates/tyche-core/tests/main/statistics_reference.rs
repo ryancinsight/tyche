@@ -17,9 +17,7 @@ fn reference<T: RealField>() {
         certified.mean().expect("defined"),
         T::from_f64(10_000_002.0)
     );
-    assert!(
-        (certified.variance::<SampleVariance>().expect("defined") - T::ONE).abs() <= tolerance
-    );
+    assert!((certified.variance::<SampleVariance>().expect("defined") - T::ONE).abs() <= tolerance);
 
     // Literal expansion: (1,5),(1,5),(1,5),(5,-3).
     // Mean (2,3), centered sum [[12,-24],[-24,48]].
