@@ -24,6 +24,8 @@
 
 - [minor] Extend fixed relative reliability weighting to multivariate covariance; scalar reliability moments reuse the width-one implementation.
 
+- [minor] Add unscaled median absolute deviation for validated sorted samples without a deviation buffer.
+
 - [minor] Add checked scalar moments as a transparent width-one covariance facade, with explicit arithmetic failure and standard deviation policies.
 
 - [minor] Add validated borrowed sorted-sample statistics with exact rational empirical ranks, median and empirical IQR.

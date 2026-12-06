@@ -91,3 +91,73 @@ fn validation_and_extreme_midpoints() {
     assert_eq!(sample.minimum().to_bits(), (-0.0_f64).to_bits());
     assert_eq!(sample.maximum().to_bits(), 0.0_f64.to_bits());
 }
+
+fn mad_fixture<T: RealField>() {
+    let values = [-8.0, -2.0, -2.0, 4.0, 9.0, 12.0, 20.0, 100.0].map(T::from_f64);
+    let sample = SortedSample::new(&values).expect("sorted");
+    let (mad, allocations) = measure(|| sample.median_absolute_deviation().expect("finite"));
+    // Sorted absolute deviations: 2.5,2.5,5.5,8.5,8.5,13.5,14.5,93.5.
+    assert_eq!(mad, T::from_f64(8.5));
+    assert_eq!(allocations, AllocationDelta::default());
+}
+
+#[test]
+fn median_absolute_deviation_all_four_scalars() {
+    mad_fixture::<f32>();
+    mad_fixture::<f64>();
+    mad_fixture::<F32>();
+    mad_fixture::<F64>();
+}
+
+#[test]
+fn median_absolute_deviation_matches_independent_sort() {
+    // Enumerate 5^6 multisets via ordered tuples, with ties and both parities.
+    for code in 0_u32..15_625 {
+        let mut digits = code;
+        let mut values = [0.0_f64; 6];
+        for value in &mut values {
+            *value = f64::from(digits % 5) - 2.0;
+            digits /= 5;
+        }
+        for n in 1..=6 {
+            let mut sorted = values;
+            sorted[..n].sort_unstable_by(f64::total_cmp);
+            let middle = f64::midpoint(sorted[(n - 1) / 2], sorted[n / 2]);
+            let mut deviations = [0.0_f64; 6];
+            for (d, x) in deviations.iter_mut().zip(&sorted[..n]) {
+                *d = (*x - middle).abs();
+            }
+            deviations[..n].sort_unstable_by(f64::total_cmp);
+            let expected = f64::midpoint(deviations[(n - 1) / 2], deviations[n / 2]);
+            let actual = SortedSample::new(&sorted[..n])
+                .expect("sorted")
+                .median_absolute_deviation()
+                .expect("exact dyadic deviations");
+            assert_eq!(actual.to_bits(), expected.to_bits());
+        }
+    }
+}
+
+#[test]
+fn median_absolute_deviation_ignores_irrelevant_overflowing_tail() {
+    for (values, expected) in [
+        ([-f64::MAX, f64::MAX, f64::MAX], 0.0),
+        ([-f64::MAX, 0.0, f64::MAX], f64::MAX),
+        ([f64::MAX; 3], 0.0),
+    ] {
+        let actual = SortedSample::new(&values)
+            .expect("sorted")
+            .median_absolute_deviation()
+            .expect("representable median deviation");
+        assert_eq!(actual.to_bits(), expected.to_bits());
+    }
+    let values = [-f64::MAX, -f64::MAX, f64::MAX, f64::MAX];
+    assert_eq!(
+        SortedSample::new(&values)
+            .expect("sorted")
+            .median_absolute_deviation()
+            .expect("finite midpoint")
+            .to_bits(),
+        f64::MAX.to_bits()
+    );
+}
