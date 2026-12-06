@@ -175,3 +175,5 @@
 - Robust order-statistics candidate: borrowed validated sorted sample, exact rational type-1 rank, median and IQR, no allocation or sorting. Independent rational rank oracle, boundary/tie/four-scalar tests, floor-rank mutation and executable timing planned for native qualification. MAD, other quantile policies, and consumer migration remain open.
 
 - Native candidate 6e68e9b: [qualification](https://github.com/ryancinsight/tyche/actions/runs/47607780880/job/145950237610) 2/2 targeted tests passed; floor-rank mutant failed exact value assertion. 32768 queries, nine timings, borrowed view reuse 0.109274 ms median vs repeated validation 26.823087 ms, view 16 B. Hosted descriptive timings, not isolated benchmark; sorted-input contract is unchanged. Integrated revision requires fresh gates.
+
+MAD candidate (stacked on robust order statistics): independent doubled-integer oracle agrees on 93,750 small ordered-tuple prefixes; caller-independent sorted-distance two-run selection, O(n) time, O(1) extra storage. Native four-scalar, exhaustive sort, extreme-range, allocation and mutation qualification and release timing pending. No milestone closure.
