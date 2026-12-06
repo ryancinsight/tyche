@@ -115,3 +115,47 @@ fn scalar_allocation_free_and_layout_matches_covariance() {
         core::mem::size_of::<tyche_core::Covariance<f64, 1>>()
     );
 }
+
+fn root_range<T: RealField>(exponent: i32) {
+    // Two opposite observations and zeros give centered sum 2*s^2.
+    // Both denominators are eight: population n=8, sample n-1=8.
+    // The exact root is s/2 even when the variance rounds to zero.
+    let s = T::ONE.scale_binary(exponent);
+    let expected = s.scale_binary(-1);
+    let mut moments = CheckedMoments::<T>::new();
+    moments.update(-s).expect("finite");
+    moments.update(s).expect("finite");
+    for _ in 0..6 {
+        moments.update(T::ZERO).expect("finite");
+    }
+    assert_eq!(
+        moments.variance::<PopulationVariance>(),
+        Err(CovarianceError::Unrepresentable)
+    );
+    let (root, allocations) = measure(|| {
+        moments
+            .standard_deviation::<PopulationVariance>()
+            .expect("representable population root")
+    });
+    assert_eq!(allocations, AllocationDelta::default());
+    assert_eq!(root, expected);
+    moments.update(T::ZERO).expect("finite");
+    assert_eq!(
+        moments.variance::<SampleVariance>(),
+        Err(CovarianceError::Unrepresentable)
+    );
+    assert_eq!(
+        moments
+            .standard_deviation::<SampleVariance>()
+            .expect("representable sample root"),
+        expected
+    );
+}
+
+#[test]
+fn standard_deviation_survives_variance_underflow() {
+    root_range::<f32>(-75);
+    root_range::<F32>(-75);
+    root_range::<f64>(-537);
+    root_range::<F64>(-537);
+}
