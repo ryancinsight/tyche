@@ -13,8 +13,13 @@ fn reference<T: RealField>() {
     for value in [10_000_001.0, 10_000_002.0, 10_000_003.0] {
         certified.update(T::from_f64(value)).expect("finite");
     }
-    assert_eq!(certified.mean().expect("defined"), T::from_f64(10_000_002.0));
-    assert!((certified.variance::<SampleVariance>().expect("defined") - T::ONE).abs() <= tolerance);
+    assert_eq!(
+        certified.mean().expect("defined"),
+        T::from_f64(10_000_002.0)
+    );
+    assert!(
+        (certified.variance::<SampleVariance>().expect("defined") - T::ONE).abs() <= tolerance
+    );
 
     // Literal expansion: (1,5),(1,5),(1,5),(5,-3).
     // Mean (2,3), centered sum [[12,-24],[-24,48]].
@@ -36,7 +41,10 @@ fn reference<T: RealField>() {
         covariance.mean().expect("defined"),
         [T::from_f64(2.0), T::from_f64(3.0)]
     );
-    assert_eq!(scalar.variance::<SampleVariance>().expect("defined"), T::from_f64(4.0));
+    assert_eq!(
+        scalar.variance::<SampleVariance>().expect("defined"),
+        T::from_f64(4.0)
+    );
     assert_eq!(
         covariance.covariance::<SampleVariance>().expect("defined"),
         [[4.0, -8.0], [-8.0, 16.0]].map(|row| row.map(T::from_f64))
@@ -46,17 +54,28 @@ fn reference<T: RealField>() {
     // mean=5, weighted squared sum=30, denominator=11/3.
     let mut weighted = ReliabilityMoments::<T>::new();
     for (value, weight) in [(1.0, 1.0), (4.0, 2.0), (7.0, 3.0)] {
-        weighted.update(T::from_f64(value), T::from_f64(weight)).expect("finite");
+        weighted
+            .update(T::from_f64(value), T::from_f64(weight))
+            .expect("finite");
     }
     assert!((weighted.mean().expect("defined") - T::from_f64(5.0)).abs() <= tolerance);
-    assert!((weighted.population_variance().expect("defined") - T::from_f64(5.0)).abs() <= tolerance * T::from_f64(5.0));
-    assert!((weighted.reliability_variance().expect("defined") - T::from_f64(90.0 / 11.0)).abs() <= tolerance * T::from_f64(9.0));
+    assert!(
+        (weighted.population_variance().expect("defined") - T::from_f64(5.0)).abs()
+            <= tolerance * T::from_f64(5.0)
+    );
+    assert!(
+        (weighted.reliability_variance().expect("defined") - T::from_f64(90.0 / 11.0)).abs()
+            <= tolerance * T::from_f64(9.0)
+    );
 
     let values = [-8.0, -2.0, -2.0, 4.0, 9.0, 12.0, 20.0, 100.0].map(T::from_f64);
     let sorted = SortedSample::new(&values).expect("sorted");
     assert_eq!(sorted.median(), T::from_f64(6.5));
     assert_eq!(sorted.empirical_iqr().expect("finite"), T::from_f64(14.0));
-    assert_eq!(sorted.median_absolute_deviation().expect("finite"), T::from_f64(8.5));
+    assert_eq!(
+        sorted.median_absolute_deviation().expect("finite"),
+        T::from_f64(8.5)
+    );
 }
 
 #[test]
@@ -77,7 +96,13 @@ fn scalar_frequency_count_overflow_is_transactional() {
         .update_frequency(3.0, NonZeroU64::new(u64::MAX).expect("positive"))
         .expect("finite constant group");
     assert_eq!(moments.count(), u64::MAX);
-    assert_eq!(moments.variance::<PopulationVariance>().expect("defined").to_bits(), 0.0_f64.to_bits());
+    assert_eq!(
+        moments
+            .variance::<PopulationVariance>()
+            .expect("defined")
+            .to_bits(),
+        0.0_f64.to_bits()
+    );
     let before = moments;
     assert_eq!(moments.update(3.0), Err(CovarianceError::CountOverflow));
     assert_eq!(moments, before);
