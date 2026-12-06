@@ -24,7 +24,9 @@ impl From<CovarianceError> for ReliabilityError {
 impl fmt::Display for ReliabilityError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::InvalidWeight => formatter.write_str("reliability weight must be positive and finite"),
+            Self::InvalidWeight => {
+                formatter.write_str("reliability weight must be positive and finite")
+            }
             Self::Statistics(error) => fmt::Display::fmt(error, formatter),
         }
     }
@@ -111,7 +113,10 @@ impl<T: RealField> ReliabilityMoments<T> {
             *self = other;
             return Ok(());
         }
-        let count = self.count().checked_add(other.count()).ok_or(CovarianceError::CountOverflow)?;
+        let count = self
+            .count()
+            .checked_add(other.count())
+            .ok_or(CovarianceError::CountOverflow)?;
         let total = self.total_weight + other.total_weight;
         if !total.is_finite() {
             return Err(CovarianceError::Unrepresentable.into());
@@ -129,9 +134,13 @@ impl<T: RealField> ReliabilityMoments<T> {
         // nearly equal W and sum(w²)/W, including dominant-weight cases.
         let denominator = a * self.denominator + b * other.denominator + cross + cross;
         let normalized_squares = a * a * self.normalized_squares + b * b * other.normalized_squares;
-        if a == T::ZERO || b == T::ZERO || cross <= T::ZERO
-            || !denominator.is_finite() || denominator <= T::ZERO
-            || !normalized_squares.is_finite() || normalized_squares <= T::ZERO
+        if a == T::ZERO
+            || b == T::ZERO
+            || cross <= T::ZERO
+            || !denominator.is_finite()
+            || denominator <= T::ZERO
+            || !normalized_squares.is_finite()
+            || normalized_squares <= T::ZERO
         {
             return Err(CovarianceError::Unrepresentable.into());
         }
@@ -176,7 +185,13 @@ impl<T: RealField> ReliabilityMoments<T> {
 
     fn variance(&self, denominator: T, minimum: u64) -> Result<T, ReliabilityError> {
         if self.count() < minimum {
-            return Err(CovarianceError::InsufficientSamples(InsufficientSamples::new(minimum, self.count())).into());
+            return Err(
+                CovarianceError::InsufficientSamples(InsufficientSamples::new(
+                    minimum,
+                    self.count(),
+                ))
+                .into(),
+            );
         }
         let sum = self.centered.centered_products()[0][0];
         let result = sum / denominator;
@@ -192,7 +207,9 @@ impl<T: RealField> ReliabilityMoments<T> {
     /// Rejects empty input or unrepresentable output.
     pub fn effective_sample_size(&self) -> Result<T, ReliabilityError> {
         if self.count() == 0 {
-            return Err(CovarianceError::InsufficientSamples(InsufficientSamples::new(1, 0)).into());
+            return Err(
+                CovarianceError::InsufficientSamples(InsufficientSamples::new(1, 0)).into(),
+            );
         }
         let result = T::ONE / self.normalized_squares;
         if !result.is_finite() {
