@@ -44,3 +44,13 @@ Use these integration sprint numbers when recording cross-repo evidence. Add the
 | [`tyche-core`](https://github.com/ryancinsight/tyche/blob/bd2354c2bea04b6421b2a4ab734413bacbe6fba7/crates/tyche-core/Cargo.toml) | 0.5.0 | publish permitted by manifest | — |
 | [`tyche-moirai`](https://github.com/ryancinsight/tyche/blob/bd2354c2bea04b6421b2a4ab734413bacbe6fba7/crates/tyche-moirai/Cargo.toml) | 0.4.0 | publish=false | `tyche-core` |
 | [`tyche-uncertainty`](https://github.com/ryancinsight/tyche/blob/bd2354c2bea04b6421b2a4ab734413bacbe6fba7/crates/tyche/Cargo.toml) | 0.4.0 | publish=false | `tyche-core` |
+
+## F22 adapter qualification candidate (2026-12-06)
+
+Base `addb85000ccf6c9d914e62a9f054f34c544e76de`. The locked provider graph uses Eunomia 0.12.1 (registry), Moirai core/executor 0.12.0 at `5a38c1bac7e857a4bd4de356a8a8f752be13ebe3`, and Consus core 0.5.0/Zarr 0.6.0 at `1fdb74640922f91d5e4d09f64de138414bc3559c`. These are observed dependency identities, not independent F01/F04/F11 qualification.
+
+- `dispatch_contract::seeded_replay_matches_independent_bits_across_worker_counts`: stream v2, seed `0x54594348455f4c48`, eight strata, second coordinate, unit bounds. Independent Python integer Mix13 and binary64 evaluation gives affine stride 1, offset 4, and exact ordered response bits; compare all eight slots for 1, 2 and 4 workers with chunk width 3. Reverse the production sample index as a negative control; restore and rerun.
+- `archive_roundtrip::filesystem_reopen_preserves_replay_payload_and_missing_key_error`: write a fixed 12-byte test payload with v2 and seed, drop the writer, independently read the filesystem bytes, reopen the store and reject a missing key. This is orderly reopen, not crash durability, authenticated data integrity, or the planned versioned study schema.
+- Reproduce with `cargo test --locked -p tyche-moirai --all-features --test dispatch_contract`, `cargo test --locked -p tyche-consus --all-features --test archive_roundtrip`, and `cargo run --locked -p tyche-uncertainty --example reproducible_study`. The dedicated workflow records the locked graphs and native Linux, Windows and macOS receipts. No production algorithm, dependency, memory allocation or version change is proposed; no throughput improvement is claimed.
+
+Native evidence pending. Product-specific Helios/Kwavers/CFDrs seeded cases, independent incoming provider acceptance, full F22 handoff, archive/schema gates, and release qualification remain open. Private adapters remain unpublished.
