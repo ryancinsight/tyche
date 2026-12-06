@@ -35,6 +35,17 @@ jobs:
           fi
           cat "$root/red.log"
           grep -F 'error[E0308]' "$root/red.log"
+          # Same public numerical example against the unchanged predecessor.
+          # It compiles on both API versions and must fail on the old variance.
+          cp crates/tyche-core/examples/ensemble_moments_reference.rs "$red/crates/tyche-core/examples/"
+          (cd "$red" && CARGO_TARGET_DIR="$root/red-target" cargo build --locked -p tyche-core --example ensemble_moments_reference)
+          if (cd "$red" && CARGO_TARGET_DIR="$root/red-target" cargo run --locked -p tyche-core --example ensemble_moments_reference) >"$root/numeric-red.log" 2>&1; then
+            echo "Legacy ensemble unexpectedly reproduced certified variance" >&2
+            exit 1
+          fi
+          cat "$root/numeric-red.log"
+          grep -F 'assertion failed:' "$root/numeric-red.log"
+          grep -F 'SampleVariance' "$root/numeric-red.log"
           cargo test -p tyche-core --locked --all-features --test main study_contract::ensemble_
           cargo run --locked --release -p tyche-core --example ensemble_moments_reference
           cargo run --locked -p tyche-uncertainty --example reproducible_study

@@ -24,6 +24,10 @@ It reports nine native timings per implementation for an identical alternating
 ±1 workload and actual state sizes. Hosted measurements are descriptive,
 not isolated-machine confidence intervals.
 
+### Integer frequency weights
+
+`update_frequency(value, NonZeroU64)` counts literal repeated observations without looping over their multiplicity. The population and sample denominators count all represented observations. The operation shares the width-one covariance kernel, retains transactional failure, and adds no accumulator fields. Run `cargo run --locked --release -p tyche-core --example statistics_reference` for the certified and analytic milestone fixtures and a compressed-versus-expanded comparison. Native qualification is pending.
+
 ## Ensemble consumer migration
 
 In 0.6.0, `Ensemble::moments()` returns `Result<CheckedMoments<T>, CovarianceError>` rather than the infallible accumulator with only an empty-input error. The caller must handle nonfinite data and arithmetic range failures; no observation is silently skipped. This reuses the existing covariance kernel with no second accumulation algorithm. The executable `ensemble_moments_reference` checks the certified NumAcc1 fixture and measures ordinary-range throughput. Bagging and sensitivity consumers are separate migration slices.

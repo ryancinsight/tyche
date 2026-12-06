@@ -29,8 +29,13 @@ fn timings(name: &str, batch: impl Fn()) {
 fn main() {
     let fixture = [10_000_001.0_f32, 10_000_002.0, 10_000_003.0];
     let moments = Ensemble::new(&fixture).moments().expect("finite");
-    assert_eq!(moments.mean().expect("defined").to_bits(), 10_000_002.0_f32.to_bits());
-    assert!((moments.variance::<SampleVariance>().expect("defined") - 1.0).abs() <= 8.0 * f32::EPSILON);
+    assert_eq!(
+        moments.mean().expect("defined").to_bits(),
+        10_000_002.0_f32.to_bits()
+    );
+    assert!(
+        (moments.variance::<SampleVariance>().expect("defined") - 1.0).abs() <= 8.0 * f32::EPSILON
+    );
     let values: Vec<f64> = (0..ROWS)
         .map(|i| if i % 2 == 0 { -1.0 } else { 1.0 })
         .collect();
@@ -50,5 +55,9 @@ fn main() {
             let _ = black_box(Ensemble::new(black_box(&values)).moments().expect("finite"));
         }
     });
-    println!("state_bytes checked={} legacy={}", size_of_val(&checked), size_of::<Moments<f64>>());
+    println!(
+        "state_bytes checked={} legacy={}",
+        size_of_val(&checked),
+        size_of::<Moments<f64>>()
+    );
 }

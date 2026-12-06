@@ -70,9 +70,8 @@ fn ensemble_certified<T: eunomia::RealField>() {
     use tyche_core::{CovarianceError, Ensemble, InsufficientSamples, SampleVariance};
 
     let observations = [10_000_001.0, 10_000_002.0, 10_000_003.0].map(T::from_f64);
-    let (moments, allocations) = measure(|| {
-        Ensemble::new(&observations).moments().expect("finite")
-    });
+    let (moments, allocations) =
+        measure(|| Ensemble::new(&observations).moments().expect("finite"));
     assert_eq!(moments.count(), 3);
     assert_eq!(moments.mean().expect("defined"), T::from_f64(10_000_002.0));
     assert!(
@@ -87,7 +86,9 @@ fn ensemble_certified<T: eunomia::RealField>() {
         ))
     );
     assert_eq!(
-        Ensemble::new(&[T::ONE, T::from_f64(f64::NAN)]).moments().err(),
+        Ensemble::new(&[T::ONE, T::from_f64(f64::NAN)])
+            .moments()
+            .err(),
         Some(CovarianceError::NonFiniteObservation { coordinate: 0 })
     );
 }

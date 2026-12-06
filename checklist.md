@@ -75,4 +75,6 @@ MAD candidate (stacked on robust order statistics): independent doubled-integer 
 
 MAD dedicated native evidence at `034deb9`: [qualification](https://github.com/ryancinsight/tyche/actions/runs/47612414811/job/145964842772) passed three locked targeted tests, test-only predecessor rejection and upper-rank production mutation. 128 queries, 4096 observations, nine samples: sorted scratch 8.086540 ms median vs two-run selection 0.365532 ms; descriptive hosted measurements. Full CI failed rustfmt on the example, corrected in `6e1d963`; integrated exact-head gates pending.
 
+M-statistics named exit candidate: test-only predecessor `fd785a48e572706f091be36fb405b31cc210bc2a`; exact named statistics and bagging nextest receipts, executable reference, scalar count-discard mutation and allocation/timing qualification pending. No capability or release gate marked complete.
+
 Ensemble migration candidate: test-only predecessor `63013d74e6cec4eef8322a04602aef5fffa2c942`; typed error and certified NIST regression, zero-allocation measurement, executable study and timing pending. No external registry consumer receipt yet.
