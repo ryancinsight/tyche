@@ -15,7 +15,8 @@ fn main() {
     assert_eq!(
         moments
             .standard_deviation::<PopulationVariance>()
-            .expect("finite root"),
-        s * 0.5
+            .expect("finite root")
+            .to_bits(),
+        (s * 0.5).to_bits()
     );
 }
