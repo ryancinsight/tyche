@@ -22,6 +22,8 @@
 
 ## Unreleased
 
+- [major] Morris screening uses shared checked moments and absolute mean; transactional updates now return a typed error while retaining the population standard-deviation convention.
+
 - [major] Saltelli Sobol updates use checked translated scalar moments and reject nonfinite or out-of-range rows transactionally; `OnlineEstimator::accumulate` now exposes a typed update error.
 
 - [major] Bagged prediction uses the shared checked translated mean step, with typed model/aggregation errors and no second-moment arithmetic.

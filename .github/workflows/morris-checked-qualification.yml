@@ -1,0 +1,52 @@
+name: Morris checked moments qualification
+
+on:
+  pull_request:
+    paths:
+      - crates/tyche-core/src/statistics/sensitivity/elementary.rs
+      - crates/tyche-core/src/statistics/mean.rs
+      - crates/tyche-core/tests/main/morris_checked_reference.rs
+      - crates/tyche-core/examples/morris_checked_reference.rs
+      - .github/workflows/morris-checked-qualification.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  morris-reference:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@a5f673d0ba8626c3977bb416a1612774bc82181b
+      - name: Native numeric and API red/green and timing
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$(mktemp -d)"
+          red="$root/red"
+          git worktree add --detach "$red" bc0ef6a10e527d04c5c0018d014fdab31309b905
+          trap 'git worktree remove --force "$red"; rm -rf "$root"' EXIT
+          if (cd "$red" && CARGO_TARGET_DIR="$root/red-target" cargo test --locked -p tyche-core --test main morris_checked_reference::) >"$root/red.log" 2>&1; then
+            echo "Old API unexpectedly compiled" >&2
+            exit 1
+          fi
+          cat "$root/red.log"
+          grep -E 'error\[E(0308|0599)\]' "$root/red.log"
+          sed 's/\.expect("valid effect")//g' crates/tyche-core/examples/morris_checked_reference.rs > "$red/crates/tyche-core/examples/morris_checked_reference.rs"
+          (cd "$red" && CARGO_TARGET_DIR="$root/red-target" cargo build --locked -p tyche-core --example morris_checked_reference)
+          if (cd "$red" && CARGO_TARGET_DIR="$root/red-target" cargo run --locked -p tyche-core --example morris_checked_reference) >"$root/numeric-red.log" 2>&1; then
+            echo "Old population variance unexpectedly matched oracle" >&2
+            exit 1
+          fi
+          cat "$root/numeric-red.log"
+          grep -F 'assertion `left == right` failed' "$root/numeric-red.log"
+          cargo test --locked --all-features -p tyche-core --test main morris_checked_reference::
+          cargo test --locked --all-features -p tyche-core --test main statistics_laws::
+          rustc -Vv
+          lscpu
+          cargo run --locked --release -p tyche-core --example morris_checked_reference
+          (cd "$red" && CARGO_TARGET_DIR="$root/red-target" cargo run --locked --release -p tyche-core --example morris_checked_reference -- --timing-only)

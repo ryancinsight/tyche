@@ -7,7 +7,8 @@ use eunomia::RealField;
 use super::estimator::OnlineEstimator;
 use super::private::Sealed;
 use super::report::MorrisReport;
-use crate::statistics::InsufficientSamples;
+use crate::statistics::mean::CheckedMean;
+use crate::statistics::{CheckedMoments, CovarianceError, InsufficientSamples};
 
 /// Morris trajectory elementary-effect batch.
 ///
@@ -167,13 +168,15 @@ impl core::error::Error for ElementaryEffectsError {}
 /// mean `mu`, the mean absolute `mu_star`, and the standard deviation
 /// `sigma` of each parameter's effects: `mu_star` ranks influence, while a
 /// large `sigma` marks nonlinear or interaction-driven parameters.
+/// `sigma` uses the population denominator (the existing screening policy).
+/// Signed effects reuse checked translated moments; absolute effects reuse the
+/// mean-only kernel, without requiring representable raw sums or squares.
 #[must_use]
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct MorrisScreening<T, const PARAMETERS: usize, const OUTPUTS: usize = 1> {
     count: u64,
-    sums: [[T; PARAMETERS]; OUTPUTS],
-    absolute_sums: [[T; PARAMETERS]; OUTPUTS],
-    sums_of_squares: [[T; PARAMETERS]; OUTPUTS],
+    moments: [[CheckedMoments<T>; PARAMETERS]; OUTPUTS],
+    absolute_means: [[CheckedMean<T>; PARAMETERS]; OUTPUTS],
 }
 
 impl<T: RealField, const PARAMETERS: usize, const OUTPUTS: usize> Default
@@ -196,18 +199,21 @@ impl<T: RealField, const PARAMETERS: usize, const OUTPUTS: usize>
     pub fn new() -> Self {
         Self {
             count: 0,
-            sums: [[T::ZERO; PARAMETERS]; OUTPUTS],
-            absolute_sums: [[T::ZERO; PARAMETERS]; OUTPUTS],
-            sums_of_squares: [[T::ZERO; PARAMETERS]; OUTPUTS],
+            moments: [[CheckedMoments::new(); PARAMETERS]; OUTPUTS],
+            absolute_means: [[CheckedMean::new(); PARAMETERS]; OUTPUTS],
         }
     }
 
     /// Add one trajectory's elementary effects for every output.
-    pub fn update_outputs(&mut self, effects: &[[T; PARAMETERS]; OUTPUTS]) {
-        match OnlineEstimator::accumulate(self, effects) {
-            Ok(()) => (),
-            Err(error) => match error {},
-        }
+    ///
+    /// # Errors
+    /// Rejects nonfinite effects, count overflow or unrepresentable moments.
+    /// A failed update leaves all outputs and the observation count unchanged.
+    pub fn update_outputs(
+        &mut self,
+        effects: &[[T; PARAMETERS]; OUTPUTS],
+    ) -> Result<(), CovarianceError> {
+        OnlineEstimator::accumulate(self, effects)
     }
 
     /// Produce Morris statistics.
@@ -224,7 +230,7 @@ impl<T: RealField, const PARAMETERS: usize, const OUTPUTS: usize>
     OnlineEstimator<T, PARAMETERS, OUTPUTS> for MorrisScreening<T, PARAMETERS, OUTPUTS>
 {
     type Report = MorrisReport<T, PARAMETERS, OUTPUTS>;
-    type UpdateError = core::convert::Infallible;
+    type UpdateError = CovarianceError;
     type Observation<'a> = &'a [[T; PARAMETERS]; OUTPUTS];
     const MINIMUM_SAMPLES: u64 = 2;
 
@@ -233,23 +239,31 @@ impl<T: RealField, const PARAMETERS: usize, const OUTPUTS: usize>
     }
 
     fn accumulate(&mut self, effects: Self::Observation<'_>) -> Result<(), Self::UpdateError> {
-        self.count += 1;
-        for (output_sums, (output_absolute, (output_squares, effects))) in self.sums.iter_mut().zip(
-            self.absolute_sums
+        let mut candidate = *self;
+        candidate.count = self
+            .count
+            .checked_add(1)
+            .ok_or(CovarianceError::CountOverflow)?;
+        for (output, ((moments, absolute_means), effects)) in candidate
+            .moments
+            .iter_mut()
+            .zip(candidate.absolute_means.iter_mut())
+            .zip(effects)
+            .enumerate()
+        {
+            for ((moments, absolute_mean), &effect) in moments
                 .iter_mut()
-                .zip(self.sums_of_squares.iter_mut().zip(effects)),
-        ) {
-            for (((sum, absolute), squares), &effect) in output_sums
-                .iter_mut()
-                .zip(output_absolute.iter_mut())
-                .zip(output_squares.iter_mut())
-                .zip(effects.iter())
+                .zip(absolute_means.iter_mut())
+                .zip(effects)
             {
-                *sum += effect;
-                *absolute += effect.abs();
-                *squares += effect * effect;
+                if !effect.is_finite() {
+                    return Err(CovarianceError::NonFiniteObservation { coordinate: output });
+                }
+                moments.update(effect)?;
+                absolute_mean.update(effect.abs())?;
             }
         }
+        *self = candidate;
         Ok(())
     }
 
@@ -257,28 +271,37 @@ impl<T: RealField, const PARAMETERS: usize, const OUTPUTS: usize>
         let mut mu = [[T::ZERO; PARAMETERS]; OUTPUTS];
         let mut mu_star = [[T::ZERO; PARAMETERS]; OUTPUTS];
         let mut sigma = [[T::ZERO; PARAMETERS]; OUTPUTS];
-        let count = self.count_as();
-        for (((mu_row, mu_star_row), sigma_row), (sums, (absolute_sums, sums_of_squares))) in mu
-            .iter_mut()
-            .zip(mu_star.iter_mut())
-            .zip(sigma.iter_mut())
-            .zip(
-                self.sums
-                    .iter()
-                    .zip(self.absolute_sums.iter().zip(self.sums_of_squares.iter())),
-            )
-        {
-            for ((((mu, mu_star), sigma), &sum), (&absolute_sum, &sum_of_squares)) in mu_row
+        if self.count != 0 {
+            let count = self.count_as();
+            for ((((mu_row, mu_star_row), sigma_row), moments), absolute_means) in mu
                 .iter_mut()
-                .zip(mu_star_row.iter_mut())
-                .zip(sigma_row.iter_mut())
-                .zip(sums.iter())
-                .zip(absolute_sums.iter().zip(sums_of_squares.iter()))
+                .zip(mu_star.iter_mut())
+                .zip(sigma.iter_mut())
+                .zip(self.moments.iter())
+                .zip(self.absolute_means.iter())
             {
-                *mu = sum / count;
-                *mu_star = absolute_sum / count;
-                let mean_square = sum_of_squares / count;
-                *sigma = (mean_square - *mu * *mu).max_scalar(T::ZERO).sqrt();
+                for ((((mu, mu_star), sigma), moments), absolute_mean) in mu_row
+                    .iter_mut()
+                    .zip(mu_star_row.iter_mut())
+                    .zip(sigma_row.iter_mut())
+                    .zip(moments.iter())
+                    .zip(absolute_means.iter())
+                {
+                    // Every accepted row updates both accumulators. Only an
+                    // empty accumulator can fail these mean queries.
+                    *mu = moments.mean().unwrap_or(T::ZERO);
+                    *mu_star = absolute_mean.mean().unwrap_or(T::ZERO);
+                    let sum = moments.centered_sum();
+                    let variance = sum / count;
+                    // Avoid premature variance underflow when its square
+                    // root is still representable. For ordinary scales retain
+                    // the single division followed by a square root.
+                    *sigma = if variance < T::EPSILON && sum > T::ZERO {
+                        sum.sqrt() / count.sqrt()
+                    } else {
+                        variance.sqrt()
+                    };
+                }
             }
         }
         MorrisReport::from_moments(self.count, mu, mu_star, sigma)
@@ -287,7 +310,10 @@ impl<T: RealField, const PARAMETERS: usize, const OUTPUTS: usize>
 
 impl<T: RealField, const PARAMETERS: usize> MorrisScreening<T, PARAMETERS, 1> {
     /// Add one scalar-output trajectory's elementary effects.
-    pub fn update(&mut self, effects: &[T; PARAMETERS]) {
-        self.update_outputs(&[*effects]);
+    ///
+    /// # Errors
+    /// Rejects invalid effects as described by [`Self::update_outputs`].
+    pub fn update(&mut self, effects: &[T; PARAMETERS]) -> Result<(), CovarianceError> {
+        self.update_outputs(&[*effects])
     }
 }
