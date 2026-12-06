@@ -24,6 +24,7 @@ pub(crate) fn translated_mean_step<T: RealField>(
 }
 
 /// Internal scalar mean with no centered-product state or arithmetic.
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct CheckedMean<T> {
     count: u64,
     origin: T,

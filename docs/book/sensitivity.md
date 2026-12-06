@@ -62,6 +62,10 @@ standard deviation `sigma`. `mu_star` ranks influence; a large `sigma` relative
 to `mu_star` marks a parameter whose effect is nonlinear or interaction-driven.
 The default single-output form uses `update`; multi-output studies use
 `update_outputs`. Two effects per parameter are required so `sigma` is defined.
+The population denominator is retained. Signed effects share checked translated
+moments; absolute effects share the checked mean-only kernel. Invalid rows
+return `CovarianceError` without changing any output. Native scalar centered
+sum range remains a limit, even where a normalized standard deviation fits.
 
 ```rust,ignore
 use tyche_core::statistics::{ElementaryEffects, MorrisScreening};
@@ -72,7 +76,7 @@ for trajectory in trajectories {
         &trajectory.perturbed, trajectory.start_response,
         &trajectory.step_responses, delta,
     )?;
-    screening.update(effects.effects());
+    screening.update(effects.effects())?;
 }
 let report = screening.report()?;
 let ranking = report.mu_star();
@@ -155,5 +159,4 @@ A failed row leaves every output and the sample count unchanged. Nonfinite input
 identify the output coordinate; unrepresentable products or centered sums are
 rejected. Numerator underflow retains native rounding. The existing screening
 policy of zero indices for constant base responses is unchanged, not a claim
-that a mathematically undefined Sobol index equals zero. Correlation and Morris
-update contracts remain unchanged pending their own checked migrations.
+that a mathematically undefined Sobol index equals zero. Correlation updates remain unchanged pending their own checked migration.

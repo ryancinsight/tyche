@@ -110,8 +110,8 @@ fn morris_linear_model_has_unit_effects_and_zero_sigma() {
     let effects = ElementaryEffects::<f64, 2>::from_steps(&[1, 0], 0.0, &[0.25, 0.5], 0.25)
         .expect("valid trajectory");
     let mut screening = MorrisScreening::<f64, 2>::new();
-    screening.update(effects.effects());
-    screening.update(effects.effects());
+    screening.update(effects.effects()).expect("valid effect");
+    screening.update(effects.effects()).expect("valid effect");
     let report = screening.report().expect("defined");
     assert_eq!(report.effect_count(), 2);
     assert_eq!((*report.mu()).map(f64::to_bits), [1.0_f64.to_bits(); 2]);
@@ -320,8 +320,12 @@ fn multi_output_sensitivity_preserves_each_output_contract() {
         [2.0_f64.to_bits(), (-3.0_f64).to_bits()]
     );
     let mut morris = MorrisScreening::<f64, 2, 2>::new();
-    morris.update_outputs(effects.effects_by_output());
-    morris.update_outputs(effects.effects_by_output());
+    morris
+        .update_outputs(effects.effects_by_output())
+        .expect("valid effect");
+    morris
+        .update_outputs(effects.effects_by_output())
+        .expect("valid effect");
     let morris_report = morris.report().expect("defined");
     assert_eq!(
         morris_report.mu_by_output()[0].map(f64::to_bits),

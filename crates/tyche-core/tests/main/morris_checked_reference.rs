@@ -52,7 +52,16 @@ fn morris_invalid_late_output_is_transactional() {
         .update_outputs(&[[3.0], [-2.0]])
         .expect("valid effect");
     let report = screening.report().expect("two effects");
-    assert_eq!(report.mu_by_output().map(|r| r.map(f64::to_bits)), [[2.0_f64.to_bits()], [0.0_f64.to_bits()]]);
-    assert_eq!(report.mu_star_by_output().map(|r| r.map(f64::to_bits)), [[2.0_f64.to_bits()]; 2]);
-    assert_eq!(report.sigma_by_output().map(|r| r.map(f64::to_bits)), [[1.0_f64.to_bits()], [2.0_f64.to_bits()]]);
+    assert_eq!(
+        report.mu_by_output().map(|r| r.map(f64::to_bits)),
+        [[2.0_f64.to_bits()], [0.0_f64.to_bits()]]
+    );
+    assert_eq!(
+        report.mu_star_by_output().map(|r| r.map(f64::to_bits)),
+        [[2.0_f64.to_bits()]; 2]
+    );
+    assert_eq!(
+        report.sigma_by_output().map(|r| r.map(f64::to_bits)),
+        [[1.0_f64.to_bits()], [2.0_f64.to_bits()]]
+    );
 }
