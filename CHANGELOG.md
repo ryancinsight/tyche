@@ -28,6 +28,8 @@
 
 ### Added
 
+- [minor] Add validated borrowed sorted-sample statistics with exact rational empirical ranks, median and empirical IQR.
+
 - [minor] Checked fixed-width streaming covariance with transactional updates,
   Chan partition merging, explicit denominator policies and signed Pearson
   correlation; typed nonfinite, insufficient-sample and arithmetic failures.

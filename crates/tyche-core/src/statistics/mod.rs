@@ -3,6 +3,7 @@
 mod covariance;
 mod error;
 mod moments;
+mod order;
 mod sensitivity;
 mod variance;
 
@@ -11,6 +12,7 @@ use eunomia::RealField;
 pub use covariance::{Covariance, CovarianceError};
 pub use error::InsufficientSamples;
 pub use moments::Moments;
+pub use order::{EmpiricalProbability, OrderError, SortedSample};
 pub use sensitivity::{
     CorrelationKind, CorrelationScreening, ElementaryEffects, ElementaryEffectsError, MorrisKind,
     MorrisReport, MorrisScreening, OnlineEstimator, Report, SensitivityKind, SensitivityReport,
