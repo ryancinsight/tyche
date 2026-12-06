@@ -17,15 +17,17 @@ fn reference<T: RealField>() {
         let mut whole = ReliabilityMoments::<T>::new();
         let mut left = ReliabilityMoments::<T>::new();
         let mut right = ReliabilityMoments::<T>::new();
-        for (i, (x, w)) in [(1.0, 1.0), (4.0, 2.0), (7.0, 3.0)]
-            .into_iter()
-            .enumerate()
-        {
-            whole.update(T::from_f64(x), T::from_f64(w * scale)).expect("valid");
+        for (i, (x, w)) in [(1.0, 1.0), (4.0, 2.0), (7.0, 3.0)].into_iter().enumerate() {
+            whole
+                .update(T::from_f64(x), T::from_f64(w * scale))
+                .expect("valid");
             if i == 0 {
-                left.update(T::from_f64(x), T::from_f64(w * scale)).expect("valid");
+                left.update(T::from_f64(x), T::from_f64(w * scale))
+                    .expect("valid");
             } else {
-                right.update(T::from_f64(x), T::from_f64(w * scale)).expect("valid");
+                right
+                    .update(T::from_f64(x), T::from_f64(w * scale))
+                    .expect("valid");
             }
         }
         left.merge(right).expect("valid");
@@ -52,7 +54,10 @@ fn reliability_denominator_survives_dominant_weight() {
     // W rounds to the dominant weight in f32. Direct W-Q/W becomes zero.
     // For two positive weights, reliability variance is (x1-x2)^2/2,
     // irrespective of their ratio.
-    for rows in [[(1.0_f32, 1.0), (3.0, 16_777_216.0)], [(3.0, 16_777_216.0), (1.0, 1.0)]] {
+    for rows in [
+        [(1.0_f32, 1.0), (3.0, 16_777_216.0)],
+        [(3.0, 16_777_216.0), (1.0, 1.0)],
+    ] {
         let mut m = ReliabilityMoments::new();
         for (x, w) in rows {
             m.update(x, w).expect("valid");
@@ -67,7 +72,10 @@ fn reliability_invalid_and_allocation_free() {
     assert!(m.mean().is_err());
     m.update(1.0, 3.0).expect("valid");
     assert!(m.reliability_variance().is_err());
-    assert_eq!(m.population_variance().expect("defined").to_bits(), 0.0_f64.to_bits());
+    assert_eq!(
+        m.population_variance().expect("defined").to_bits(),
+        0.0_f64.to_bits()
+    );
     let before = m;
     for weight in [0.0, -1.0, f64::NAN, f64::INFINITY] {
         assert_eq!(m.update(2.0, weight), Err(ReliabilityError::InvalidWeight));
