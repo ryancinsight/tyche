@@ -86,6 +86,23 @@ callers must retain those dimensions. The executable example
 `cargo run -p tyche-core --example covariance_reference` checks an independent
 integer matrix, including signed cross-covariance.
 
+### Integer frequency weights
+
+`Covariance::update_frequency(observation, NonZeroU64)` treats the weight as
+literal repetition of the same finite observation. The count is the sum of
+frequencies; population and sample denominators are W and W-1. The positive
+integer type rules out zero or fractional frequencies. Reliability weights
+and importance weights have different estimands and are not accepted by this
+API. A compressed group has zero within-group centered products and enters
+the same Chan recurrence as a partition; its cost is independent of its
+multiplicity. No additional state or heap allocation is needed. Floating-point
+rounding can differ from explicitly expanded observations.
+
+Three copies of (1,5) and one of (5,-3) have mean (2,3), population covariance
+[[3,-6],[-6,12]] and sample covariance [[4,-8],[-8,16]]. Run
+`cargo run --locked -p tyche-core --release --example frequency_reference`
+for the exact oracle and descriptive compressed-versus-expanded timings.
+
 ## Borrowed robust order statistics
 
 `SortedSample` validates a finite nondecreasing slice once and then borrows
