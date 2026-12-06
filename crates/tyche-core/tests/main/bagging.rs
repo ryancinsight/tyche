@@ -83,7 +83,9 @@ fn oracle_slope<T: RealField>(design: Bootstrap<SplitMix64>, replicate: u64) -> 
     T::from_integer(cross) / T::from_integer(square)
 }
 
-fn bagged_prediction_is_the_member_mean_and_reuses_fitted_state<T: RealField>() {
+fn bagged_prediction_is_the_member_mean_and_reuses_fitted_state<T: RealField>(
+    check_mutation: bool,
+) {
     assert_eq!(SplitMix64::VERSION.get(), 1, "replay boundary");
     let design =
         Bootstrap::<SplitMix64>::new(ORDINATES.len(), ORDINATES.len()).expect("positive sizes");
@@ -123,6 +125,20 @@ fn bagged_prediction_is_the_member_mean_and_reuses_fitted_state<T: RealField>() 
             (actual - expected).abs() <= aggregation_bound(largest),
             "bagged prediction differs from the member mean"
         );
+        if check_mutation {
+            let scale = T::ONE + T::from_integer(24) * T::EPSILON;
+            let mutated = actual * scale;
+            let unit = T::EPSILON * largest;
+            let ratio = actual / largest;
+            let error = (actual - expected).abs() / unit;
+            let center = T::from_integer(24) * ratio;
+            let rounding = ratio * scale / T::from_integer(2);
+            eprintln!("ratio={ratio:?}, normalized error={error:?}");
+            assert!(center - error - rounding > T::from_integer(16));
+            assert!(center + error + rounding <= T::from_integer(32));
+            assert!((mutated - expected).abs() > aggregation_bound(largest));
+            assert!((mutated - expected).abs() <= T::from_integer(32) * unit);
+        }
     }
     assert_eq!(
         u32::try_from(model.fits.get()),
@@ -131,25 +147,33 @@ fn bagged_prediction_is_the_member_mean_and_reuses_fitted_state<T: RealField>() 
     );
 }
 
-/// Bound on Welford's mean against the naive sum over `M`, for `M` positive
-/// predictions at most `largest`, unit roundoff `u = EPSILON / 2`.
-///
-/// The naive sum has relative error at most `(M - 1) u` and the division adds
-/// `u` (Higham, Accuracy and Stability of Numerical Algorithms, Lemma 3.1).
-/// Each Welford step `m += (v - m) / k` rounds the difference, quotient and
-/// sum, adding at most `3 u largest` since `|v - m|` and `m` stay below
-/// `largest`, and earlier errors shrink by `1 - 1/k`. The total is below
-/// `4 M u largest`, so `4 M EPSILON largest` bounds it.
+/// Bound on Welford's mean against the rounded sum over eight members.
+/// All fixture predictions are positive, normal and bounded by `largest`.
+/// The recurrence is bounded by the chapter's (M - 1)(2 + u/2) u L,
+/// with u = EPSILON / 2 and L = largest. The fixture's positive,
+/// closely spaced predictions keep the rounded means inside their range.
+/// The reference contributes [gamma_(M-1)(1+u) + u] L, where
+/// `gamma_n = n u / (1 - n u)`. At M = 8 the combined bound is less
+/// than 22.000004 u L for binary32 and binary64, so 32 u L suffices.
+/// No assertion is made for other member counts.
 fn aggregation_bound<T: RealField>(largest: T) -> T {
-    T::from_integer(4 * i64::from(MEMBERS)) * T::EPSILON * largest
+    T::from_integer(2 * i64::from(MEMBERS)) * T::EPSILON * largest
 }
 
 #[test]
 fn bagged_prediction_is_the_member_mean_and_reuses_fitted_state_for_every_scalar() {
-    bagged_prediction_is_the_member_mean_and_reuses_fitted_state::<f32>();
-    bagged_prediction_is_the_member_mean_and_reuses_fitted_state::<f64>();
-    bagged_prediction_is_the_member_mean_and_reuses_fitted_state::<F32>();
-    bagged_prediction_is_the_member_mean_and_reuses_fitted_state::<F64>();
+    bagged_prediction_is_the_member_mean_and_reuses_fitted_state::<f32>(false);
+    bagged_prediction_is_the_member_mean_and_reuses_fitted_state::<f64>(false);
+    bagged_prediction_is_the_member_mean_and_reuses_fitted_state::<F32>(false);
+    bagged_prediction_is_the_member_mean_and_reuses_fitted_state::<F64>(false);
+}
+
+#[test]
+fn aggregation_bound_rejects_a_previously_accepted_perturbation() {
+    bagged_prediction_is_the_member_mean_and_reuses_fitted_state::<f32>(true);
+    bagged_prediction_is_the_member_mean_and_reuses_fitted_state::<f64>(true);
+    bagged_prediction_is_the_member_mean_and_reuses_fitted_state::<F32>(true);
+    bagged_prediction_is_the_member_mean_and_reuses_fitted_state::<F64>(true);
 }
 
 #[test]
