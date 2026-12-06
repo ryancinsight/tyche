@@ -57,3 +57,30 @@ jobs:
           cp crates/tyche-core/examples/retry_reference.rs "$old/crates/tyche-core/examples/"
           CARGO_TARGET_DIR="$root/new-target" cargo run -p tyche-core --locked --release --example retry_reference
           (cd "$old" && CARGO_TARGET_DIR="$root/old-target" cargo run -p tyche-core --locked --release --example retry_reference -- --measure-only)
+
+      - name: Reject known incorrect retry-step mutations
+        run: |
+          set -euo pipefail
+          root="$(mktemp -d)"
+          mutant="$root/mutant"
+          git worktree add --detach "$mutant" HEAD
+          trap 'git worktree remove --force "$mutant"; rm -rf "$root"' EXIT
+          for step in D1B54A32D192ED03 A36A9465A325DA06 9E3779B97F4A7C15 1F0C1603634E0FCD 0000000000000001 A36A9465A325DA07 BA38D832AAB93DF5 010E00FDF104F201; do
+            git -C "$mutant" restore crates/tyche-core/src/sampling/counter/splitmix.rs
+            python3 - "$mutant" "$step" <<'PY'
+          import pathlib
+          import sys
+          path = pathlib.Path(sys.argv[1]) / "crates/tyche-core/src/sampling/counter/splitmix.rs"
+          source = path.read_text()
+          needle = "const RETRY_STEP: u64 = 0xA24B_AED4_963E_E407;"
+          assert source.count(needle) == 1
+          path.write_text(source.replace(needle, f"const RETRY_STEP: u64 = 0x{sys.argv[2]};"))
+          PY
+            if (cd "$mutant" && CARGO_TARGET_DIR="$root/target-$step" cargo test -p tyche-core --locked --all-features --lib sampling::counter::splitmix::tests::retry_key_lattice_excludes_local_aliases -- --exact) >"$root/$step.log" 2>&1; then
+              echo "Unexpected mutation pass: $step" >&2
+              exit 1
+            fi
+            cat "$root/$step.log"
+            grep -F 'test sampling::counter::splitmix::tests::retry_key_lattice_excludes_local_aliases ... FAILED' "$root/$step.log"
+            grep -F 'retry lattice collision:' "$root/$step.log"
+          done
