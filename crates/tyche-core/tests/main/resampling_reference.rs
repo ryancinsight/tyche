@@ -7,8 +7,7 @@ use tyche_core::statistics::OrderError;
 use tyche_core::uncertainty::{BootstrapIntervalError, BootstrapIntervalPolicy};
 
 fn quarter() -> BootstrapIntervalPolicy {
-    BootstrapIntervalPolicy::new(1, NonZeroU64::new(4).expect("positive"))
-        .expect("valid tail")
+    BootstrapIntervalPolicy::new(1, NonZeroU64::new(4).expect("positive")).expect("valid tail")
 }
 
 fn enumerated<T: RealField>() {

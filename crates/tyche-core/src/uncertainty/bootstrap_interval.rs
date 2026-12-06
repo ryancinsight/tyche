@@ -21,10 +21,14 @@ pub enum BootstrapIntervalError {
 impl fmt::Display for BootstrapIntervalError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::InvalidTailProbability => formatter.write_str("tail probability must be in (0, 1/2)"),
+            Self::InvalidTailProbability => {
+                formatter.write_str("tail probability must be in (0, 1/2)")
+            }
             Self::Replicates(error) => fmt::Display::fmt(error, formatter),
             Self::NonFiniteEstimate => formatter.write_str("original statistic is not finite"),
-            Self::Unrepresentable => formatter.write_str("bootstrap interval endpoint out of range"),
+            Self::Unrepresentable => {
+                formatter.write_str("bootstrap interval endpoint out of range")
+            }
         }
     }
 }
@@ -103,8 +107,8 @@ impl BootstrapIntervalPolicy {
         self,
         sorted_replicates: &[T],
     ) -> Result<BootstrapConfidenceInterval<T>, BootstrapIntervalError> {
-        let sample = SortedSample::new(sorted_replicates)
-            .map_err(BootstrapIntervalError::Replicates)?;
+        let sample =
+            SortedSample::new(sorted_replicates).map_err(BootstrapIntervalError::Replicates)?;
         Ok(BootstrapConfidenceInterval {
             lower: sample.empirical_quantile(self.lower),
             upper: sample.empirical_quantile(self.upper),

@@ -12,6 +12,12 @@ fn main() -> Result<(), BootstrapIntervalError> {
     assert_eq!(percentile.upper().to_bits(), 1.0_f64.to_bits());
     assert_eq!(basic.lower().to_bits(), 1.0_f64.to_bits());
     assert_eq!(basic.upper().to_bits(), 2.0_f64.to_bits());
-    println!("percentile=[{}, {}], basic=[{}, {}]", percentile.lower(), percentile.upper(), basic.lower(), basic.upper());
+    println!(
+        "percentile=[{}, {}], basic=[{}, {}]",
+        percentile.lower(),
+        percentile.upper(),
+        basic.lower(),
+        basic.upper()
+    );
     Ok(())
 }
