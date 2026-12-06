@@ -65,3 +65,48 @@ fn borrowing_and_allocation_contracts_hold() {
         sample.values()[0].to_bits()
     );
 }
+
+fn ensemble_certified<T: eunomia::RealField>() {
+    use tyche_core::{CovarianceError, Ensemble, InsufficientSamples, SampleVariance};
+
+    let observations = [10_000_001.0, 10_000_002.0, 10_000_003.0].map(T::from_f64);
+    let (moments, allocations) =
+        measure(|| Ensemble::new(&observations).moments().expect("finite"));
+    assert_eq!(moments.count(), 3);
+    assert_eq!(moments.mean().expect("defined"), T::from_f64(10_000_002.0));
+    assert!(
+        (moments.variance::<SampleVariance>().expect("defined") - T::ONE).abs()
+            <= T::from_f64(8.0) * T::EPSILON
+    );
+    assert_eq!(allocations, AllocationDelta::default());
+    assert_eq!(
+        Ensemble::<T>::new(&[]).moments().err(),
+        Some(CovarianceError::InsufficientSamples(
+            InsufficientSamples::new(1, 0)
+        ))
+    );
+    assert_eq!(
+        Ensemble::new(&[T::ONE, T::from_f64(f64::NAN)])
+            .moments()
+            .err(),
+        Some(CovarianceError::NonFiniteObservation { coordinate: 0 })
+    );
+}
+
+#[test]
+fn ensemble_checked_moments_all_four_scalars() {
+    ensemble_certified::<f32>();
+    ensemble_certified::<f64>();
+    ensemble_certified::<eunomia::F32>();
+    ensemble_certified::<eunomia::F64>();
+}
+
+#[test]
+fn ensemble_rejects_unrepresentable_centered_sum() {
+    use tyche_core::{CovarianceError, Ensemble};
+
+    assert_eq!(
+        Ensemble::new(&[0.0_f64, 1e200]).moments().err(),
+        Some(CovarianceError::Unrepresentable)
+    );
+}
