@@ -28,6 +28,8 @@
 
 ### Added
 
+- [minor] Add positive integer frequency-weighted covariance through the existing checked Chan recurrence. Counts and population/sample denominators reflect literal multiplicities; no reliability or importance weighting claim.
+
 - [minor] Checked fixed-width streaming covariance with transactional updates,
   Chan partition merging, explicit denominator policies and signed Pearson
   correlation; typed nonfinite, insufficient-sample and arithmetic failures.
