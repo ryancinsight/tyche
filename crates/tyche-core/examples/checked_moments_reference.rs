@@ -53,8 +53,14 @@ fn main() {
     for x in [10_000_002.0, 10_000_001.0, 10_000_003.0] {
         m.update(x).expect("finite");
     }
-    assert_eq!(m.mean().expect("defined").to_bits(), 10_000_002.0_f32.to_bits());
-    assert!((m.standard_deviation::<SampleVariance>().expect("defined") - 1.0).abs() <= 8.0 * f32::EPSILON);
+    assert_eq!(
+        m.mean().expect("defined").to_bits(),
+        10_000_002.0_f32.to_bits()
+    );
+    assert!(
+        (m.standard_deviation::<SampleVariance>().expect("defined") - 1.0).abs()
+            <= 8.0 * f32::EPSILON
+    );
 
     let mut checked = CheckedMoments::<f64>::new();
     let mut legacy = Moments::<f64>::new();

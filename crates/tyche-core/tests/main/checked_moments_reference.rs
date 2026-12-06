@@ -34,7 +34,10 @@ fn certified<T: RealField>() {
             assert_eq!(m.mean().expect("defined"), T::from_f64(10_000_002.0));
             assert!((m.centered_sum() - T::from_f64(2.0)).abs() <= tolerance);
             assert!((m.variance::<SampleVariance>().expect("defined") - T::ONE).abs() <= tolerance);
-            assert!((m.standard_deviation::<SampleVariance>().expect("defined") - T::ONE).abs() <= tolerance);
+            assert!(
+                (m.standard_deviation::<SampleVariance>().expect("defined") - T::ONE).abs()
+                    <= tolerance
+            );
         }
     }
 }
@@ -51,12 +54,30 @@ fn scalar_numacc1_all_four_types() {
 fn scalar_checked_state_and_denominators() {
     let mut m = CheckedMoments::<f64>::new();
     assert!(m.is_empty());
-    assert_eq!(m.mean(), Err(CovarianceError::InsufficientSamples(InsufficientSamples::new(1, 0))));
+    assert_eq!(
+        m.mean(),
+        Err(CovarianceError::InsufficientSamples(
+            InsufficientSamples::new(1, 0)
+        ))
+    );
     m.update(3.0).expect("finite");
-    assert_eq!(m.variance::<PopulationVariance>().expect("defined").to_bits(), 0.0_f64.to_bits());
-    assert_eq!(m.variance::<SampleVariance>(), Err(CovarianceError::InsufficientSamples(InsufficientSamples::new(2, 1))));
+    assert_eq!(
+        m.variance::<PopulationVariance>()
+            .expect("defined")
+            .to_bits(),
+        0.0_f64.to_bits()
+    );
+    assert_eq!(
+        m.variance::<SampleVariance>(),
+        Err(CovarianceError::InsufficientSamples(
+            InsufficientSamples::new(2, 1)
+        ))
+    );
     let before = m;
-    assert_eq!(m.update(f64::NAN), Err(CovarianceError::NonFiniteObservation { coordinate: 0 }));
+    assert_eq!(
+        m.update(f64::NAN),
+        Err(CovarianceError::NonFiniteObservation { coordinate: 0 })
+    );
     assert_eq!(m.update(1e200), Err(CovarianceError::Unrepresentable));
     assert_eq!(m, before);
     let mut constant = CheckedMoments::<f64>::new();
@@ -65,7 +86,10 @@ fn scalar_checked_state_and_denominators() {
         constant.merge(constant).expect("count fits");
     }
     let before = constant;
-    assert_eq!(constant.merge(constant), Err(CovarianceError::CountOverflow));
+    assert_eq!(
+        constant.merge(constant),
+        Err(CovarianceError::CountOverflow)
+    );
     assert_eq!(constant, before);
 }
 
@@ -76,10 +100,18 @@ fn scalar_allocation_free_and_layout_matches_covariance() {
         for x in [1.0, 3.0, 5.0, 7.0] {
             m.update(x).expect("finite");
         }
-        assert_eq!(m.variance::<PopulationVariance>().expect("defined").to_bits(), 5.0_f64.to_bits());
+        assert_eq!(
+            m.variance::<PopulationVariance>()
+                .expect("defined")
+                .to_bits(),
+            5.0_f64.to_bits()
+        );
         m
     });
     assert_eq!(m.mean().expect("defined").to_bits(), 4.0_f64.to_bits());
     assert_eq!(allocations, AllocationDelta::default());
-    assert_eq!(core::mem::size_of::<CheckedMoments<f64>>(), core::mem::size_of::<tyche_core::Covariance<f64, 1>>());
+    assert_eq!(
+        core::mem::size_of::<CheckedMoments<f64>>(),
+        core::mem::size_of::<tyche_core::Covariance<f64, 1>>()
+    );
 }
