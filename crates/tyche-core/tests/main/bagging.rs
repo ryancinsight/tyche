@@ -475,3 +475,76 @@ fn fitted_members_are_readable_for_a_target_without_real_field() {
         .collect();
     assert_eq!(bagged.fitted_members(), expected.as_slice());
 }
+
+struct FixedPredictions<'a, T> {
+    values: &'a [T],
+    fits: Cell<usize>,
+}
+
+impl<T: RealField> TrainableModel<T> for FixedPredictions<'_, T> {
+    type Observation = ();
+    type Input = ();
+    type Fitted = T;
+    type Error = LineError;
+
+    fn fit(&self, _: &[()], _: &[usize]) -> Result<T, LineError> {
+        let index = self.fits.get();
+        self.fits.set(index + 1);
+        Ok(self.values[index])
+    }
+
+    fn predict(&self, fitted: &T, (): &()) -> Result<T, LineError> {
+        Ok(*fitted)
+    }
+}
+
+fn translated_prediction<T: RealField>() {
+    // At 1/epsilon the spacing is one. The exact mean is origin + 3/4,
+    // which rounds to origin + 1. Absolute Welford loses each increment.
+    let origin = T::ONE / T::EPSILON;
+    let values = [origin, origin + T::ONE, origin + T::ONE, origin + T::ONE];
+    let model = FixedPredictions {
+        values: &values,
+        fits: Cell::new(0),
+    };
+    let design = Bootstrap::<SplitMix64>::new(1, 1).expect("positive sizes");
+    let bag = Bagging::new(design, NonZeroU32::new(4).expect("positive"))
+        .fit(&model, SEED, &[()])
+        .expect("fit");
+    let (mean, allocations) = mnemosyne::counting::measure(|| bag.predict(&()).expect("finite"));
+    assert_eq!(mean, origin + T::ONE);
+    assert_eq!(allocations, mnemosyne::counting::AllocationDelta::default());
+    assert_eq!(model.fits.get(), 4);
+}
+
+#[test]
+fn bagging_preserves_large_offset_mean_all_four_scalars() {
+    translated_prediction::<f32>();
+    translated_prediction::<f64>();
+    translated_prediction::<F32>();
+    translated_prediction::<F64>();
+}
+
+#[test]
+fn bagging_rejects_nonfinite_predictions_without_requiring_variance() {
+    let design = Bootstrap::<SplitMix64>::new(1, 1).expect("positive sizes");
+    for values in [[0.0_f64, f64::NAN], [0.0, f64::INFINITY]] {
+        let model = FixedPredictions {
+            values: &values,
+            fits: Cell::new(0),
+        };
+        let bag = Bagging::new(design, NonZeroU32::new(2).expect("positive"))
+            .fit(&model, SEED, &[()])
+            .expect("fit");
+        assert!(bag.predict(&()).is_err());
+    }
+    // The mean is representable even though a centered second moment is not.
+    let model = FixedPredictions {
+        values: &[0.0_f64, 1e200],
+        fits: Cell::new(0),
+    };
+    let bag = Bagging::new(design, NonZeroU32::new(2).expect("positive"))
+        .fit(&model, SEED, &[()])
+        .expect("fit");
+    assert_eq!(bag.predict(&()).expect("finite mean").to_bits(), 5e199_f64.to_bits());
+}
