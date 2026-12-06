@@ -38,8 +38,17 @@ fn main() {
     let sample = SortedSample::new(&values).expect("sorted");
     let mut scratch = [0.0; N];
     // Uniform integers 0..4095 have exact median 2047.5 and MAD 1024.
-    assert_eq!(sample.median_absolute_deviation().expect("finite").to_bits(), 1024.0_f64.to_bits());
-    assert_eq!(sorted_oracle(&values, &mut scratch).to_bits(), 1024.0_f64.to_bits());
+    assert_eq!(
+        sample
+            .median_absolute_deviation()
+            .expect("finite")
+            .to_bits(),
+        1024.0_f64.to_bits()
+    );
+    assert_eq!(
+        sorted_oracle(&values, &mut scratch).to_bits(),
+        1024.0_f64.to_bits()
+    );
     timing("sorted scratch", || {
         for _ in 0..BATCHES {
             black_box(sorted_oracle(black_box(&values), &mut scratch));
@@ -47,8 +56,16 @@ fn main() {
     });
     timing("two-run median", || {
         for _ in 0..BATCHES {
-            black_box(black_box(sample).median_absolute_deviation().expect("finite"));
+            black_box(
+                black_box(sample)
+                    .median_absolute_deviation()
+                    .expect("finite"),
+            );
         }
     });
-    println!("sort_scratch_bytes={} borrowed_view_bytes={}", size_of_val(&scratch), size_of_val(&sample));
+    println!(
+        "sort_scratch_bytes={} borrowed_view_bytes={}",
+        size_of_val(&scratch),
+        size_of_val(&sample)
+    );
 }
