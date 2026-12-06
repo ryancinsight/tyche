@@ -41,7 +41,9 @@ fn filesystem_reopen_preserves_replay_payload_and_missing_key_error() {
     let missing = ArtifactKey::borrowed("study/missing").expect("valid");
     // Test-only payload: little-endian stream version 2, then seed
     // 0x54594348455f4c48. Not a production study schema.
-    let payload = [2_u8, 0, 0, 0, 0x48, 0x4c, 0x5f, 0x45, 0x48, 0x43, 0x59, 0x54];
+    let payload = [
+        2_u8, 0, 0, 0, 0x48, 0x4c, 0x5f, 0x45, 0x48, 0x43, 0x59, 0x54,
+    ];
     {
         let mut store = FsStore::open(&root).expect("open writer");
         ConsusArchive::new(&mut store)
@@ -49,7 +51,10 @@ fn filesystem_reopen_preserves_replay_payload_and_missing_key_error() {
             .expect("write");
     }
     // Independent filesystem reader checks the provider's actual bytes.
-    assert_eq!(fs::read(root.join("study").join("replay")).expect("bytes"), payload);
+    assert_eq!(
+        fs::read(root.join("study").join("replay")).expect("bytes"),
+        payload
+    );
     {
         let mut store = FsStore::open(&root).expect("reopen reader");
         let archive = ConsusArchive::new(&mut store);
