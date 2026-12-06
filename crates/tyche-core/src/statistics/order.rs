@@ -135,12 +135,47 @@ impl<'a, T: RealField> SortedSample<'a, T> {
             return upper;
         }
         let lower = self.values[middle - 1];
-        let two = T::ONE + T::ONE;
-        let sum = lower + upper;
-        if sum.is_finite() {
-            sum / two
+        midpoint(lower, upper)
+    }
+
+    /// Unscaled median absolute deviation about the conventional sample median.
+    ///
+    /// The sorted observations on either side of the median define two
+    /// nondecreasing distance runs. Merge only through the middle rank:
+    /// O(n) time, O(1) extra storage, no sorting, mutation or heap allocation.
+    /// No Gaussian consistency factor is applied. An overflowing distance
+    /// beyond the selected ranks does not invalidate a representable result.
+    ///
+    /// # Errors
+    /// Rejects a selected deviation outside the finite scalar range.
+    pub fn median_absolute_deviation(self) -> Result<T, OrderError> {
+        let center = self.median();
+        let n = self.values.len();
+        let mut left = n / 2;
+        let mut right = left;
+        let mut lower = T::ZERO;
+        let mut upper = T::ZERO;
+        for _ in 0..=n / 2 {
+            lower = upper;
+            let take_left = left > 0
+                && (right == n
+                    || (center - self.values[left - 1]).abs()
+                        <= (self.values[right] - center).abs());
+            if take_left {
+                left -= 1;
+                upper = (center - self.values[left]).abs();
+            } else {
+                upper = (self.values[right] - center).abs();
+                right += 1;
+            }
+        }
+        if !upper.is_finite() {
+            return Err(OrderError::Unrepresentable);
+        }
+        if n % 2 == 1 {
+            Ok(upper)
         } else {
-            lower / two + upper / two
+            Ok(midpoint(lower, upper))
         }
     }
 
@@ -166,5 +201,16 @@ impl<'a, T: RealField> SortedSample<'a, T> {
             return Err(OrderError::Unrepresentable);
         }
         Ok(difference)
+    }
+}
+
+// Finite midpoint: avoid overflow while preserving subnormal sums.
+fn midpoint<T: RealField>(lower: T, upper: T) -> T {
+    let two = T::ONE + T::ONE;
+    let sum = lower + upper;
+    if sum.is_finite() {
+        sum / two
+    } else {
+        lower / two + upper / two
     }
 }
