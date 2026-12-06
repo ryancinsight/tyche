@@ -34,16 +34,29 @@ pub(crate) fn translated_mean_step<T: RealField>(
     }
 }
 
-/// Internal scalar mean with no centered-product state or arithmetic.
+/// Allocation-free arithmetic mean with no centered-product state or arithmetic.
+///
+/// Use when only the mean is needed: a representable mean does not require
+/// representable variance. The translated recurrence may still reject
+/// unrepresentable intermediate differences (for example opposite extremes).
+/// Updates are transactional on error.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct CheckedMean<T> {
+pub struct CheckedMean<T> {
     count: u64,
     origin: T,
     offset: T,
 }
 
+impl<T: RealField> Default for CheckedMean<T> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl<T: RealField> CheckedMean<T> {
-    pub(crate) fn new() -> Self {
+    /// Construct an empty mean accumulator.
+    #[must_use]
+    pub fn new() -> Self {
         Self {
             count: 0,
             origin: T::ZERO,
@@ -51,7 +64,23 @@ impl<T: RealField> CheckedMean<T> {
         }
     }
 
-    pub(crate) fn update(&mut self, value: T) -> Result<(), CovarianceError> {
+    /// Number of accepted observations.
+    #[must_use]
+    pub const fn count(&self) -> u64 {
+        self.count
+    }
+
+    /// Whether no observations have been accepted.
+    #[must_use]
+    pub const fn is_empty(&self) -> bool {
+        self.count == 0
+    }
+
+    /// Add one finite observation.
+    ///
+    /// # Errors
+    /// Rejects nonfinite input, count overflow or unrepresentable arithmetic.
+    pub fn update(&mut self, value: T) -> Result<(), CovarianceError> {
         if !value.is_finite() {
             return Err(CovarianceError::NonFiniteObservation { coordinate: 0 });
         }
@@ -76,7 +105,11 @@ impl<T: RealField> CheckedMean<T> {
         Ok(())
     }
 
-    pub(crate) fn mean(&self) -> Result<T, CovarianceError> {
+    /// Return the arithmetic mean.
+    ///
+    /// # Errors
+    /// Rejects an empty accumulator.
+    pub fn mean(&self) -> Result<T, CovarianceError> {
         if self.count == 0 {
             return Err(CovarianceError::InsufficientSamples(
                 InsufficientSamples::new(1, 0),

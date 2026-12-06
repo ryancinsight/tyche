@@ -1,0 +1,41 @@
+name: Mean-only consumer qualification
+
+on:
+  pull_request:
+    paths:
+      - crates/tyche-core/src/statistics/**
+      - crates/tyche-core/src/lib.rs
+      - crates/tyche-core/tests/main/**
+      - crates/tyche-core/examples/checked_mean_reference.rs
+      - .github/workflows/mean-only-qualification.yml
+
+permissions:
+  contents: read
+
+jobs:
+  mean-only:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@a5f673d0ba8626c3977bb416a1612774bc82181b
+      - name: Native public API and range witness
+        run: |
+          git rev-parse HEAD
+          cargo test --locked -p tyche-core --test main checked_mean_reference
+          cargo run --release --locked -p tyche-core --example checked_mean_reference
+      - name: Test-only predecessor lacks public mean API
+        shell: bash
+        run: |
+          set -euo pipefail
+          git worktree add --detach "$RUNNER_TEMP/mean-base" d9231aff7572f4568164842d8b19aa8d2285d6ea
+          cp crates/tyche-core/tests/main/{main.rs,checked_mean_reference.rs} "$RUNNER_TEMP/mean-base/crates/tyche-core/tests/main/"
+          cd "$RUNNER_TEMP/mean-base"
+          if cargo test --locked -p tyche-core --test main checked_mean_reference > "$RUNNER_TEMP/mean-red.log" 2>&1; then
+            cat "$RUNNER_TEMP/mean-red.log"
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/mean-red.log"
+          grep -F 'unresolved import `tyche_core::CheckedMean`' "$RUNNER_TEMP/mean-red.log"

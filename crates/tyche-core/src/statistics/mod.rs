@@ -16,6 +16,7 @@ pub use covariance::{
     Covariance, CovarianceError, ReliabilityCovariance, ReliabilityError, ReliabilityMoments,
 };
 pub use error::InsufficientSamples;
+pub use mean::CheckedMean;
 pub use order::{EmpiricalProbability, OrderError, SortedSample};
 pub use sensitivity::{
     CorrelationKind, CorrelationScreening, ElementaryEffects, ElementaryEffectsError, MorrisKind,

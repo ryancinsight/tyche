@@ -22,7 +22,9 @@
 
 ## Unreleased
 
-- [verification] Qualify F22 adapter seeded replay across worker counts and orderly filesystem reopen with exact bytes; native evidence pending.
+- [minor] Expose the existing allocation-free `CheckedMean` for mean-only consumers, without a variance representability requirement. Qualification pending.
+
+- [verification] Qualify F22 adapter seeded replay across worker counts and orderly filesystem reopen with exact bytes; native three-platform qualification passed.
 
 - [major] Remove the unchecked `Moments` accumulator and both public exports. Use `CheckedMoments` (also available at the crate root), handle typed update/merge errors, and preserve historical timings through pinned predecessor worktrees.
 
