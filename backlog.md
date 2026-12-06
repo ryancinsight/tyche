@@ -26,6 +26,8 @@
 
 - Named M-statistics exit candidate: `statistics_reference::certified_moments_and_covariance` and executable `statistics_reference` cover certified scalar, literal frequency multiplicities, signed covariance, reliability weights and robust summaries through public APIs. Scalar `CheckedMoments::update_frequency` forwards to the shared covariance kernel. Native predecessor, production count-discard mutation, allocation and throughput qualification pending. Full milestone remains open (shape, legacy migration, consumer and release gates).
 
+- Multivariate reliability candidate: extend the shared weighted centered kernel to full covariance, retain scalar facade, independent signed covariance and dominant-weight fixtures; native qualification pending. No milestone closure.
+
 <a id="tyche-resample-001"></a>
 ## TYCHE-RESAMPLE-001 — Provider-owned quantile and resampling intervals [minor] — todo
 - priority: feature; milestone: M-study-schema; target: 0.7.0; basis: `fa50fbdfcb90e479c16cc9c594ee89dca2d290f7`.
@@ -189,3 +191,4 @@ MAD dedicated native evidence at `034deb9`: [qualification](https://github.com/r
 Population shape candidate: unadjusted skewness/excess kurtosis, normalized batch with shared checked mean/variance; independent rational references, conservative interval error analysis and binary32/64 permutation emulation. Native four-scalar, extreme-scale, allocation, raw-kurtosis mutation and comparative timing pending. No milestone closure.
 
 Bagging mean consolidation candidate: extract the covariance translated mean step and use it with a scalar mean-only accumulator, no redundant centered-square arithmetic. Independent binary32/64 witness at 1/epsilon detects lost fractional increments; nonfinite and representable-mean/unrepresentable-variance fixtures, predecessor red/green, retained mutation gates and native timing pending. Correct stale version-one replay prose. Sensitivity and legacy accumulator removal remain open.
+
