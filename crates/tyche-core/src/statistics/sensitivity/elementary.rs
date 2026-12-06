@@ -251,8 +251,10 @@ impl<T: RealField, const PARAMETERS: usize, const OUTPUTS: usize>
             .zip(effects)
             .enumerate()
         {
-            for ((moments, absolute_mean), &effect) in
-                moments.iter_mut().zip(absolute_means.iter_mut()).zip(effects)
+            for ((moments, absolute_mean), &effect) in moments
+                .iter_mut()
+                .zip(absolute_means.iter_mut())
+                .zip(effects)
             {
                 if !effect.is_finite() {
                     return Err(CovarianceError::NonFiniteObservation { coordinate: output });
