@@ -103,6 +103,29 @@ Three copies of (1,5) and one of (5,-3) have mean (2,3), population covariance
 `cargo run --locked -p tyche-core --release --example frequency_reference`
 for the exact oracle and descriptive compressed-versus-expanded timings.
 
+## Reliability-weighted scalar moments
+
+`statistics::ReliabilityMoments<T>` counts each accepted observation once,
+with a strictly positive finite relative weight. Zero weights are rejected;
+callers own missing-data exclusion. The weighted mean and population
+variance divide by W = sum(w). For independent common-variance observations
+with fixed weights, the unbiased reliability variance divides the centered
+weighted sum by D = W - sum(w²)/W. This is not the frequency denominator W-1,
+nor a universal survey/importance-weight correction. The effective sample
+size W²/sum(w²) measures weight concentration, not independent information.
+
+For partitions a,b, fractions A = W_a/W and B = W_b/W give the stable
+identity D = A D_a + B D_b + 2 W_a W_b/W. It avoids subtracting nearly equal
+large values. The shared translated rank-one recurrence uses B and
+W_a W_b/W; normalized squared weights combine as A² q_a + B² q_b.
+All arithmetic remains native T; extreme weights, overflow and
+unrepresentable intermediates can be rejected, and small contributions can
+round away. No allocation or alternate centered-product algorithm is used.
+The state includes three additional scalar fields beyond width-one covariance.
+The example `cargo run --locked --release -p tyche-core --example reliability_reference`
+checks the analytic reference and compares native runtime/state size against
+ordinary covariance on the same unit-weight workload. Timings are descriptive.
+
 ## Borrowed robust order statistics
 
 `SortedSample` validates a finite nondecreasing slice once and then borrows
