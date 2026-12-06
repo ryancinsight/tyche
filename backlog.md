@@ -179,3 +179,5 @@
 - Candidate scalar slice: checked width-one covariance facade with explicit fallible operations; NIST NumAcc1, four-scalar permutation and merge, allocation/layout and native comparative timing qualification pending. Legacy infallible `Moments` consumers still require migration; no statistical milestone closure.
 
 - Native candidate f849ba0: [qualification](https://github.com/ryancinsight/tyche/actions/runs/47607671980/job/145949905626) test-only predecessor rejected unresolved import, 3/3 native reference tests passed; 524288 rows, nine timings, checked 7.962358 ms median / 32 B vs legacy 3.638755 ms / 24 B. Correctness improvement costs ~2.19x time and 8 B state; hosted descriptive measurements, not isolated benchmark. Integrated revision requires fresh gates.
+
+Population shape candidate: unadjusted skewness/excess kurtosis, normalized batch with shared checked mean/variance; independent rational references, conservative interval error analysis and binary32/64 permutation emulation. Native four-scalar, extreme-scale, allocation, raw-kurtosis mutation and comparative timing pending. No milestone closure.
