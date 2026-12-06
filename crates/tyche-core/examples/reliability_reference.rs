@@ -1,8 +1,8 @@
 //! Reliability-weighted reference and descriptive native timing.
 
 use std::{hint::black_box, time::Instant};
-use tyche_core::statistics::ReliabilityMoments;
 use tyche_core::Covariance;
+use tyche_core::statistics::ReliabilityMoments;
 
 const ROWS: u32 = 4096;
 const BATCHES: u32 = 128;
@@ -62,5 +62,9 @@ fn main() {
         assert!((actual - expected).abs() <= 32.0 * f64::EPSILON * (1.0 + expected.abs()));
     }
     measure("ordinary", size_of::<Covariance<f64, 1>>(), ordinary_batch);
-    measure("reliability", size_of::<ReliabilityMoments<f64>>(), weighted_batch);
+    measure(
+        "reliability",
+        size_of::<ReliabilityMoments<f64>>(),
+        weighted_batch,
+    );
 }
