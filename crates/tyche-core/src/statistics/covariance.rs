@@ -1,5 +1,8 @@
 //! Checked streaming covariance for fixed-width observations.
 
+mod reliability;
+pub use reliability::{ReliabilityError, ReliabilityMoments};
+
 use super::{InsufficientSamples, VariancePolicy, count_as};
 use core::{fmt, num::NonZeroU64};
 use eunomia::RealField;
@@ -181,6 +184,26 @@ impl<T: RealField, const N: usize> Covariance<T, N> {
             .ok_or(CovarianceError::CountOverflow)?;
         let ratio = count_as::<T>(other_count) / count_as::<T>(combined);
         let weight = count_as::<T>(self.count) * ratio;
+        self.combine_weighted(
+            combined,
+            (ratio, weight),
+            other_origin,
+            other_mean_offset,
+            other_sum,
+        )
+    }
+
+    // Count and real-weight policies determine the group coefficients; the
+    // translated centered-product arithmetic has exactly one owner.
+    fn combine_weighted(
+        &mut self,
+        combined: u64,
+        coefficients: (T, T),
+        other_origin: &[T; N],
+        other_mean_offset: &[T; N],
+        other_sum: impl Fn(usize, usize) -> T,
+    ) -> Result<(), CovarianceError> {
+        let (ratio, weight) = coefficients;
         let mut candidate = *self;
         let mut delta = [T::ZERO; N];
         for (coordinate, difference) in delta.iter_mut().enumerate() {

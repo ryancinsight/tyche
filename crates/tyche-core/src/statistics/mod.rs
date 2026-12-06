@@ -8,7 +8,7 @@ mod variance;
 
 use eunomia::RealField;
 
-pub use covariance::{Covariance, CovarianceError};
+pub use covariance::{Covariance, CovarianceError, ReliabilityError, ReliabilityMoments};
 pub use error::InsufficientSamples;
 pub use moments::Moments;
 pub use sensitivity::{

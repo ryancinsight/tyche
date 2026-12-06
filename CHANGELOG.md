@@ -22,6 +22,8 @@
 
 ## Unreleased
 
+- [minor] Add scalar reliability-weighted moments with a stable sample denominator and effective sample size; share the translated centered-product kernel with ordinary/frequency covariance.
+
 ### Breaking
 
 - [major] Stream version 2 separates bounded rejection retries from logical draw offsets; rejected bootstrap and categorical replay changes. Non-rejected words are unchanged. No package version is bumped by this candidate.
