@@ -204,7 +204,10 @@ impl<T: RealField, const PARAMETERS: usize, const OUTPUTS: usize>
 
     /// Add one trajectory's elementary effects for every output.
     pub fn update_outputs(&mut self, effects: &[[T; PARAMETERS]; OUTPUTS]) {
-        OnlineEstimator::accumulate(self, effects);
+        match OnlineEstimator::accumulate(self, effects) {
+            Ok(()) => (),
+            Err(error) => match error {},
+        }
     }
 
     /// Produce Morris statistics.
@@ -221,6 +224,7 @@ impl<T: RealField, const PARAMETERS: usize, const OUTPUTS: usize>
     OnlineEstimator<T, PARAMETERS, OUTPUTS> for MorrisScreening<T, PARAMETERS, OUTPUTS>
 {
     type Report = MorrisReport<T, PARAMETERS, OUTPUTS>;
+    type UpdateError = core::convert::Infallible;
     type Observation<'a> = &'a [[T; PARAMETERS]; OUTPUTS];
     const MINIMUM_SAMPLES: u64 = 2;
 
@@ -228,7 +232,7 @@ impl<T: RealField, const PARAMETERS: usize, const OUTPUTS: usize>
         self.count
     }
 
-    fn accumulate(&mut self, effects: Self::Observation<'_>) {
+    fn accumulate(&mut self, effects: Self::Observation<'_>) -> Result<(), Self::UpdateError> {
         self.count += 1;
         for (output_sums, (output_absolute, (output_squares, effects))) in self.sums.iter_mut().zip(
             self.absolute_sums
@@ -246,6 +250,7 @@ impl<T: RealField, const PARAMETERS: usize, const OUTPUTS: usize>
                 *squares += effect * effect;
             }
         }
+        Ok(())
     }
 
     fn finish(self) -> Self::Report {

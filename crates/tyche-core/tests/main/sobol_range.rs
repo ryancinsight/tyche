@@ -19,13 +19,13 @@ fn check_offsets<T: RealField>(offset: T) {
         for (&a, &b) in a.iter().zip(&b) {
             let base = shift + a;
             let independent = shift + b;
-            scalar.update(base, independent, &[independent]);
+            scalar.update(base, independent, &[independent]).expect("finite row");
             // Second parameter has no influence. Second output is constant.
             outputs.update_outputs(
                 &[base, shift],
                 &[independent, shift],
                 &[[independent, base], [shift, shift]],
-            );
+            ).expect("finite row");
         }
         let scalar = scalar.report().expect("four balanced rows");
         assert_eq!(scalar.sample_count(), 4);
@@ -55,8 +55,8 @@ fn sobol_denominator_uses_population_not_sample_variance() {
     // Two rows have A=(-1,+1), hence N*V=2. The squared defect is 1,
     // so the total index is 1/4, not 1/8 from the unbiased variance.
     let mut indices = SobolIndices::<f64, 1>::new();
-    indices.update(-1.0, 0.0, &[0.0]);
-    indices.update(1.0, 1.0, &[1.0]);
+    indices.update(-1.0, 0.0, &[0.0]).expect("finite row");
+    indices.update(1.0, 1.0, &[1.0]).expect("finite row");
     let report = indices.report().expect("two observations");
     assert_eq!(report.first_order()[0].to_bits(), 0.0_f64.to_bits());
     assert_eq!(report.total_order()[0].to_bits(), 0.25_f64.to_bits());
@@ -68,7 +68,7 @@ fn centered_sobol_updates_and_reporting_allocate_nothing() {
     let (report, allocations) = measure(|| {
         let mut indices = SobolIndices::<f64, 1>::new();
         for (base, independent) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
-            indices.update(base, independent, &[independent]);
+            indices.update(base, independent, &[independent]).expect("finite row");
         }
         indices.report().expect("four balanced observations")
     });
@@ -80,8 +80,8 @@ fn centered_sobol_updates_and_reporting_allocate_nothing() {
 
 fn two_row_total<T: RealField>(d: T, b: T) -> T {
     let mut indices = SobolIndices::<T, 1>::new();
-    indices.update(T::ZERO, d, &[d]);
-    indices.update(b, b, &[b]);
+    indices.update(T::ZERO, d, &[d]).expect("finite row");
+    indices.update(b, b, &[b]).expect("finite row");
     indices.report().expect("two observations").total_order()[0]
 }
 

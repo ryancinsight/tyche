@@ -169,7 +169,7 @@ fn saltelli_matches_two_pass_oracle() {
     let recombined_1 = [0.1_f64, 0.2, 0.9, 0.4];
     let mut estimator = SobolIndices::<f64, 2>::new();
     for (row, &base) in a.iter().enumerate() {
-        estimator.update(base, b[row], &[recombined_0[row], recombined_1[row]]);
+        estimator.update(base, b[row], &[recombined_0[row], recombined_1[row]]).expect("finite row");
     }
     let report = estimator.report().expect("defined");
     let count = f64::from(u32::try_from(a.len()).expect("fits u32"));
@@ -246,7 +246,7 @@ fn saltelli_recovers_balanced_indices_on_seeded_independent_streams() {
             base_response,
             independent_response,
             &[recombined_0, recombined_1],
-        );
+        ).expect("finite row");
     }
     let report = estimator.report().expect("defined");
     for parameter in 0..PARAMETERS {
@@ -270,7 +270,7 @@ fn saltelli_constant_response_leaves_indices_at_zero() {
     // undefined; the report must stay at zero rather than emitting NaN.
     let mut estimator = SobolIndices::<f64, 2>::new();
     for _ in 0..8 {
-        estimator.update(5.0, 3.0, &[5.0, 5.0]);
+        estimator.update(5.0, 3.0, &[5.0, 5.0]).expect("finite row");
     }
     let report = estimator.report().expect("defined");
     assert_eq!(
@@ -344,7 +344,7 @@ fn multi_output_sensitivity_preserves_each_output_contract() {
                 [b0 + a1, a0 + b1],
                 [2.0 * b0 - 3.0 * a1, 2.0 * a0 - 3.0 * b1],
             ],
-        );
+        ).expect("finite row");
     }
     let sobol_report = sobol.report().expect("defined");
     let first = sobol_report.first_order_by_output();
