@@ -30,7 +30,13 @@ fn main() -> Result<(), tyche_core::CovarianceError> {
     }
     mean_times.sort_by(f64::total_cmp);
     moments_times.sort_by(f64::total_cmp);
-    println!("mean-only seconds: {:?}; checked moments seconds: {:?}", mean_times, moments_times);
-    println!("median seconds: {} / {}; state bytes: {} / {}", mean_times[4], moments_times[4], size_of::<CheckedMean<f64>>(), size_of::<CheckedMoments<f64>>());
+    println!("mean-only seconds: {mean_times:?}; checked moments seconds: {moments_times:?}");
+    println!(
+        "median seconds: {} / {}; state bytes: {} / {}",
+        mean_times[4],
+        moments_times[4],
+        size_of::<CheckedMean<f64>>(),
+        size_of::<CheckedMoments<f64>>()
+    );
     Ok(())
 }

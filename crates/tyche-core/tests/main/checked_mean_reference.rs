@@ -7,7 +7,10 @@ use tyche_core::{CheckedMean, CheckedMoments, CovarianceError};
 fn mean_contract<T: RealField>(exponent: i32) {
     let mut m = CheckedMean::<T>::default();
     assert!(m.is_empty());
-    assert!(matches!(m.mean(), Err(CovarianceError::InsufficientSamples(_))));
+    assert!(matches!(
+        m.mean(),
+        Err(CovarianceError::InsufficientSamples(_))
+    ));
     let origin = T::ONE / T::EPSILON;
     let ((), allocations) = measure(|| {
         for value in [origin, origin + T::ONE, origin + T::ONE, origin + T::ONE] {
