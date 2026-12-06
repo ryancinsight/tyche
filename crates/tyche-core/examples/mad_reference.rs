@@ -7,13 +7,13 @@ const N: usize = 4096;
 const BATCHES: usize = 128;
 const SAMPLES: usize = 9;
 
-fn sorted_oracle(values: &[f64; N], scratch: &mut [f64; N]) -> f64 {
-    let center = (values[N / 2 - 1] + values[N / 2]) / 2.0;
+fn sorted_oracle(values: &[f64], scratch: &mut [f64]) -> f64 {
+    let center = f64::midpoint(values[N / 2 - 1], values[N / 2]);
     for (d, x) in scratch.iter_mut().zip(values) {
         *d = (*x - center).abs();
     }
     scratch.sort_unstable_by(f64::total_cmp);
-    (scratch[N / 2 - 1] + scratch[N / 2]) / 2.0
+    f64::midpoint(scratch[N / 2 - 1], scratch[N / 2])
 }
 
 fn timing(label: &str, mut batch: impl FnMut()) {
@@ -34,9 +34,11 @@ fn timing(label: &str, mut batch: impl FnMut()) {
 }
 
 fn main() {
-    let values = core::array::from_fn(|i| f64::from(u32::try_from(i).expect("small fixture")));
+    let values: Vec<f64> = (0..N)
+        .map(|i| f64::from(u32::try_from(i).expect("small fixture")))
+        .collect();
     let sample = SortedSample::new(&values).expect("sorted");
-    let mut scratch = [0.0; N];
+    let mut scratch = vec![0.0; N];
     // Uniform integers 0..4095 have exact median 2047.5 and MAD 1024.
     assert_eq!(
         sample
@@ -65,7 +67,7 @@ fn main() {
     });
     println!(
         "sort_scratch_bytes={} borrowed_view_bytes={}",
-        size_of_val(&scratch),
+        size_of_val(scratch.as_slice()),
         size_of_val(&sample)
     );
 }
