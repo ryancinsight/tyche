@@ -196,3 +196,14 @@ fn importance_validation_rejects_incompatible_supports() {
         })
     ));
 }
+
+#[cfg(target_pointer_width = "64")]
+#[test]
+fn categorical_rejected_first_word_matches_v2_known_answer() {
+    let seed = Seed::new(0x5459_4348_455F_4247);
+    let count = CategoryCount::new((1_usize << 63) + 1).expect("positive count");
+    let sampler = Categorical::<SplitMix64>::new(count);
+    // Independent integer oracle: first word 0x26c9f95554797bea is
+    // rejected; attempt 1 of the proposed v2 schedule is accepted.
+    assert_eq!(sampler.at(seed, 0).get(), 2_494_861_941_575_547_588);
+}
