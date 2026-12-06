@@ -26,6 +26,8 @@
 
 - Named M-statistics exit candidate: `statistics_reference::certified_moments_and_covariance` and executable `statistics_reference` cover certified scalar, literal frequency multiplicities, signed covariance, reliability weights and robust summaries through public APIs. Scalar `CheckedMoments::update_frequency` forwards to the shared covariance kernel. Native predecessor, production count-discard mutation, allocation and throughput qualification pending. Full milestone remains open (shape, legacy migration, consumer and release gates).
 
+- Multivariate reliability candidate: extend the shared weighted centered kernel to full covariance, retain scalar facade, independent signed covariance and dominant-weight fixtures; native qualification pending. No milestone closure.
+
 <a id="tyche-resample-001"></a>
 ## TYCHE-RESAMPLE-001 — Provider-owned quantile and resampling intervals [minor] — todo
 - priority: feature; milestone: M-study-schema; target: 0.7.0; basis: `fa50fbdfcb90e479c16cc9c594ee89dca2d290f7`.

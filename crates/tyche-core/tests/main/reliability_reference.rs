@@ -2,7 +2,9 @@
 
 use eunomia::{F32, F64, RealField};
 use mnemosyne::counting::{AllocationDelta, measure};
-use tyche_core::statistics::{ReliabilityError, ReliabilityMoments};
+use tyche_core::statistics::{
+    CovarianceError, ReliabilityCovariance, ReliabilityError, ReliabilityMoments,
+};
 
 fn near<T: RealField>(actual: T, expected: f64) {
     let target = T::from_f64(expected);
@@ -94,4 +96,94 @@ fn reliability_invalid_and_allocation_free() {
     let before = large;
     assert!(large.merge(large).is_err());
     assert_eq!(large, before);
+}
+
+fn matrix_reference<T: RealField>() {
+    // x=(1,4,7), y=(2,5,0), weights=(1,2,3).
+    // Weighted mean (5,2), centered sums [[30,-18],[-18,30]].
+    // Population divide by 6; corrected divide by 11/3.
+    let rows = [([1.0, 2.0], 1.0), ([4.0, 5.0], 2.0), ([7.0, 0.0], 3.0)];
+    for scale in [2.0_f64.powi(-20), 1.0, 2.0_f64.powi(20)] {
+        let mut full = ReliabilityCovariance::<T, 2>::new();
+        let mut left = ReliabilityCovariance::<T, 2>::new();
+        let mut right = ReliabilityCovariance::<T, 2>::new();
+        let mut scalar = ReliabilityMoments::<T>::new();
+        for (i, (row, weight)) in rows.into_iter().enumerate() {
+            let row = row.map(T::from_f64);
+            let weight = T::from_f64(weight * scale);
+            full.update(&row, weight).expect("valid");
+            scalar.update(row[0], weight).expect("valid");
+            if i == 0 {
+                left.update(&row, weight).expect("valid");
+            } else {
+                right.update(&row, weight).expect("valid");
+            }
+        }
+        left.merge(right).expect("valid");
+        for stats in [full, left] {
+            assert_eq!(stats.count(), 3);
+            let [x, y] = stats.mean().expect("defined");
+            near(x, 5.0);
+            near(y, 2.0);
+            let population = stats.population_covariance().expect("defined");
+            let corrected = stats.reliability_covariance().expect("defined");
+            for (i, row) in [[5.0, -3.0], [-3.0, 5.0]].iter().enumerate() {
+                for (j, &expected) in row.iter().enumerate() {
+                    near(population[i][j], expected);
+                    near(corrected[i][j], expected * 18.0 / 11.0);
+                    assert_eq!(population[i][j], population[j][i]);
+                    assert_eq!(corrected[i][j], corrected[j][i]);
+                }
+            }
+            near(stats.effective_sample_size().expect("defined"), 18.0 / 7.0);
+        }
+        assert_eq!(
+            full.population_covariance().expect("defined")[0][0],
+            scalar.population_variance().expect("defined")
+        );
+    }
+}
+
+#[test]
+fn reliability_matrix_all_four_scalars() {
+    matrix_reference::<f32>();
+    matrix_reference::<f64>();
+    matrix_reference::<F32>();
+    matrix_reference::<F64>();
+}
+
+#[test]
+fn reliability_matrix_dominant_weight_and_transactional_failure() {
+    let mut stats = ReliabilityCovariance::<f32, 2>::new();
+    stats.update(&[1.0, 5.0], 1.0).expect("valid");
+    let before = stats;
+    assert_eq!(
+        stats.update(&[3.0, f32::NAN], 1.0),
+        Err(ReliabilityError::Statistics(
+            CovarianceError::NonFiniteObservation { coordinate: 1 }
+        ))
+    );
+    assert_eq!(stats, before);
+    let (matrix, allocations) = measure(|| {
+        stats.update(&[3.0, 1.0], 16_777_216.0).expect("valid");
+        stats.reliability_covariance().expect("defined")
+    });
+    for (i, row) in [[2.0, -4.0], [-4.0, 8.0]].iter().enumerate() {
+        for (j, &expected) in row.iter().enumerate() {
+            near(matrix[i][j], expected);
+        }
+    }
+    assert_eq!(allocations, AllocationDelta::default());
+    let mut zero_width = ReliabilityCovariance::<f64, 0>::new();
+    assert_eq!(
+        zero_width.update(&[], 1.0),
+        Err(ReliabilityError::Statistics(
+            CovarianceError::EmptyDimension
+        ))
+    );
+    assert_eq!(zero_width.count(), 0);
+    assert_eq!(
+        size_of::<ReliabilityMoments<f64>>(),
+        size_of::<ReliabilityCovariance<f64, 1>>()
+    );
 }
