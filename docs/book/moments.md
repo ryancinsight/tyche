@@ -36,8 +36,8 @@ variance.
 
 `merge(other)` combines two accumulators with Chan's recurrence. A Moirai
 study that partitions a response stream across workers can reduce per-worker
-`Moments` at the boundary and merge them into exactly the moments of the
-concatenated stream — no re-reading of history.
+`Moments` at the boundary and merge them into the same mathematical moments as the
+concatenated stream (floating-point rounding depends on partition order) — no re-reading of history.
 
 ## Interpretation
 
@@ -59,3 +59,29 @@ assert_eq!(moments.mean()?, 2.0);
 assert_eq!(moments.variance::<PopulationVariance>()?, 2.0 / 3.0);
 assert_eq!(moments.variance::<SampleVariance>()?, 1.0);
 ```
+
+## Checked multivariate covariance
+
+`Covariance<T, N>` accumulates fixed-width paired observations and returns a
+symmetric centered-product matrix and mean vector. For partitions with counts
+n_a and n_b and mean difference d, the combined matrix is
+`S_a + S_b + (n_a n_b / (n_a + n_b)) d d^T`. The population/sample
+policies divide by n or n-1; signed Pearson is C_ij / sqrt(C_ii C_jj),
+with exponent scaling to avoid overflowing intermediate products.
+Constant-coordinate correlation is undefined, not zero. Nonfinite input,
+count overflow and unrepresentable arithmetic fail transactionally. The
+fixed-width state and scratch use O(N²) storage and no heap allocations per
+observation. To reduce cancellation in the mean difference, the accumulator
+stores the first observation as an origin and the running mean as an offset
+from that origin. Merging translates the right group into the left origin;
+the public mean adds the offset back. For fixed dimension N this costs N
+additional scalars relative to an absolute-mean accumulator. The [NIST StRD
+NumAcc1](https://www.itl.nist.gov/div898/strd/univ/addinfo/numacc1.html) exact
+mean (10,000,002) and sample variance (1) are checked in both precisions,
+including permutations and partition merging. Floating-point rounding,
+origin-difference overflow and centered-sum range remain limitations; the
+API does not claim exact or arbitrary-range arithmetic.
+Covariance entries carry the product of the units of their coordinates;
+callers must retain those dimensions. The executable example
+`cargo run -p tyche-core --example covariance_reference` checks an independent
+integer matrix, including signed cross-covariance.
