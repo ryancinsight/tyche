@@ -19,6 +19,7 @@ static ALLOCATOR: CountingAllocator<System> = CountingAllocator::new(System);
 
 mod bagging;
 mod bootstrap;
+mod checked_moments_reference;
 mod conformal_laws;
 mod correlation_range;
 mod covariance_reference;

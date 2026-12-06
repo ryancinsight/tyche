@@ -24,6 +24,8 @@
 
 - [minor] Add unscaled median absolute deviation for validated sorted samples without a deviation buffer.
 
+- [minor] Add checked scalar moments as a transparent width-one covariance facade, with explicit arithmetic failure and standard deviation policies.
+
 - [minor] Add validated borrowed sorted-sample statistics with exact rational empirical ranks, median and empirical IQR.
 
 - [minor] Add scalar reliability-weighted moments with a stable sample denominator and effective sample size; share the translated centered-product kernel with ordinary/frequency covariance.
