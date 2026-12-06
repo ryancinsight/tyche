@@ -33,9 +33,11 @@
   Singleton updates and partition merges share a statically dispatched
   rank-one kernel; singleton updates no longer explicitly materialize a zero
   cross-product matrix. A comparative release instrument reports sample timing
-  spread and actual accumulator size; timing qualification remains pending.
+  spread and actual accumulator size; hosted timing receipts are available; integration qualification remains pending.
 
 ### Fixed
+
+- [patch] Share the correlation rounding-bound helper within the integration test harness; retain the private unit-test witness and clarify its first-order midpoint approximation.
 
 - [patch] Use centered population moments for the Sobol denominator. Small response differences now survive a large common offset in both supported precisions.
 
@@ -60,6 +62,9 @@
 
 ### Added
 
+- [minor] Expose retained `BaggedModel::fitted_members` for any trainable-model
+  target; only mean prediction requires `RealField`. No change to fitting,
+  state layout, resample order or prediction arithmetic.
 - [minor] Trainable-model seam for ensemble bagging: `TrainableModel` fits on
   a resample and returns retained trained state, `Bagging` fits one model per
   `Bootstrap` replicate, and `BaggedModel::predict` averages the retained

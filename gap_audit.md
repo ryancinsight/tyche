@@ -14,6 +14,14 @@ The archive hash matches the sparse index and the source matches the
 consumer generates its lock from scratch and reproduces all four version-one
 counter words alongside the Aequitas 0.4 providers.
 
+## Distribution guidance and verification consolidation (2026-12-05)
+
+TYCHE-DOCS-001 is closed at merged PR [176](https://github.com/ryancinsight/tyche/pull/176), reviewed source `c19a6c3c0d123db88cc6e09cf2cb6eb4adf22cdf`, merge `78bb8f912b6374358b65aacbb6fbbc2890048cdf`. The old exact 0.4 registry dependency string is absent in README and facade manifest; publication metadata remains private. [Native Linux external-consumer job](https://github.com/ryancinsight/tyche/actions/runs/47570419289/job/145831727078) generates a lock, checks and executes the README example and inspects the graph separately for each fresh consumer. Lock SHA-256:
+- Registry core 0.5.0: `8428264ed724d3236e0a1cb01d4b6c65e9fc5c34f5fae58b21b91efb7cee3624`.
+- Git facade 0.4.0 at `29f23f4ef7fe40f31a2ef0e7ced5b9ac2d0711aa`: `23ec20ed3dc0d69de35be552f3492273c9932d71b68163f005a531bb5d436f83`.
+
+TYCHE-GAMMA-3-DEDUP-001 is closed at [178](https://github.com/ryancinsight/tyche/pull/178), reviewed source `fdb17811612ad7522171efe5db94ca1058830967`, merge `c63aebf4a51a69acc622ce8f66789a39a258e648`. The integration compilation unit shares one gamma helper, with the independent private unit witness retained. The duplicate formula and helper name are absent; layout allocation has five bare functions; the unit midpoint approximation is explicitly first order. [Native verification](https://github.com/ryancinsight/tyche/actions/runs/47573247769/job/145840678113) reports 75/75 tests and 19 doctests, including allocation and subnormal midpoint laws. No production algorithm, dependency, replay or version change. Generic CI nextest is not explicitly locked; local installed-state and isolated timing evidence remain outstanding, as do all broader milestone exit gates.
+
 ## Registry provider release 0.5.0
 
 - Public sampling and statistics bounds use Eunomia 0.12. Direct consumers upgrade Eunomia together with Tyche. The core crate ships independently of the integration wrappers.

@@ -70,8 +70,17 @@ full-range accumulation is claimed.
 - The repair needs no migration; consumers upgrading to 0.5.0 migrate Eunomia
   per ADR 0008.
 - The ordinary path performs the operations of the pre-repair code (read from
-  `b1c0561` and `correlation.rs`); reports of moments outside the ordinary
-  range change from wrong to within the bound.
+  `b1c0561` and `correlation.rs`). With both products finite and normal and a
+  normal quotient, binary scaling preserves the rounded mantissas even if a
+  product is below `EPSILON`; these reports need not change. Where a product
+  underflowed or overflowed, the previous quotient could be wrong; the new
+  normalized path satisfies the stated bound for admitted stored moments.
+  Some reports remain unchanged (for example, exactly zero covariance). With
+  a subnormal final quotient, scaling can introduce double rounding; if both
+  products are normal the difference from the old result is at most one
+  least-subnormal unit, while already-rounded subnormal products can cause
+  larger previous errors. The bound is against the quotient of stored
+  moments, not against exact real-valued observations.
 - A new `RealField` implementor must keep `EPSILON` above its smallest normal
   value or the ordinary path divides subnormal products.
 - The status stays Proposed until the owner confirms the provider and consumer

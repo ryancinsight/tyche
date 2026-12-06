@@ -4,10 +4,14 @@ Atlas audited [`bd2354c2`](https://github.com/ryancinsight/tyche/commit/bd2354c2
 
 [Atlas provider and consumer contracts](https://github.com/ryancinsight/atlas/blob/a126c0e81cb5838f98be61808035f0dcd23b8423/docs/coordination/v1-release/README.md#provider-changes-and-consumer-acceptance) · [Atlas patch sprint checklist](https://github.com/ryancinsight/atlas/blob/a126c0e81cb5838f98be61808035f0dcd23b8423/docs/coordination/v1-release/sprints.md) · [Full crate dependency inventory](https://github.com/ryancinsight/atlas/blob/a126c0e81cb5838f98be61808035f0dcd23b8423/docs/coordination/v1-release/dependencies.tsv)
 
+[Expanded statistics/UQ release ladder](statistics-uq-v1.md) · [Tyche release checklist](../checklist.md)
+
 ## Dependency backlog
 
 - Incoming gates **F01, F04, F11**. Inspect the actual dependency version, source and activated feature before changing a product path.
 - Outgoing gates **F22**. Replay seeded Helios/Kwavers/CFDrs cases plus Moirai scheduling and Consus restart. Qualify public Core independently of private storage and runtime adapters.
+
+- Expanded consumer handoff: inventory every Atlas member and migrate generic statistics/uncertainty to Tyche only after provider acceptance. Keep domain models and device/array ownership local. See TYCHE-ATLAS-001; record exact consumer lock, source, features, typed fixture and performance evidence. These are planning targets, not completed handoffs.
 
 ## Release checklist
 

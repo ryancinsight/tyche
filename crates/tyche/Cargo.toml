@@ -1,11 +1,7 @@
 [package]
-# Registry name only. The crates.io name `tyche` belongs to an unrelated
-# third-party crate, so this publishes as `tyche-uncertainty` while
-# `[lib] name` keeps the import path `tyche` — the same split the stack uses
-# for `moirai-runtime`, `mnemosyne-memory`, `themis-topology`, `iris-viz`, and
-# `gaia-mesh`. Consumers write
-# `tyche = { package = "tyche-uncertainty", version = "0.4" }` and every
-# `use tyche::…` is unchanged.
+# The registry name tyche belongs to another package. The integration facade
+# remains private (publish = false); consumers use a reviewed Git revision.
+# The stable import name is tyche. For registry-only Core use tyche-core.
 name = "tyche-uncertainty"
 version.workspace = true
 edition.workspace = true

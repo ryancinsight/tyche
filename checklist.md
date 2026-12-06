@@ -1,0 +1,58 @@
+# Tyche release checklist
+
+All boxes are intentionally open until evidence on an exact reviewed revision exists. See [roadmap](docs/statistics-uq-v1.md), [milestones](backlog/milestones.md) and [backlog](backlog.md).
+
+| Target | Completion evidence | Status |
+| --- | --- | --- |
+| 0.5.1 / 0.5.2 if needed | Released tag/registry receipt, replay and compatible repair fixtures | pending |
+| 0.6.0 / 0.6.x | Stable covariance/summary oracles, bagging, stream correctness, first adoption | pending |
+| 0.7.0 / 0.7.x | Independent bootstrap intervals, schema reader and corruption/replay tests | pending |
+| 0.8.0 / 0.8.x | Covariance/Jacobian, signed covariance, units, PSD and cancellation fixtures | pending |
+| 0.9.0 / 0.9.x | Nonlinear joint sampling, coverage and reproducibility, quantified MC error | pending |
+| 0.10.0 / 0.10.x | Distribution, inference, regression reference cases and parity matrix | pending |
+| 0.11.0 / 0.11.x | Atlas callsite ledger and tested consumer migrations | pending |
+| 1.0.0-beta.1 | API/support freeze and dependency graph | pending |
+| 1.0.0-rc.1 | Exact artifact/native/platform/consumer rerun | pending |
+| 1.0.0 | All gates, release receipt and reviewed authority | pending |
+
+## Capability gates
+
+- [ ] TYCHE-STAT-001: descriptive, weighted and covariance contracts and NIST StRD oracles; native precision and allocation evidence.
+- [ ] TYCHE-RESAMPLE-001: independent interval fixtures; deterministic and dependence-aware resampling semantics.
+- [ ] TYCHE-005: manifest-last reader/writer schema and negative controls; document Consus durability boundary.
+- [ ] TYCHE-PROP-001: covariance/Jacobian propagation, physical dimensions, PSD and shared-source checks.
+- [ ] TYCHE-PROP-002: joint Monte Carlo propagation, nonlinear witness, sampling/coverage uncertainty and replay.
+- [ ] TYCHE-INFER-001: supported distributions/inference/regression scope, reference matrix, hypothesis/interval semantics.
+- [ ] TYCHE-ATLAS-001: pinned all-member inventory and consumer owner acceptance; remove redundant local algorithms.
+- [ ] Existing TYCHE-STABLE-QUALIFICATION, correctness, documentation, replay, benchmark and adapter items remain applicable; reconcile stale entries against current source without marking unrun tests passed.
+
+## Required for every increment
+
+- [ ] Exact base/head, package version, semver classification, dependency graph, feature set and native platform recorded.
+- [ ] Estimand, assumptions, units, missing/invalid policy and numerical domain documented before implementation.
+- [ ] Independent analytic/certified/high-precision fixtures; failing-before/passing-after test and mutation/negative controls with derived tolerance.
+- [ ] Native f32/f64/F32/F64 evidence when supported; no_std check, fmt, strict Clippy, locked nextest, doctests, rustdoc and executable book examples.
+- [ ] Reproducibility and floating-point range/roundoff checks, allocation and runtime comparison with uncertainty; no weakened gate.
+- [ ] Architecture, conformance, supply-chain and hosted CI pass; actual device evidence for device claims.
+- [ ] Consumer regression at exact provider version; no duplicate implementation remains unless justified in ledger; published dependency closure or reviewed private source.
+- [ ] README, rustdoc, book, changelog, migration guide, parity matrix and gap audit updated; any limitations explicit.
+- [ ] Review release archive and external clean consumer; no unsupported registry or durability claim. Release only under explicit authority.
+
+## Qualified implementation slices (not package releases)
+
+| Backlog item | Reviewed source and merge | Native evidence | Remaining scope |
+| --- | --- | --- | --- |
+| TYCHE-DOCS-001 | [#176](https://github.com/ryancinsight/tyche/pull/176), `c19a6c3c0d123db88cc6e09cf2cb6eb4adf22cdf` → `78bb8f912b6374358b65aacbb6fbbc2890048cdf` | [CI](https://github.com/ryancinsight/tyche/actions/runs/47570419519), [fresh consumers](https://github.com/ryancinsight/tyche/actions/runs/47570419289/job/145831727078): registry 0.5.0 and private facade 0.4.0, locked checks and execution | Existing release and consumer-handoff gates remain open |
+| TYCHE-GAMMA-3-DEDUP-001 | [#178](https://github.com/ryancinsight/tyche/pull/178), `fdb17811612ad7522171efe5db94ca1058830967` → `c63aebf4a51a69acc622ce8f66789a39a258e648` | [CI](https://github.com/ryancinsight/tyche/actions/runs/47573247769/job/145840678113): 75/75 tests, 19 doctests; four-scalar allocation and midpoint witnesses pass; one integration helper, five bare layout-test functions | Test-only consolidation; no production timing claim |
+
+Counter parity regression: [#175](https://github.com/ryancinsight/tyche/pull/175) `bcebf119fd5800cd50d9be24a135901a22973159` → `9c724a54cb7cef234c3e1aee4c69f76f36942fb5`. [Native mutation job](https://github.com/ryancinsight/tyche/actions/runs/47573392315/job/145841140110) verifies both even-step failures even with regenerated replay vectors; restored source passes. No production code or replay change. Exact locked nextest selection and merged-head verification remain open; no milestone closure.
+
+Bagging retained-state access: [#177](https://github.com/ryancinsight/tyche/pull/177) merged after [native red/green](https://github.com/ryancinsight/tyche/actions/runs/47575082018/job/145846449208) and CI; red E0599, green exact Cargo test, no prediction or allocation change. The named locked nextest receipt remains open.
+
+Covariance candidate [#174](https://github.com/ryancinsight/tyche/pull/174) is **not merged or a release qualification**. NIST NumAcc1 sample variance 1 fails [test-only predecessor](https://github.com/ryancinsight/tyche/actions/runs/47575375715/job/145847368183); [corrected head verify](https://github.com/ryancinsight/tyche/actions/runs/47575479870/job/145847688752) passes 83 tests and 19 doctests, including four-scalar cancellation and allocation witnesses and executable covariance example. Additional state N scalars; comparative timing, exact locked nextest and remaining gates outstanding.
+
+## Evidence ledger (append one row per completed patch/minor/pre-release)
+
+| Package/version | Base/head | Tests/oracle & results | Platform/features | Consumer lock/receipt | Perf/memory | Review/CI |
+| --- | --- | --- | --- | --- | --- | --- |
+| planned | — | — | — | — | — | — |
