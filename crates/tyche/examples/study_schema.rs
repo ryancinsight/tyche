@@ -24,7 +24,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     })?;
     let recovered = archive.read_study(&prefix)?;
     assert_eq!(recovered.header, header);
-    assert_eq!(recovered.metadata, b"model=x*3;unit=Pa");
+    assert_eq!(recovered.metadata.as_slice(), b"model=x*3;unit=Pa");
     assert_eq!(recovered.inputs, inputs);
     assert_eq!(recovered.responses, responses);
     Ok(())
