@@ -1,7 +1,7 @@
 //! Checked streaming covariance for fixed-width observations.
 
 use super::{InsufficientSamples, VariancePolicy, count_as};
-use core::fmt;
+use core::{fmt, num::NonZeroU64};
 use eunomia::RealField;
 
 /// Failure of a covariance operation. Failed updates and merges leave state unchanged.
@@ -106,6 +106,26 @@ impl<T: RealField, const N: usize> Covariance<T, N> {
     /// Rejects empty width, nonfinite input, count overflow or unrepresentable
     /// arithmetic. The previous accumulator remains unchanged on failure.
     pub fn update(&mut self, observation: &[T; N]) -> Result<(), CovarianceError> {
+        self.update_frequency(observation, NonZeroU64::MIN)
+    }
+
+    /// Add a finite observation repeated a positive integer number of times.
+    ///
+    /// Frequency weights represent literal multiplicity, not reliability or
+    /// importance weights. The count and variance denominators use the sum
+    /// of frequencies; rounding may differ from repeated individual updates.
+    /// A compressed group has zero internal centered products. Combining it
+    /// uses the same rank-one recurrence as ordinary observations and merges,
+    /// with work independent of the frequency and no heap allocation.
+    ///
+    /// # Errors
+    /// Rejects empty width, nonfinite input, count overflow or unrepresentable
+    /// arithmetic. The previous accumulator remains unchanged on failure.
+    pub fn update_frequency(
+        &mut self,
+        observation: &[T; N],
+        frequency: NonZeroU64,
+    ) -> Result<(), CovarianceError> {
         if N == 0 {
             return Err(CovarianceError::EmptyDimension);
         }
@@ -115,13 +135,15 @@ impl<T: RealField, const N: usize> Covariance<T, N> {
             }
         }
         if self.count == 0 {
-            self.count = 1;
+            self.count = frequency.get();
             self.origin = *observation;
             return Ok(());
         }
-        // The singleton has zero offsets and centered products. Do not build
-        // an N-by-N zero matrix just to feed the shared rank-one recurrence.
-        self.combine(1, observation, &[T::ZERO; N], |_, _| T::ZERO)
+        // Identical observations have zero offsets and centered products.
+        // No N-by-N zero matrix is needed to feed the shared recurrence.
+        self.combine(frequency.get(), observation, &[T::ZERO; N], |_, _| {
+            T::ZERO
+        })
     }
 
     /// Merge another accumulator with Chan's centered-product identity.
