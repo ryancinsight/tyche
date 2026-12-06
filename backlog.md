@@ -192,4 +192,4 @@ Population shape candidate: unadjusted skewness/excess kurtosis, normalized batc
 
 Ensemble consumer migration candidate: checked width-one moments replace the legacy infallible accumulator in Ensemble::moments; error contract intentionally changes at 0.6.0. Native four-scalar certified, invalid/overflow, allocation and legacy comparison pending. Bagging and sensitivity migrations remain open.
 
-
+Bagging mean consolidation candidate: extract the covariance translated mean step and use it with a scalar mean-only accumulator, no redundant centered-square arithmetic. Independent binary32/64 witness at 1/epsilon detects lost fractional increments; nonfinite and representable-mean/unrepresentable-variance fixtures, predecessor red/green, retained mutation gates and native timing pending. Correct stale version-one replay prose. Sensitivity and legacy accumulator removal remain open.

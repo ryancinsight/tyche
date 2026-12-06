@@ -76,15 +76,8 @@ fn bag(members: u32) -> (f64, f64) {
     (predicted, mean)
 }
 
-/// Bound on `|bagged mean - reference mean|` for `members` nonnegative
-/// predictions, every value the running-mean recurrence forms being at most
-/// `largest` and the reference one rounded quotient of an exact sum.
-///
-/// Each step of `m += (v - m) / k` rounds three times (difference, quotient,
-/// sum) and adds at most `(2 + u/2) u L` for `k >= 2`, the first step being
-/// exact, so the mean errs by at most `(M - 1)(2 + u/2) u L`; the reference
-/// adds `u L`. With `u = EPSILON / 2` the total is at most `2 M u L`, which
-/// is `M * EPSILON * L` (chapter section "Rounding of the mean").
+/// Retained fixed-fixture guard from the absolute-mean predecessor.
+/// No general forward error bound for the translated operation order is claimed.
 fn mean_error_bound(members: u32, largest: f64) -> f64 {
     f64::from(members) * f64::EPSILON * largest
 }
@@ -102,7 +95,7 @@ fn main() {
         assert_eq!(index, design.at(SEED, 0, draw));
     }
 
-    // Two members: Welford's mean `p0 + (p1 - p0) / 2` is exact for these
+    // Two members: the translated mean `p0 + (p1 - p0) / 2` is exact for these
     // dyadic predictions, so it equals the independent mean bit for bit.
     let (predicted, mean) = bag(2);
     assert_eq!(predicted.to_bits(), mean.to_bits());

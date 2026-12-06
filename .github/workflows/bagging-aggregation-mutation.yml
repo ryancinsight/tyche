@@ -47,8 +47,8 @@ jobs:
           for lane in map(pathlib.Path, sys.argv[1:]):
               p = lane / "crates/tyche-core/src/ensemble/bagging.rs"
               source = p.read_text()
-              before = '.expect("invariant: a bagged model holds at least one member"))'
-              after = '.expect("invariant: a bagged model holds at least one member") * (T::ONE + T::from_integer(24) * T::EPSILON))'
+              before = 'mean.mean().map_err(BaggingPredictionError::Aggregation)'
+              after = 'mean.mean().map(|value| value * (T::ONE + T::from_integer(24) * T::EPSILON)).map_err(BaggingPredictionError::Aggregation)'
               assert source.count(before) == 1
               p.write_text(source.replace(before, after))
           p = pathlib.Path(sys.argv[1]) / "crates/tyche-core/tests/main/bagging.rs"

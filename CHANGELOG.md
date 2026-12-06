@@ -22,6 +22,8 @@
 
 ## Unreleased
 
+- [major] Bagged prediction uses the shared checked translated mean step, with typed model/aggregation errors and no second-moment arithmetic.
+
 - [minor] Add checked batch population skewness and excess kurtosis with normalized shared moments.
 
 - [minor] Extend fixed relative reliability weighting to multivariate covariance; scalar reliability moments reuse the width-one implementation.
