@@ -22,6 +22,8 @@
 
 ## Unreleased (0.6.0 release candidate; publication pending)
 
+- [verification] Rehearse 0.6.0 package and publish dry run, compare against the locked published registry baseline, and test a fresh external archive consumer at the declared Rust floor. Initial archive and Kwavers source red/green passed; strengthened qualification and remaining handoffs pending.
+
 - [minor] Expose the existing allocation-free `CheckedMean` for mean-only consumers, without a variance representability requirement. Native mean-only qualification passed; product adoption pending.
 
 - [verification] Qualify F22 adapter seeded replay across worker counts and orderly filesystem reopen with exact bytes; native three-platform qualification passed.
