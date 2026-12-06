@@ -151,7 +151,8 @@ impl<'a, T: RealField> SortedSample<'a, T> {
     /// # Errors
     /// Rejects a difference outside the finite scalar range.
     pub fn empirical_iqr(self) -> Result<T, OrderError> {
-        let denominator = NonZeroU64::new(4).expect("positive denominator");
+        const FOUR: NonZeroU64 = NonZeroU64::MIN.saturating_add(3);
+        let denominator = FOUR;
         let lower = self.empirical_quantile(EmpiricalProbability {
             numerator: 1,
             denominator,
