@@ -140,8 +140,10 @@ half-quantile. Empirical IQR is Q(3/4) minus Q(1/4), with no interpolation.
 Midpoints avoid overflowing the sum of large same-sign values; results
 retain native floating-point rounding. Nonfinite/empty/decreasing input
 and unrepresentable IQR fail explicitly. Callers own sorting and scratch;
-MAD and other quantile methods are not yet supplied. The conformal
+`median_absolute_deviation()` returns the unscaled conventional median of absolute deviations. Because observations are sorted, the two distance runs merge through the central rank in O(n) time with O(1) extra storage and no scratch or allocation. Only an unrepresentable selected deviation is rejected; overflowing tail deviations need not invalidate the median. Other quantile methods are not yet supplied. The conformal
 finite-sample corrected rank is a distinct policy, not this estimator.
 
 Run `cargo run --locked --release -p tyche-core --example order_reference`
 for the exact rational witness and reusable-view timing.
+
+Run `cargo run --locked --release -p tyche-core --example mad_reference` for an independent sorted-scratch comparison and measured state/throughput evidence.
