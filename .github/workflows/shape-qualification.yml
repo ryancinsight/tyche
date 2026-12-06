@@ -1,0 +1,64 @@
+name: Population shape qualification
+
+on:
+  pull_request:
+    paths:
+      - crates/tyche-core/src/statistics/shape.rs
+      - crates/tyche-core/tests/main/shape_reference.rs
+      - crates/tyche-core/examples/shape_reference.rs
+      - .github/workflows/shape-qualification.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  shape-reference:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@a5f673d0ba8626c3977bb416a1612774bc82181b
+      - uses: taiki-e/install-action@ea4c0b50b0d394ee91c5bb68a6a295b0556feb8e
+        with:
+          tool: nextest@0.9.140
+      - name: Native green, predecessor red, excess-kurtosis mutation and measurement
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$(mktemp -d)"
+          red="$root/red"
+          mutant="$root/mutant"
+          git worktree add --detach "$red" e59d02e939c7eddb6e1bb46d21672a6b8b1579da
+          git worktree add --detach "$mutant" HEAD
+          trap 'git worktree remove --force "$red"; git worktree remove --force "$mutant"; rm -rf "$root"' EXIT
+          git rev-parse HEAD
+          rustc -Vv
+          lscpu
+          cargo nextest run -p tyche-core --locked --all-features --test main -E 'test(shape_reference::)'
+          cargo run --locked --release -p tyche-core --example shape_reference
+          if (cd "$red" && CARGO_TARGET_DIR="$root/red-target" cargo test -p tyche-core --locked --all-features --test main shape_reference::) >"$root/red.log" 2>&1; then
+            echo "Unexpected test-only predecessor success" >&2
+            exit 1
+          fi
+          cat "$root/red.log"
+          grep -F 'error[E0432]' "$root/red.log"
+          grep -F 'sample_shape' "$root/red.log"
+          python - "$mutant" <<'PY'
+          from pathlib import Path
+          import sys
+          p = Path(sys.argv[1]) / "crates/tyche-core/src/statistics/shape.rs"
+          s = p.read_text()
+          old = "/ variance - T::from_f64(3.0);"
+          assert s.count(old) == 1
+          p.write_text(s.replace(old, "/ variance;"))
+          PY
+          (cd "$mutant" && CARGO_TARGET_DIR="$root/mutant-target" cargo test -p tyche-core --locked --all-features --test main --no-run)
+          if (cd "$mutant" && CARGO_TARGET_DIR="$root/mutant-target" cargo test -p tyche-core --locked --all-features --test main shape_reference::population_shape_all_four_scalars -- --exact) >"$root/mutation.log" 2>&1; then
+            echo "Raw-kurtosis mutation survived" >&2
+            exit 1
+          fi
+          cat "$root/mutation.log"
+          grep -F 'test shape_reference::population_shape_all_four_scalars ... FAILED' "$root/mutation.log"
