@@ -72,7 +72,7 @@ fn affine_one_parameter_response_has_unit_index() {
     let mut screening = CorrelationScreening::<f64, 1>::new();
     for index in -50..=50 {
         let x = f64::from(index) / 10.0;
-        screening.update(&[x], 3.0 * x - 7.0);
+        screening.update(&[x], 3.0 * x - 7.0).expect("finite observation");
     }
     let value = screening.report().expect("defined").squared_correlations()[0];
     assert!((value - 1.0).abs() <= 8.0 * f64::EPSILON);
@@ -295,7 +295,9 @@ fn multi_output_sensitivity_preserves_each_output_contract() {
     let mut correlation = CorrelationScreening::<f64, 2, 2>::new();
     for x0 in [-1.0_f64, 0.0, 1.0] {
         for x1 in [-1.0_f64, 0.0, 1.0] {
-            correlation.update_outputs(&[x0, x1], &[x0 + 2.0 * x1, 3.0 * x0 - x1]);
+            correlation
+                .update_outputs(&[x0, x1], &[x0 + 2.0 * x1, 3.0 * x0 - x1])
+                .expect("finite observation");
         }
     }
     let correlation_report = correlation.report().expect("defined");

@@ -101,8 +101,8 @@ fn single_index<T: RealField>(screening: CorrelationScreening<T, 1>) -> T {
 
 fn two_point_index<T: RealField>(parameter_sign: T, scale: T) -> T {
     let mut screening = CorrelationScreening::<T, 1>::new();
-    screening.update(&[-parameter_sign * scale], -scale);
-    screening.update(&[parameter_sign * scale], scale);
+    screening.update(&[-parameter_sign * scale], -scale).expect("finite representable observation");
+    screening.update(&[parameter_sign * scale], scale).expect("finite representable observation");
     single_index(screening)
 }
 
@@ -192,7 +192,7 @@ fn design_report<T: RealField>(scale: T) -> [[T; 2]; 2] {
             screening.update_outputs(
                 &[x0 * scale, x1 * scale],
                 &[(x0 + two * x1) * scale, (three * x0 - x1) * scale],
-            );
+            ).expect("finite representable observation");
         }
     }
     *screening
@@ -259,7 +259,7 @@ fn subnormal_products_keep_exact_index<T: RangeScale>() {
         let mut screening = CorrelationScreening::<T, 1>::new();
         for (&parameter, &response) in parameters.iter().zip(&responses) {
             let observed = [T::from_integer(parameter) * scale];
-            screening.update(&observed, T::from_integer(response) * scale);
+            screening.update(&observed, T::from_integer(response) * scale).expect("finite representable observation");
         }
         let numerator = dot(&parameters, &responses).pow(2);
         let denominator = dot(&parameters, &parameters) * dot(&responses, &responses);
@@ -301,7 +301,7 @@ fn tiny_index_keeps_exact_scale<T: RangeScale>() {
             (T::ZERO, -T::ONE),
             (three, three * perturbation),
         ] {
-            screening.update(&[parameter], response);
+            screening.update(&[parameter], response).expect("finite representable observation");
         }
         let scaled = single_index(screening).scale_binary(2 * exponent);
         let exact = T::from_integer(3 * mantissa * mantissa);
@@ -341,7 +341,7 @@ fn subnormal_numerator_keeps_exact_index<T: RangeScale>() {
         (T::ZERO, -scale),
         (three * scale, three * perturbation * scale),
     ] {
-        screening.update(&[parameter], response);
+        screening.update(&[parameter], response).expect("finite representable observation");
     }
     let scaled = single_index(screening).scale_binary(2 * exponent);
     let exact = T::from_integer(3 * mantissa * mantissa);
@@ -381,13 +381,13 @@ fn degenerate_moments_report_zero<T: RangeScale>() {
         let scale = power_of_two::<T>(exponent);
         let mut orthogonal = CorrelationScreening::<T, 1>::new();
         for (parameter, response) in [(-scale, scale), (-scale, -scale), (two * scale, T::ZERO)] {
-            orthogonal.update(&[parameter], response);
+            orthogonal.update(&[parameter], response).expect("finite representable observation");
         }
         assert_eq!(single_index(orthogonal), T::ZERO, "orthogonal 2^{exponent}");
 
         let mut constant = CorrelationScreening::<T, 1>::new();
         for response in [-scale, scale] {
-            constant.update(&[scale], response);
+            constant.update(&[scale], response).expect("finite representable observation");
         }
         assert_eq!(single_index(constant), T::ZERO, "constant 2^{exponent}");
     }
@@ -399,4 +399,41 @@ fn degenerate_moments_report_zero_at_scale_extremes() {
     degenerate_moments_report_zero::<f64>();
     degenerate_moments_report_zero::<F32>();
     degenerate_moments_report_zero::<F64>();
+}
+
+fn translated_screening<T: RealField>() {
+    let origin = T::ONE / T::EPSILON;
+    let mut screening = CorrelationScreening::<T, 1>::new();
+    for (x, y) in [
+        (T::ZERO, origin),
+        (T::ONE, origin + T::ONE),
+        (T::ZERO, origin + T::ONE),
+        (T::ONE, origin + T::ONE),
+    ] {
+        screening.update(&[x], y).expect("finite observation");
+    }
+    // Exact centered sums A=1, B=3/4, C=1/2; squared index 1/3.
+    let expected = T::ONE / T::from_integer(3);
+    assert!((single_index(screening) - expected).abs() <= gamma::<T>(8) * expected);
+}
+
+#[test]
+fn large_offset_screening_preserves_analytic_index() {
+    translated_screening::<f32>();
+    translated_screening::<f64>();
+    translated_screening::<F32>();
+    translated_screening::<F64>();
+}
+
+#[test]
+fn correlation_rejects_late_nonfinite_coordinate_atomically() {
+    use tyche_core::CovarianceError;
+    let mut screening = CorrelationScreening::<f64, 1, 2>::new();
+    screening.update_outputs(&[0.0], &[1.0, 2.0]).expect("finite");
+    let before = screening;
+    assert_eq!(
+        screening.update_outputs(&[1.0], &[3.0, f64::NAN]),
+        Err(CovarianceError::NonFiniteObservation { coordinate: 2 })
+    );
+    assert_eq!(screening, before);
 }

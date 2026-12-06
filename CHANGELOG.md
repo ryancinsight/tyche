@@ -22,6 +22,8 @@
 
 ## Unreleased
 
+- [major] Correlation screening uses checked shared covariance arithmetic and fallible transactional updates; retains the squared-index convention.
+
 - Recenter translated means exactly after comparable opposite-sign cancellation, preventing loss of small subsequent cross-products. No additional accumulator state; qualification pending.
 
 - [major] Morris screening uses shared checked moments and absolute mean; transactional updates now return a typed error while retaining the population standard-deviation convention.

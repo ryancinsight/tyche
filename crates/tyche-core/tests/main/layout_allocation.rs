@@ -158,7 +158,7 @@ fn scaled_design_reports<T: RealField>(exponents: [i32; 3]) -> [[[T; 3]; 2]; 3] 
                     (x0 + T::from_f64(2.0) * x1) * scale,
                     (T::from_f64(3.0) * x0 - x1) * scale,
                 ],
-            );
+            ).expect("finite representable observation");
         }
         *screening
             .report()

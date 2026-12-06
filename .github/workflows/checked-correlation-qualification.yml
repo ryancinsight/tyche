@@ -1,0 +1,56 @@
+name: Checked correlation qualification
+
+on:
+  pull_request:
+    paths:
+      - crates/tyche-core/src/statistics/sensitivity/correlation.rs
+      - crates/tyche-core/src/statistics/covariance.rs
+      - crates/tyche-core/tests/main/correlation_range.rs
+      - crates/tyche-core/examples/correlation_checked_reference.rs
+      - .github/workflows/checked-correlation-qualification.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  correlation-reference:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@a5f673d0ba8626c3977bb416a1612774bc82181b
+      - name: Native predecessor and candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$(mktemp -d)"
+          red="$root/red"
+          git worktree add --detach "$red" c69ac53d2bbcf087a0c13e044a488ce7d3088877
+          trap 'git worktree remove --force "$red"; rm -rf "$root"' EXIT
+          python3 - "$red" <<'PY'
+          from pathlib import Path
+          import sys
+          rel = Path("crates/tyche-core/examples/correlation_checked_reference.rs")
+          source = rel.read_text().replace('.expect("finite observation")', '').replace('.expect("finite row")', '')
+          target = Path(sys.argv[1]) / rel
+          target.write_text(source)
+          PY
+          if (cd "$red" && CARGO_TARGET_DIR="$root/red-target" cargo run --locked -p tyche-core --example correlation_checked_reference) >"$root/red.log" 2>&1; then
+            echo "Unchecked predecessor unexpectedly passed" >&2
+            exit 1
+          fi
+          cat "$root/red.log"
+          grep -F 'analytic index:' "$root/red.log"
+          cargo test --locked --all-features -p tyche-core --test main correlation_range::
+          cargo test --locked --all-features -p tyche-core --test main layout_allocation::
+          cargo test --locked --all-features -p tyche-core --test main statistics_laws::
+          rustc -Vv
+          lscpu
+          cargo run --locked --release -p tyche-core --example correlation_checked_reference
+          # Compare the same accepted workload; only skip the already-proven
+          # failing analytical assertion in the historical timing run.
+          sed -i '/assert!((value - 1.0 \/ 3.0)/d' "$red/crates/tyche-core/examples/correlation_checked_reference.rs"
+          (cd "$red" && CARGO_TARGET_DIR="$root/red-target" cargo run --locked --release -p tyche-core --example correlation_checked_reference)
