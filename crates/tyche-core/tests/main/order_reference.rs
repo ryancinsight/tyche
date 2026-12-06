@@ -122,13 +122,13 @@ fn median_absolute_deviation_matches_independent_sort() {
         for n in 1..=6 {
             let mut sorted = values;
             sorted[..n].sort_unstable_by(f64::total_cmp);
-            let middle = (sorted[(n - 1) / 2] + sorted[n / 2]) / 2.0;
+            let middle = f64::midpoint(sorted[(n - 1) / 2], sorted[n / 2]);
             let mut deviations = [0.0_f64; 6];
             for (d, x) in deviations.iter_mut().zip(&sorted[..n]) {
                 *d = (*x - middle).abs();
             }
             deviations[..n].sort_unstable_by(f64::total_cmp);
-            let expected = (deviations[(n - 1) / 2] + deviations[n / 2]) / 2.0;
+            let expected = f64::midpoint(deviations[(n - 1) / 2], deviations[n / 2]);
             let actual = SortedSample::new(&sorted[..n])
                 .expect("sorted")
                 .median_absolute_deviation()
