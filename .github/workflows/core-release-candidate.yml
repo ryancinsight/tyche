@@ -6,6 +6,9 @@ on:
       - crates/tyche-core/Cargo.toml
       - Cargo.toml
       - Cargo.lock
+      - tests/consumer/release_reference.rs
+      - scripts/qualification/registry_receipt.py
+      - .github/workflows/rust-release.yml
       - .github/workflows/core-release-candidate.yml
   workflow_dispatch:
 
@@ -41,6 +44,7 @@ jobs:
           cargo publish --dry-run --locked -p tyche-core
           archive="$PWD/target/package/tyche-core-0.6.0.crate"
           sha256sum "$archive"
+          checkout="$PWD"
           scratch="$(mktemp -d)"
           tar -xzf "$archive" -C "$scratch"
           cd "$scratch"
@@ -53,23 +57,7 @@ jobs:
           [dependencies]
           tyche-core = { path = "../tyche-core-0.6.0", version = "=0.6.0", default-features = false }
           TOML
-          cat > consumer/src/main.rs <<'RS'
-          use tyche_core::{CheckedMean, Covariance, SampleVariance, SplitMix64};
-          fn main() -> Result<(), tyche_core::CovarianceError> {
-              assert_eq!(SplitMix64::VERSION.get(), 2);
-              let mut mean = CheckedMean::<f64>::new();
-              mean.update(0.0)?;
-              mean.update(2.0_f64.powi(600))?;
-              assert_eq!(mean.mean()?.to_bits(), 2.0_f64.powi(599).to_bits());
-              let mut stats = Covariance::<f64, 2>::new();
-              for row in [[1.0, 5.0], [1.0, 5.0], [1.0, 5.0], [5.0, -3.0]] {
-                  stats.update(&row)?;
-              }
-              assert_eq!(stats.covariance::<SampleVariance>()?.map(|r| r.map(f64::to_bits)),
-                         [[4.0_f64, -8.0], [-8.0, 16.0]].map(|r| r.map(f64::to_bits)));
-              Ok(())
-          }
-          RS
+          cp "$checkout/tests/consumer/release_reference.rs" consumer/src/main.rs
           cd consumer
           # Do not reuse the packaging job's registry or build cache.
           export CARGO_HOME="$scratch/cargo-home"

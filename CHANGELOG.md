@@ -22,6 +22,8 @@
 
 ## Unreleased (0.6.0 release candidate; publication pending)
 
+- Release qualification: reuse the independent archive numerical witness for a fresh registry install after trusted publication, with exact lock source, archive checksum, source revision and replay checks. No production API change.
+
 - [verification] Add pinned incoming scalar, executor and format qualification; archive/MSRV and registry SemVer rehearsal passed at prior candidate; Helios and CFDrs source CI green. Incoming native and final registry qualification remain pending.
 
 - [verification] Rehearse 0.6.0 package and publish dry run, compare against the locked published registry baseline, and test a fresh external archive consumer at the declared Rust floor. Initial archive and Kwavers source red/green passed; strengthened qualification and remaining handoffs pending.
