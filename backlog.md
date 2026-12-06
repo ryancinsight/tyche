@@ -24,6 +24,8 @@
 
 - Candidate reliability-weight slice: positive finite relative weights, population and independent/common-variance reliability denominators, scale invariance and effective sample size. Shared translated centered-product kernel; avoid W-Q/W cancellation through positive partition terms. Independent rational oracle, dominant-weight f32 fixture, native mutation and benchmark pending; no multivariate reliability or importance claim.
 
+- Multivariate reliability candidate: extend the shared weighted centered kernel to full covariance, retain scalar facade, independent signed covariance and dominant-weight fixtures; native qualification pending. No milestone closure.
+
 <a id="tyche-resample-001"></a>
 ## TYCHE-RESAMPLE-001 — Provider-owned quantile and resampling intervals [minor] — todo
 - priority: feature; milestone: M-study-schema; target: 0.7.0; basis: `fa50fbdfcb90e479c16cc9c594ee89dca2d290f7`.

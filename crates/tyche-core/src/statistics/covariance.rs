@@ -1,7 +1,7 @@
 //! Checked streaming covariance for fixed-width observations.
 
 mod reliability;
-pub use reliability::{ReliabilityError, ReliabilityMoments};
+pub use reliability::{ReliabilityCovariance, ReliabilityError, ReliabilityMoments};
 
 use super::{InsufficientSamples, VariancePolicy, count_as};
 use core::{fmt, num::NonZeroU64};
