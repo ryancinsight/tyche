@@ -1,0 +1,77 @@
+name: Registry replay handoff
+
+on:
+  pull_request:
+    paths:
+      - 'crates/tyche-core/src/sampling/**'
+      - 'crates/tyche-core/Cargo.toml'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'tests/consumer/replay_migration.rs'
+      - '.github/workflows/registry-replay-handoff.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  external-replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: dtolnay/rust-toolchain@a5f673d0ba8626c3977bb416a1612774bc82181b
+        with:
+          toolchain: 1.95.0
+      - name: Verify separate registry and candidate consumers
+        shell: bash
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD
+          root="$(mktemp -d)"
+          trap 'rm -rf "$root"' EXIT
+          for version in 1 2; do
+            project="$root/v$version"
+            mkdir -p "$project/src"
+            cp tests/consumer/replay_migration.rs "$project/src/main.rs"
+            if [ "$version" = 1 ]; then
+              dependency='tyche-core = { version = "=0.5.0", default-features = false }'
+              wrong=2
+            else
+              dependency="tyche-core = { path = \"$PWD/crates/tyche-core\", default-features = false }"
+              wrong=1
+            fi
+            cat > "$project/Cargo.toml" <<EOF
+          [package]
+          name = "replay-handoff-v$version"
+          version = "0.0.0"
+          edition = "2024"
+          [dependencies]
+          $dependency
+          EOF
+            (
+              cd "$project"
+              export CARGO_HOME="$project/cargo-home"
+              cargo generate-lockfile
+              sha256sum Cargo.lock
+              cargo metadata --locked --format-version 1 > metadata.json
+              python3 - "$version" <<'PY'
+          import json, sys
+          packages = [p for p in json.load(open("metadata.json"))["packages"] if p["name"] == "tyche-core"]
+          assert len(packages) == 1, packages
+          package = packages[0]
+          print(package["name"], package["version"], package["source"], package["manifest_path"])
+          if sys.argv[1] == "1":
+              assert package["version"] == "0.5.0" and package["source"].startswith("registry+")
+          else:
+              assert package["source"] is None
+          PY
+              cargo tree --locked
+              cargo run --locked --release -- "$version"
+              if cargo run --locked --release -- "$wrong" > mismatch.log 2>&1; then
+                echo "mismatched recorded version unexpectedly accepted" >&2
+                exit 1
+              fi
+              grep -F 'replay version mismatch' mismatch.log
+            )
+          done
