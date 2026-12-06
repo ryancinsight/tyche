@@ -48,9 +48,18 @@ fn shape_scale_and_invalid_contract() {
         assert!((shape.skewness() - 2.0 / 3.0_f64.sqrt()).abs() <= 128.0 * f64::EPSILON);
         assert!((shape.excess_kurtosis() + 2.0 / 3.0).abs() <= 128.0 * f64::EPSILON);
     }
-    assert_eq!(sample_shape::<f64>(&[]).err(), Some(ShapeError::InsufficientSamples));
-    assert_eq!(sample_shape(&[1.0_f64]).err(), Some(ShapeError::InsufficientSamples));
-    assert_eq!(sample_shape(&[2.0_f64, 2.0]).err(), Some(ShapeError::Constant));
+    assert_eq!(
+        sample_shape::<f64>(&[]).err(),
+        Some(ShapeError::InsufficientSamples)
+    );
+    assert_eq!(
+        sample_shape(&[1.0_f64]).err(),
+        Some(ShapeError::InsufficientSamples)
+    );
+    assert_eq!(
+        sample_shape(&[2.0_f64, 2.0]).err(),
+        Some(ShapeError::Constant)
+    );
     assert_eq!(
         sample_shape(&[1.0_f64, f64::NAN]).err(),
         Some(ShapeError::NonFinite { index: 1 })
