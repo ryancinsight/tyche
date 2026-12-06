@@ -95,7 +95,7 @@ fn study_schema_roundtrip_and_corruption() {
         archive.write_study(&prefix, header, payload).expect("write");
         let record = archive.read_study(&prefix).expect("read");
         assert_eq!(record.header, header);
-        assert_eq!(record.metadata, payload.metadata);
+        assert_eq!(record.metadata.as_slice(), payload.metadata);
         assert_eq!(record.inputs, input);
         assert_eq!(record.responses, response);
         assert!(matches!(
@@ -104,6 +104,16 @@ fn study_schema_roundtrip_and_corruption() {
         ));
     }
     let manifest = store.get("study/schema/manifest").expect("manifest");
+    // Independent Python struct.pack and zlib.crc32 reference, not the
+    // production manifest encoder or Consus checksum implementation.
+    let expected = [
+        84, 89, 67, 72, 83, 84, 68, 89, 1, 0, 0, 0, 2, 0, 0, 0,
+        42, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0,
+        1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0,
+        17, 0, 0, 0, 0, 0, 0, 0, 12, 32, 5, 66, 95, 137, 163, 123,
+        111, 209, 57, 213, 201, 252, 114, 177,
+    ];
+    assert_eq!(manifest.as_slice(), expected.as_slice());
     assert_eq!(manifest.len(), 72);
     assert_eq!(&manifest[..8], b"TYCHSTDY");
     assert_eq!(&manifest[8..16], &[1, 0, 0, 0, 2, 0, 0, 0]);
