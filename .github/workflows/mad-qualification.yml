@@ -1,0 +1,63 @@
+name: MAD qualification
+
+on:
+  pull_request:
+    paths:
+      - crates/tyche-core/src/statistics/order.rs
+      - crates/tyche-core/tests/main/order_reference.rs
+      - crates/tyche-core/examples/mad_reference.rs
+      - .github/workflows/mad-qualification.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mad-reference:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@a5f673d0ba8626c3977bb416a1612774bc82181b
+      - uses: taiki-e/install-action@ea4c0b50b0d394ee91c5bb68a6a295b0556feb8e
+        with:
+          tool: nextest@0.9.140
+      - name: Native exact oracle and allocation qualification
+        run: |
+          set -euo pipefail
+          cargo nextest run --locked -p tyche-core --all-features --test main -E 'test(order_reference::median_absolute_deviation_)'
+          rustc -Vv
+          lscpu
+          cargo run --locked --release -p tyche-core --example mad_reference
+      - name: Reject test-only predecessor and wrong rank mutation
+        run: |
+          set -euo pipefail
+          root="$(mktemp -d)"
+          red="$root/red"
+          mutant="$root/mutant"
+          git worktree add --detach "$red" 2224fb6d5bcabab1c7dcd1958c262589a7fadec5
+          git worktree add --detach "$mutant" HEAD
+          trap 'git worktree remove --force "$red"; git worktree remove --force "$mutant"; rm -rf "$root"' EXIT
+          if (cd "$red" && CARGO_TARGET_DIR="$root/red-target" cargo test --locked -p tyche-core --test main median_absolute_deviation_) >"$root/red.log" 2>&1; then
+            echo "test-only predecessor unexpectedly compiled" >&2
+            exit 1
+          fi
+          cat "$root/red.log"
+          grep -F 'error[E0599]' "$root/red.log"
+          grep -F 'median_absolute_deviation' "$root/red.log"
+          python3 - "$mutant/crates/tyche-core/src/statistics/order.rs" <<'PY'
+          import pathlib, sys
+          path = pathlib.Path(sys.argv[1])
+          text = path.read_text()
+          old = "Ok(midpoint(lower, upper))"
+          assert text.count(old) == 1
+          path.write_text(text.replace(old, "Ok(upper)"))
+          PY
+          if (cd "$mutant" && CARGO_TARGET_DIR="$root/mutant-target" cargo test --locked -p tyche-core --test main median_absolute_deviation_matches_independent_sort) >"$root/mutant.log" 2>&1; then
+            echo "incorrect upper-median mutant survived" >&2
+            exit 1
+          fi
+          cat "$root/mutant.log"
+          grep -F 'test order_reference::median_absolute_deviation_matches_independent_sort ... FAILED' "$root/mutant.log"
