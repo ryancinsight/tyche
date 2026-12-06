@@ -20,14 +20,17 @@ pub trait VariancePolicy<T: RealField> {
     /// # Errors
     /// Rejects an undefined denominator, invalid moments or unrepresentable result.
     fn standard_deviation(count: u64, centered_sum: T) -> Result<T, CovarianceError> {
-        let variance = Self::variance(count, centered_sum)
-            .map_err(CovarianceError::InsufficientSamples)?;
+        let variance =
+            Self::variance(count, centered_sum).map_err(CovarianceError::InsufficientSamples)?;
         checked_root(variance, centered_sum)
     }
 }
 
 fn checked_root<T: RealField>(variance: T, centered_sum: T) -> Result<T, CovarianceError> {
-    if !variance.is_finite() || variance < T::ZERO || (variance == T::ZERO && centered_sum != T::ZERO) {
+    if !variance.is_finite()
+        || variance < T::ZERO
+        || (variance == T::ZERO && centered_sum != T::ZERO)
+    {
         return Err(CovarianceError::Unrepresentable);
     }
     Ok(variance.sqrt())
@@ -71,7 +74,9 @@ impl<T: RealField> VariancePolicy<T> for PopulationVariance {
 
     fn standard_deviation(count: u64, centered_sum: T) -> Result<T, CovarianceError> {
         if count == 0 {
-            return Err(CovarianceError::InsufficientSamples(InsufficientSamples::new(1, count)));
+            return Err(CovarianceError::InsufficientSamples(
+                InsufficientSamples::new(1, count),
+            ));
         }
         denominator_root(centered_sum, count_as(count))
     }
@@ -96,7 +101,9 @@ impl<T: RealField> VariancePolicy<T> for SampleVariance {
 
     fn standard_deviation(count: u64, centered_sum: T) -> Result<T, CovarianceError> {
         if count < 2 {
-            return Err(CovarianceError::InsufficientSamples(InsufficientSamples::new(2, count)));
+            return Err(CovarianceError::InsufficientSamples(
+                InsufficientSamples::new(2, count),
+            ));
         }
         denominator_root(centered_sum, count_as(count - 1))
     }

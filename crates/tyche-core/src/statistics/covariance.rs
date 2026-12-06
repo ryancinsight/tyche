@@ -59,9 +59,10 @@ impl core::error::Error for CovarianceError {}
 /// Uses a rank-one Welford/Chan recurrence, never subtracting raw second
 /// moments from squared means. State and transactional scratch are O(N²);
 /// updates allocate no heap memory. The accumulator is intended for small,
-/// fixed-width observations, not arbitrary-size dense matrices. Means are
-/// stored relative to the first observation to retain small variations on a
-/// large common offset; merged groups are translated to the left origin.
+/// fixed-width observations, not arbitrary-size dense matrices. Means use
+/// a translated origin to retain small variations on a large common offset.
+/// The origin is recentered exactly after substantial cancellation of
+/// comparable opposite-sign magnitudes; merged groups share the same step.
 ///
 /// Counts use the same scalar conversion as [`super::Moments`]. Arithmetic is
 /// performed in T; ill-conditioned data can lose precision. This contract
@@ -207,7 +208,11 @@ impl<T: RealField, const N: usize> Covariance<T, N> {
         let mut candidate = *self;
         let mut delta = [T::ZERO; N];
         for (coordinate, difference) in delta.iter_mut().enumerate() {
-            (*difference, candidate.mean_offset[coordinate]) = translated_mean_step(
+            (
+                *difference,
+                candidate.origin[coordinate],
+                candidate.mean_offset[coordinate],
+            ) = translated_mean_step(
                 self.origin[coordinate],
                 self.mean_offset[coordinate],
                 other_origin[coordinate],

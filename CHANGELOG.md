@@ -24,6 +24,8 @@
 
 - [patch] Share standard-deviation finalization between checked scalar moments and Morris, preserving representable roots of underflowing population/sample variance.
 
+- Recenter translated means exactly after comparable opposite-sign cancellation, preventing loss of small subsequent cross-products. No additional accumulator state; qualification pending.
+
 - [major] Morris screening uses shared checked moments and absolute mean; transactional updates now return a typed error while retaining the population standard-deviation convention.
 
 - [major] Saltelli Sobol updates use checked translated scalar moments and reject nonfinite or out-of-range rows transactionally; `OnlineEstimator::accumulate` now exposes a typed update error.

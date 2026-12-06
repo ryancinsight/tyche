@@ -4,7 +4,7 @@ use eunomia::RealField;
 
 use super::{CovarianceError, InsufficientSamples, count_as};
 
-// Return the between-group difference and new left-origin-relative mean.
+// Return the between-group difference and a possibly recentered mean pair.
 // Keep the operation order identical for mean-only and centered-product users.
 pub(crate) fn translated_mean_step<T: RealField>(
     origin: T,
@@ -12,15 +12,26 @@ pub(crate) fn translated_mean_step<T: RealField>(
     other_origin: T,
     other_offset: T,
     ratio: T,
-) -> Result<(T, T), CovarianceError> {
+) -> Result<(T, T, T), CovarianceError> {
     let origin_delta = other_origin - origin;
     let offset_delta = other_offset - mean_offset;
     let difference = origin_delta + offset_delta;
     let offset = mean_offset + difference * ratio;
-    if !difference.is_finite() || !offset.is_finite() || !(origin + offset).is_finite() {
+    let absolute = origin + offset;
+    if !difference.is_finite() || !offset.is_finite() || !absolute.is_finite() {
         return Err(CovarianceError::Unrepresentable);
     }
-    Ok((difference, offset))
+    // Sterbenz's lemma: subtracting comparable finite magnitudes is exact.
+    // Recenter after substantial cancellation, so a later small observation
+    // is not lost when subtracting the obsolete, much larger origin.
+    let opposite = (origin > T::ZERO && offset < T::ZERO) || (origin < T::ZERO && offset > T::ZERO);
+    let half = T::from_f64(0.5);
+    let comparable = origin.abs() * half <= offset.abs() && offset.abs() * half <= origin.abs();
+    if opposite && comparable {
+        Ok((difference, absolute, T::ZERO))
+    } else {
+        Ok((difference, origin, offset))
+    }
 }
 
 /// Internal scalar mean with no centered-product state or arithmetic.
@@ -51,13 +62,14 @@ impl<T: RealField> CheckedMean<T> {
         if self.count == 0 {
             self.origin = value;
         } else {
-            let (_, offset) = translated_mean_step(
+            let (_, origin, offset) = translated_mean_step(
                 self.origin,
                 self.offset,
                 value,
                 T::ZERO,
                 T::ONE / count_as::<T>(count),
             )?;
+            self.origin = origin;
             self.offset = offset;
         }
         self.count = count;

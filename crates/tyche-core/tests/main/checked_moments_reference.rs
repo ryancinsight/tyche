@@ -145,7 +145,9 @@ fn root_range<T: RealField>(exponent: i32) {
         Err(CovarianceError::Unrepresentable)
     );
     assert_eq!(
-        moments.standard_deviation::<SampleVariance>().expect("representable sample root"),
+        moments
+            .standard_deviation::<SampleVariance>()
+            .expect("representable sample root"),
         expected
     );
 }
