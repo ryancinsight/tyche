@@ -8,6 +8,7 @@ on:
       - Cargo.lock
       - tests/consumer/release_reference.rs
       - scripts/qualification/registry_receipt.py
+      - scripts/qualification/test_registry_receipt.py
       - .github/workflows/rust-release.yml
       - .github/workflows/core-release-candidate.yml
   workflow_dispatch:
@@ -39,6 +40,7 @@ jobs:
         run: |
           set -euo pipefail
           git rev-parse HEAD
+          python3 scripts/qualification/test_registry_receipt.py -v
           rustc -Vv
           cargo package --locked -p tyche-core
           cargo publish --dry-run --locked -p tyche-core

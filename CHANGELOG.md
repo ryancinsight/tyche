@@ -22,6 +22,8 @@
 
 ## Unreleased (0.6.0 release candidate; publication pending)
 
+- [verification] Run positive and negative synthetic receipt fixtures in the release candidate gate; actual registry installation remains separate.
+
 - Release qualification: reuse the independent archive numerical witness for a fresh registry install after trusted publication, with exact lock source, archive checksum, source revision and replay checks. No production API change.
 
 - [verification] Add pinned incoming scalar, executor and format qualification; archive/MSRV and registry SemVer rehearsal passed at prior candidate; Helios and CFDrs source CI green. Incoming native and final registry qualification remain pending.
