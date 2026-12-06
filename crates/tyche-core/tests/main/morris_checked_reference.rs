@@ -65,3 +65,26 @@ fn morris_invalid_late_output_is_transactional() {
         [[1.0_f64.to_bits()], [2.0_f64.to_bits()]]
     );
 }
+
+#[test]
+fn morris_sd_survives_variance_underflow_and_constant_raw_square_overflow() {
+    let mut tiny = MorrisScreening::<f64, 1>::new();
+    let scale = 2.0_f64.powi(-537);
+    for value in [-scale, scale, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0] {
+        tiny.update(&[value]).expect("valid effect");
+    }
+    // Exact centered sum = 2^-1073. Dividing by eight underflows,
+    // but population standard deviation is exactly 2^-538.
+    let expected = 2.0_f64.powi(-538);
+    let sigma = tiny.report().expect("eight effects").sigma()[0];
+    assert!((sigma / expected - 1.0).abs() <= 4.0 * f64::EPSILON);
+
+    let mut constant = MorrisScreening::<f64, 1>::new();
+    for _ in 0..2 {
+        constant.update(&[f64::MAX]).expect("constant effect");
+    }
+    let report = constant.report().expect("two effects");
+    assert_eq!(report.mu()[0].to_bits(), f64::MAX.to_bits());
+    assert_eq!(report.mu_star()[0].to_bits(), f64::MAX.to_bits());
+    assert_eq!(report.sigma()[0].to_bits(), 0.0_f64.to_bits());
+}

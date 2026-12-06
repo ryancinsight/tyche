@@ -200,7 +200,7 @@ impl<T: RealField, const PARAMETERS: usize, const OUTPUTS: usize>
         Self {
             count: 0,
             moments: [[CheckedMoments::new(); PARAMETERS]; OUTPUTS],
-            absolute_means: core::array::from_fn(|_| core::array::from_fn(|_| CheckedMean::new())),
+            absolute_means: [[CheckedMean::new(); PARAMETERS]; OUTPUTS],
         }
     }
 
