@@ -255,7 +255,11 @@ impl<T: RealField, const PARAMETERS: usize> CorrelationScreening<T, PARAMETERS, 
     /// Add a scalar response to the single-output estimator.
     /// # Errors
     /// Returns the same checked errors as [`Self::update_outputs`].
-    pub fn update(&mut self, parameters: &[T; PARAMETERS], response: T) -> Result<(), CovarianceError> {
+    pub fn update(
+        &mut self,
+        parameters: &[T; PARAMETERS],
+        response: T,
+    ) -> Result<(), CovarianceError> {
         self.update_outputs(parameters, &[response])
     }
 }
