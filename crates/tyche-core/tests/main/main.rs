@@ -31,6 +31,7 @@ mod sampling_laws;
 mod shape_reference;
 mod sobol_design;
 mod sobol_range;
+mod sobol_checked_reference;
 mod statistics_laws;
 mod statistics_reference;
 mod stream_vectors;
