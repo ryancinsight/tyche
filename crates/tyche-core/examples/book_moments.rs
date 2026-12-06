@@ -1,19 +1,19 @@
 //! Online moment accumulation with Welford-Chan incremental statistics.
 //!
-//! [`Moments`] accumulates mean and variance online — each `update` call
-//! takes O(1) time and O(1) space.  The algorithm is numerically stable
-//! against catastrophic cancellation in the variance calculation.
+//! [`CheckedMoments`] accumulates mean and variance online with O(1) state.
+//! The translated recurrence reduces cancellation and rejects invalid input
+//! or unrepresentable arithmetic instead of silently accepting it.
 
 extern crate tyche_core;
 
-use tyche_core::{Moments, PopulationVariance, SampleVariance};
+use tyche_core::{CheckedMoments, PopulationVariance, SampleVariance};
 
 fn main() {
-    let mut m = Moments::<f64>::new();
+    let mut m = CheckedMoments::<f64>::new();
     let data = [2.0_f64, 4.0, 4.0, 4.0, 5.0, 5.0, 7.0, 9.0];
 
     for &value in &data {
-        m.update(value);
+        m.update(value).expect("finite");
     }
 
     let mean = m.mean().expect("non-empty");
@@ -30,15 +30,15 @@ fn main() {
     assert!((pop_var - 4.0).abs() < 1e-10);
 
     // ── Merge two independent moment accumulators ──
-    let mut m1 = Moments::<f64>::new();
-    let mut m2 = Moments::<f64>::new();
+    let mut m1 = CheckedMoments::<f64>::new();
+    let mut m2 = CheckedMoments::<f64>::new();
     for &v in &data[..4] {
-        m1.update(v);
+        m1.update(v).expect("finite");
     }
     for &v in &data[4..] {
-        m2.update(v);
+        m2.update(v).expect("finite");
     }
-    m1.merge(m2);
+    m1.merge(m2).expect("representable");
     let merged_mean = m1.mean().expect("merged");
     assert!(
         (merged_mean - mean).abs() < 1e-10,

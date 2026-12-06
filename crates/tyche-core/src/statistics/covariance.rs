@@ -64,7 +64,7 @@ impl core::error::Error for CovarianceError {}
 /// The origin is recentered exactly after substantial cancellation of
 /// comparable opposite-sign magnitudes; merged groups share the same step.
 ///
-/// Counts use the same scalar conversion as [`super::Moments`]. Arithmetic is
+/// Observation counts use the shared statistics conversion. Arithmetic is
 /// performed in T; ill-conditioned data can lose precision. This contract
 /// rejects nonfinite intermediates and nonzero rank-one terms that round to
 /// zero, rather than silently returning a corrupted estimate. It does not

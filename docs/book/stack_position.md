@@ -15,7 +15,7 @@ on purpose: Moirai owns execution, and Consus owns persistence.
 
 - **Tyche** provides validated `Parameter`/`ParameterSpace` contracts,
   counter-addressed streams and deterministic designs (`LatinHypercube`,
-  `Sobol`), `Bootstrap` resampling, `Moments`/`CorrelationScreening`/
+  `Sobol`), `Bootstrap` resampling, `CheckedMoments`/`CorrelationScreening`/
   Morris/Saltelli sensitivity surfaces, and `ConformalCalibrator`
   prediction intervals — all `no_std`-clean and allocation-conscious.
 - **Moirai** owns the execution contract; `tyche-moirai` is a dependency-
