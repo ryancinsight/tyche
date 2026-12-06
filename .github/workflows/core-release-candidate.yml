@@ -1,0 +1,66 @@
+name: Core release candidate qualification
+
+on:
+  pull_request:
+    paths:
+      - crates/tyche-core/Cargo.toml
+      - Cargo.toml
+      - Cargo.lock
+      - .github/workflows/core-release-candidate.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: dtolnay/rust-toolchain@a5f673d0ba8626c3977bb416a1612774bc82181b
+      - name: Verify actual candidate package and install from archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD
+          rustc -Vv
+          cargo package --locked -p tyche-core
+          cargo publish --dry-run --locked -p tyche-core
+          archive="$PWD/target/package/tyche-core-0.6.0.crate"
+          sha256sum "$archive"
+          scratch="$(mktemp -d)"
+          tar -xzf "$archive" -C "$scratch"
+          cd "$scratch"
+          mkdir -p consumer/src
+          cat > consumer/Cargo.toml <<'TOML'
+          [package]
+          name = "tyche-release-probe"
+          version = "0.0.0"
+          edition = "2024"
+          [dependencies]
+          tyche-core = { path = "../tyche-core-0.6.0", version = "=0.6.0", default-features = false }
+          TOML
+          cat > consumer/src/main.rs <<'RS'
+          use tyche_core::{CheckedMean, Covariance, SampleVariance, SplitMix64};
+          fn main() -> Result<(), tyche_core::CovarianceError> {
+              assert_eq!(SplitMix64::VERSION.get(), 2);
+              let mut mean = CheckedMean::<f64>::new();
+              mean.update(0.0)?;
+              mean.update(2.0_f64.powi(600))?;
+              assert_eq!(mean.mean()?.to_bits(), 2.0_f64.powi(599).to_bits());
+              let mut stats = Covariance::<f64, 2>::new();
+              for row in [[1.0, 5.0], [1.0, 5.0], [1.0, 5.0], [5.0, -3.0]] {
+                  stats.update(&row)?;
+              }
+              assert_eq!(stats.covariance::<SampleVariance>()?.map(|r| r.map(f64::to_bits)),
+                         [[4.0_f64, -8.0], [-8.0, 16.0]].map(|r| r.map(f64::to_bits)));
+              Ok(())
+          }
+          RS
+          cd consumer
+          cargo generate-lockfile
+          cargo check --locked
+          cargo run --locked
+          cargo tree --locked
+          sha256sum Cargo.lock
