@@ -177,7 +177,9 @@ fn reliability_matrix_dominant_weight_and_transactional_failure() {
     let mut zero_width = ReliabilityCovariance::<f64, 0>::new();
     assert_eq!(
         zero_width.update(&[], 1.0),
-        Err(ReliabilityError::Statistics(CovarianceError::EmptyDimension))
+        Err(ReliabilityError::Statistics(
+            CovarianceError::EmptyDimension
+        ))
     );
     assert_eq!(zero_width.count(), 0);
     assert_eq!(
