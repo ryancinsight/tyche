@@ -6,6 +6,7 @@ mod error;
 mod moments;
 mod order;
 mod sensitivity;
+mod shape;
 mod variance;
 
 use eunomia::RealField;
@@ -20,6 +21,7 @@ pub use sensitivity::{
     MorrisReport, MorrisScreening, OnlineEstimator, Report, SensitivityKind, SensitivityReport,
     SobolIndices, SobolKind, SobolReport,
 };
+pub use shape::{ShapeError, ShapeStatistics, sample_shape};
 pub use variance::{PopulationVariance, SampleVariance, VariancePolicy};
 
 /// Observation count expressed in a statistic's scalar field.
