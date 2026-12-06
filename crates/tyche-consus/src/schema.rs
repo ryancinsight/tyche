@@ -1,0 +1,240 @@
+//! Versioned binary64 study archive with manifest-last logical completeness.
+
+use core::{fmt, num::NonZeroU64};
+use consus_compression::Crc32;
+use consus_zarr::Store;
+use tyche_core::{Seed, StreamVersion};
+
+use crate::{ArtifactKey, ArtifactKeyError, ArtifactRead, ArtifactWrite, ConsusArchive};
+
+const MAGIC: &[u8; 8] = b"TYCHSTDY";
+const VERSION: u32 = 1;
+const MANIFEST_BYTES: usize = 72;
+
+/// Shape and replay identity of a row-major binary64 study.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StudyHeader {
+    /// Counter stream version, preserved even if unsupported by this reader.
+    pub stream: StreamVersion,
+    /// Original study seed.
+    pub seed: Seed,
+    /// Number of paired input/output rows.
+    pub rows: NonZeroU64,
+    /// Number of input coordinates per row.
+    pub input_columns: NonZeroU64,
+    /// Number of response coordinates per row.
+    pub output_columns: NonZeroU64,
+}
+
+/// Caller-owned archive payloads. Numeric arrays contain little-endian f64 bits.
+#[derive(Debug, Clone, Copy)]
+pub struct StudyPayload<'a> {
+    /// Opaque metadata bytes (units, model and design provenance are caller-owned).
+    pub metadata: &'a [u8],
+    /// Row-major input array.
+    pub inputs: &'a [u8],
+    /// Row-major response array.
+    pub responses: &'a [u8],
+}
+
+/// Validated, owned study archive. Numeric bytes preserve all bit patterns.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StudyRecord {
+    /// Recorded shape and replay identity.
+    pub header: StudyHeader,
+    /// Original metadata bytes.
+    pub metadata: Vec<u8>,
+    /// Original row-major input bytes.
+    pub inputs: Vec<u8>,
+    /// Original row-major response bytes.
+    pub responses: Vec<u8>,
+}
+
+/// Failure to write or recover a complete study.
+#[derive(Debug)]
+pub enum StudyArchiveError {
+    /// Derived artifact key is invalid.
+    Key(ArtifactKeyError),
+    /// The storage provider failed, including a missing required artifact.
+    Provider(consus_core::Error),
+    /// The namespace is not fresh; overwriting or retrying partial writes is forbidden.
+    NamespaceOccupied,
+    /// The manifest magic, size or stream identifier is invalid.
+    InvalidManifest,
+    /// The schema version is not supported.
+    UnsupportedVersion(u32),
+    /// Array shape or byte length cannot be represented or does not match.
+    InvalidLength {
+        /// Artifact whose length is invalid.
+        artifact: &'static str,
+    },
+    /// A stored checksum does not match the recovered bytes.
+    ChecksumMismatch {
+        /// Artifact whose checksum failed.
+        artifact: &'static str,
+    },
+}
+
+impl fmt::Display for StudyArchiveError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Key(error) => fmt::Display::fmt(error, formatter),
+            Self::Provider(error) => fmt::Display::fmt(error, formatter),
+            Self::NamespaceOccupied => formatter.write_str("study namespace is not fresh"),
+            Self::InvalidManifest => formatter.write_str("invalid study manifest"),
+            Self::UnsupportedVersion(version) => write!(formatter, "unsupported study schema {version}"),
+            Self::InvalidLength { artifact } => write!(formatter, "invalid length for {artifact}"),
+            Self::ChecksumMismatch { artifact } => write!(formatter, "checksum mismatch for {artifact}"),
+        }
+    }
+}
+
+impl core::error::Error for StudyArchiveError {}
+
+impl From<consus_core::Error> for StudyArchiveError {
+    fn from(error: consus_core::Error) -> Self {
+        Self::Provider(error)
+    }
+}
+
+impl From<ArtifactKeyError> for StudyArchiveError {
+    fn from(error: ArtifactKeyError) -> Self {
+        Self::Key(error)
+    }
+}
+
+fn keys(prefix: &ArtifactKey<'_>) -> Result<[ArtifactKey<'static>; 4], StudyArchiveError> {
+    let root = prefix.as_str();
+    Ok([
+        ArtifactKey::owned(format!("{root}/metadata"))?,
+        ArtifactKey::owned(format!("{root}/inputs"))?,
+        ArtifactKey::owned(format!("{root}/responses"))?,
+        ArtifactKey::owned(format!("{root}/manifest"))?,
+    ])
+}
+
+fn array_length(rows: NonZeroU64, columns: NonZeroU64, artifact: &'static str) -> Result<usize, StudyArchiveError> {
+    rows.get()
+        .checked_mul(columns.get())
+        .and_then(|count| count.checked_mul(8))
+        .and_then(|bytes| usize::try_from(bytes).ok())
+        .ok_or(StudyArchiveError::InvalidLength { artifact })
+}
+
+fn check_length(actual: usize, expected: usize, artifact: &'static str) -> Result<(), StudyArchiveError> {
+    if actual == expected {
+        Ok(())
+    } else {
+        Err(StudyArchiveError::InvalidLength { artifact })
+    }
+}
+
+fn u32_at(bytes: &[u8; MANIFEST_BYTES], start: usize) -> u32 {
+    u32::from_le_bytes(bytes[start..start + 4].try_into().expect("fixed manifest field"))
+}
+
+fn u64_at(bytes: &[u8; MANIFEST_BYTES], start: usize) -> u64 {
+    u64::from_le_bytes(bytes[start..start + 8].try_into().expect("fixed manifest field"))
+}
+
+fn verify_crc(bytes: &[u8], expected: u32, artifact: &'static str) -> Result<(), StudyArchiveError> {
+    if Crc32::compute_slice(bytes) == expected {
+        Ok(())
+    } else {
+        Err(StudyArchiveError::ChecksumMismatch { artifact })
+    }
+}
+
+fn encode_manifest(header: StudyHeader, payload: StudyPayload<'_>) -> Result<[u8; MANIFEST_BYTES], StudyArchiveError> {
+    check_length(payload.inputs.len(), array_length(header.rows, header.input_columns, "inputs")?, "inputs")?;
+    check_length(payload.responses.len(), array_length(header.rows, header.output_columns, "responses")?, "responses")?;
+    let metadata_len = u64::try_from(payload.metadata.len()).map_err(|_| StudyArchiveError::InvalidLength { artifact: "metadata" })?;
+    let mut bytes = [0; MANIFEST_BYTES];
+    bytes[..8].copy_from_slice(MAGIC);
+    bytes[8..12].copy_from_slice(&VERSION.to_le_bytes());
+    bytes[12..16].copy_from_slice(&header.stream.get().to_le_bytes());
+    bytes[16..24].copy_from_slice(&header.seed.bits().to_le_bytes());
+    bytes[24..32].copy_from_slice(&header.rows.get().to_le_bytes());
+    bytes[32..40].copy_from_slice(&header.input_columns.get().to_le_bytes());
+    bytes[40..48].copy_from_slice(&header.output_columns.get().to_le_bytes());
+    bytes[48..56].copy_from_slice(&metadata_len.to_le_bytes());
+    bytes[56..60].copy_from_slice(&Crc32::compute_slice(payload.metadata).to_le_bytes());
+    bytes[60..64].copy_from_slice(&Crc32::compute_slice(payload.inputs).to_le_bytes());
+    bytes[64..68].copy_from_slice(&Crc32::compute_slice(payload.responses).to_le_bytes());
+    let checksum = Crc32::compute_slice(&bytes[..68]);
+    bytes[68..].copy_from_slice(&checksum.to_le_bytes());
+    Ok(bytes)
+}
+
+impl<S: Store> ConsusArchive<'_, S> {
+    /// Write a complete study to a fresh, exclusively owned namespace.
+    ///
+    /// Shape and key validation precede all writes. Existing artifacts, even
+    /// from an incomplete write, are rejected. The manifest is written last.
+    /// The caller must ensure exclusive access to this namespace; read-before-
+    /// write is not a transactional compare-and-set. CRC-32 detects accidental
+    /// corruption, not malicious modification. No crash durability is claimed.
+    ///
+    /// # Errors
+    /// Returns typed validation, occupied-namespace or provider failures.
+    /// A provider failure may leave an incomplete namespace.
+    pub fn write_study(&mut self, prefix: &ArtifactKey<'_>, header: StudyHeader, payload: StudyPayload<'_>) -> Result<(), StudyArchiveError> {
+        let manifest = encode_manifest(header, payload)?;
+        let keys = keys(prefix)?;
+        for key in &keys {
+            match self.read(key) {
+                Ok(_) => return Err(StudyArchiveError::NamespaceOccupied),
+                Err(consus_core::Error::NotFound { .. }) => {}
+                Err(error) => return Err(error.into()),
+            }
+        }
+        for (key, bytes) in keys.iter().zip([payload.metadata, payload.inputs, payload.responses, manifest.as_slice()]) {
+            self.write(key, bytes)?;
+        }
+        Ok(())
+    }
+
+    /// Recover and validate a complete study, without executing its model.
+    ///
+    /// Reads the manifest first, checks its version, shape and CRC, then
+    /// validates each payload's byte length and position-specific CRC.
+    /// Storage is owned once by the provider's returned vectors. The reader
+    /// preserves unknown nonzero stream versions and metadata bytes but does
+    /// not claim that they are executable by this version of Tyche.
+    ///
+    /// # Errors
+    /// Rejects absent, malformed, unsupported or mismatched artifacts.
+    pub fn read_study(&self, prefix: &ArtifactKey<'_>) -> Result<StudyRecord, StudyArchiveError> {
+        let [metadata_key, input_key, response_key, manifest_key] = keys(prefix)?;
+        let manifest = self.read(&manifest_key)?;
+        let bytes: &[u8; MANIFEST_BYTES] = manifest.as_slice().try_into().map_err(|_| StudyArchiveError::InvalidManifest)?;
+        if &bytes[..8] != MAGIC {
+            return Err(StudyArchiveError::InvalidManifest);
+        }
+        let version = u32_at(bytes, 8);
+        if version != VERSION {
+            return Err(StudyArchiveError::UnsupportedVersion(version));
+        }
+        verify_crc(&bytes[..68], u32_at(bytes, 68), "manifest")?;
+        let header = StudyHeader {
+            stream: StreamVersion::new(u32_at(bytes, 12)).ok_or(StudyArchiveError::InvalidManifest)?,
+            seed: Seed::new(u64_at(bytes, 16)),
+            rows: NonZeroU64::new(u64_at(bytes, 24)).ok_or(StudyArchiveError::InvalidManifest)?,
+            input_columns: NonZeroU64::new(u64_at(bytes, 32)).ok_or(StudyArchiveError::InvalidManifest)?,
+            output_columns: NonZeroU64::new(u64_at(bytes, 40)).ok_or(StudyArchiveError::InvalidManifest)?,
+        };
+        let metadata_len = usize::try_from(u64_at(bytes, 48)).map_err(|_| StudyArchiveError::InvalidLength { artifact: "metadata" })?;
+        let input_len = array_length(header.rows, header.input_columns, "inputs")?;
+        let response_len = array_length(header.rows, header.output_columns, "responses")?;
+        let metadata = self.read(&metadata_key)?;
+        check_length(metadata.len(), metadata_len, "metadata")?;
+        verify_crc(&metadata, u32_at(bytes, 56), "metadata")?;
+        let inputs = self.read(&input_key)?;
+        check_length(inputs.len(), input_len, "inputs")?;
+        verify_crc(&inputs, u32_at(bytes, 60), "inputs")?;
+        let responses = self.read(&response_key)?;
+        check_length(responses.len(), response_len, "responses")?;
+        verify_crc(&responses, u32_at(bytes, 64), "responses")?;
+        Ok(StudyRecord { header, metadata, inputs, responses })
+    }
+}

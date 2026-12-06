@@ -89,6 +89,8 @@
 - Question: does Consus expose a flush or transaction contract yet? ADR 0001 records none. Method: read the Consus `Store` trait at the locked revision; a contract adds a durability item and leaves this one unchanged.
 - Next step: record the schema version header and the manifest-last write order in an ADR beside ADR 0001, then add the schema with the round-trip test.
 
+- 0.7 schema candidate: versioned manifest-last, explicit binary64 shapes/replay identity and CRC-32 from Consus, opaque metadata. Native roundtrip, missing/corrupt/swap and invalid shape tests pending. Structured metadata, independent reader and interrupted-write qualification remain open.
+
 <a id="tyche-bagging-bound-001"></a>
 ## TYCHE-BAGGING-BOUND-001 — Read fitted bagging members for any target type [minor] — todo
 - priority: tightening; milestone: M-uq-closure; needs: none; basis: `5b97125517d174854a0da495e0d8422d5220ec55`.

@@ -22,6 +22,8 @@
 
 ## Unreleased
 
+- [minor] Planned 0.7: versioned binary64 study archives through Consus with manifest-last logical completeness, shape/replay identity and provider CRC-32.
+
 - [minor] Expose the existing allocation-free `CheckedMean` for mean-only consumers, without a variance representability requirement. Qualification pending.
 
 - [verification] Qualify F22 adapter seeded replay across worker counts and orderly filesystem reopen with exact bytes; native three-platform qualification passed.

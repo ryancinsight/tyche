@@ -132,3 +132,5 @@ Sobol #196: reviewed integrated head `cfc323aee662841b403de4a488e35a9720f2788d`,
 - F22 adapter #203: exact integrated tree `49bd7f84e71b5ba53a35acf5e463c5e541dcc223` passed [CI](https://github.com/ryancinsight/tyche/actions/runs/47679598150/job/146177301980) (127/127 tests, 21 doctests) and [three-platform adapter qualification](https://github.com/ryancinsight/tyche/actions/runs/47679597606), including Linux reversed-index numerical rejection and restored green. Merged at `d9231aff7572f4568164842d8b19aa8d2285d6ea`. Not full F22 product closure.
 
 - Public mean-only handoff candidate: expose the existing CheckedMean kernel (no new arithmetic or state), for Kwavers calibration summary, ensemble mean variance and history where requiring a representable second moment is incorrect. Four-scalar offset/large-range oracle, transactional invalid/range rejection and allocation/layout checks; native qualification pending. Actual Kwavers migration and release remain open.
+
+- 0.7 schema candidate: fixed manifest, provider CRC-32, shape/replay validation and fresh exclusive prefix. Native evidence pending; no crash durability or full schema closure claimed.
