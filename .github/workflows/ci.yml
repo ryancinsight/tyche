@@ -55,12 +55,38 @@ jobs:
       - run: cargo fmt --all -- --check
       - run: cargo check -p tyche-core --no-default-features
       - run: cargo clippy --workspace --all-targets --all-features -- -D warnings
-      - run: cargo nextest run --workspace --all-features
+      - run: cargo nextest run --workspace --locked --all-features
       - run: cargo test --doc --workspace --all-features
       - run: cargo doc --workspace --no-deps --all-features
         env:
           RUSTDOCFLAGS: -D warnings
       - run: cargo run -p tyche-uncertainty --example reproducible_study
+      - run: cargo run -p tyche-core --example covariance_reference
+      - name: Covariance throughput and predecessor comparison
+        if: github.event_name == 'pull_request' && github.event.pull_request.number == 174
+        run: |
+          set -euo pipefail
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/covariance-candidate-target"
+          echo "Candidate $(git rev-parse HEAD)"
+          rustc -Vv
+          lscpu
+          cargo run --locked --release -p tyche-core --example covariance_throughput
+          for revision in fe95462a7d51536bcf5897f3e60e72a44fdf901d 04fddd10a22cdcd464643b79156476b8812f4b66; do
+            git fetch --no-tags origin "$revision"
+            previous="$RUNNER_TEMP/covariance-$revision"
+            git worktree add --detach "$previous" "$revision"
+            cp crates/tyche-core/examples/covariance_throughput.rs "$previous/crates/tyche-core/examples/"
+            echo "Predecessor $revision"
+            (
+              cd "$previous"
+              CARGO_TARGET_DIR="$RUNNER_TEMP/target-$revision" cargo run --locked --release -p tyche-core --example covariance_throughput
+            )
+            git worktree remove --force "$previous"
+          done
+      - name: Locked targeted regression receipts
+        run: |
+          cargo nextest run -p tyche-core --locked --all-features --test main -E 'test(=covariance_reference::nist_numacc1_covariance_is_translation_stable)'
+          cargo nextest run -p tyche-core --locked --all-features --test main -E 'test(=bagging::fitted_members_are_readable_for_a_target_without_real_field)'
       # Single-iteration smoke: the bench binary is a delivered target, so it
       # must compile and execute every case. Timing runs are local.
       - run: cargo bench -p tyche-core --bench counter_sampling -- --test

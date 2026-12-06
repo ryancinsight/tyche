@@ -21,6 +21,7 @@ mod bagging;
 mod bootstrap;
 mod conformal_laws;
 mod correlation_range;
+mod covariance_reference;
 mod discrete_sampling;
 mod layout_allocation;
 mod sampling_laws;

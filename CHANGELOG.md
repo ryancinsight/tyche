@@ -22,6 +22,19 @@
 
 ## Unreleased
 
+### Added
+
+- [minor] Checked fixed-width streaming covariance with transactional updates,
+  Chan partition merging, explicit denominator policies and signed Pearson
+  correlation; typed nonfinite, insufficient-sample and arithmetic failures.
+  First-observation-relative means preserve the NIST NumAcc1 spread in
+  binary32; add certified and independent integer, large-offset, range and
+  allocation regressions. The origin costs one additional scalar per coordinate.
+  Singleton updates and partition merges share a statically dispatched
+  rank-one kernel; singleton updates no longer explicitly materialize a zero
+  cross-product matrix. A comparative release instrument reports sample timing
+  spread and actual accumulator size; hosted timing and integration CI receipts are recorded in the checklist.
+
 ### Fixed
 
 - [patch] Tighten the eight-member bagging regression to its derived rounding tolerance and qualify detection of a deliberately perturbed mean. Production prediction arithmetic and replay are unchanged.
