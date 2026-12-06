@@ -22,6 +22,10 @@
 
 ## Unreleased
 
+- [verification] Qualify F22 adapter seeded replay across worker counts and orderly filesystem reopen with exact bytes; native evidence pending.
+
+- [major] Remove the unchecked `Moments` accumulator and both public exports. Use `CheckedMoments` (also available at the crate root), handle typed update/merge errors, and preserve historical timings through pinned predecessor worktrees.
+
 - [verification] Add isolated registry-v1 and candidate-v2 consumer replay migration witnesses and cross-version rejection.
 
 - [major] Correlation screening uses checked shared covariance arithmetic and fallible transactional updates; retains the squared-index convention.

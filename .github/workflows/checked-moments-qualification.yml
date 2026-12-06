@@ -42,3 +42,7 @@ jobs:
           rustc -Vv
           lscpu
           cargo run --locked --release -p tyche-core --example checked_moments_reference
+          baseline="$root/baseline"
+          git worktree add --detach "$baseline" addb85000ccf6c9d914e62a9f054f34c544e76de
+          (cd "$baseline" && CARGO_TARGET_DIR="$root/baseline-target" cargo run --locked --release -p tyche-core --example checked_moments_reference)
+          git worktree remove --force "$baseline"

@@ -7,7 +7,7 @@
 
 **Source**: crates/tyche-core/examples/book_moments.rs
 
-Accumulates Welford-Chan online mean and variance; merges two independent accumulators.
+Accumulates checked translated mean and variance; merges two independent accumulators with explicit error handling.
 
 ## Source
 

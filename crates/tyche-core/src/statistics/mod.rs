@@ -4,7 +4,6 @@ mod checked_moments;
 mod covariance;
 mod error;
 pub(crate) mod mean;
-mod moments;
 mod order;
 mod sensitivity;
 mod shape;
@@ -17,7 +16,6 @@ pub use covariance::{
     Covariance, CovarianceError, ReliabilityCovariance, ReliabilityError, ReliabilityMoments,
 };
 pub use error::InsufficientSamples;
-pub use moments::Moments;
 pub use order::{EmpiricalProbability, OrderError, SortedSample};
 pub use sensitivity::{
     CorrelationKind, CorrelationScreening, ElementaryEffects, ElementaryEffectsError, MorrisKind,
