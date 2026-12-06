@@ -43,9 +43,7 @@ fn timing(name: &str, batch: impl Fn()) {
 }
 
 fn main() {
-    let values = core::array::from_fn::<_, ROWS, _>(|i| {
-        if i % 4 == 3 { 4.0 } else { 0.0 }
-    });
+    let values = core::array::from_fn::<_, ROWS, _>(|i| if i % 4 == 3 { 4.0 } else { 0.0 });
     let exact_skewness = 2.0 / 3.0_f64.sqrt();
     let exact_excess = -2.0 / 3.0;
     let shape = sample_shape(&values).expect("finite");
