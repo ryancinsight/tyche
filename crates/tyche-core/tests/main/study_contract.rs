@@ -7,7 +7,7 @@ use core::mem::size_of;
 use core::num::NonZeroU32;
 use mnemosyne::counting::{AllocationDelta, measure};
 use tyche_core::{
-    Design, LatinHypercube, Moments, Parameter, ParameterSpace, PopulationVariance,
+    CheckedMoments, Design, LatinHypercube, Parameter, ParameterSpace, PopulationVariance,
     ResponseReducer, Seed, SplitMix64, StandardNormal, Study, StudyModel,
 };
 
@@ -36,14 +36,14 @@ fn borrowing_and_allocation_contracts_hold() {
     assert_eq!(size_of::<PopulationVariance>(), 0);
 
     let mut point = [0.0; 2];
-    let mut moments = Moments::new();
+    let mut moments = CheckedMoments::new();
     let ((), allocations) = measure(|| {
         for index in 0..study.sample_count() {
             study
                 .design()
                 .sample_unit_into(index, &mut point)
                 .expect("valid");
-            moments.update(point[0]);
+            moments.update(point[0]).expect("finite");
         }
     });
     assert_eq!(allocations, AllocationDelta::default());

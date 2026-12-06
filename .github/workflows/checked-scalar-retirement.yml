@@ -1,0 +1,33 @@
+name: Checked scalar retirement qualification
+
+on:
+  pull_request:
+    paths:
+      - crates/tyche-core/src/statistics/**
+      - crates/tyche-core/src/lib.rs
+      - crates/tyche-core/tests/main/statistics_laws.rs
+      - crates/tyche-core/examples/book_moments.rs
+      - .github/workflows/checked-scalar-retirement.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  retirement:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: dtolnay/rust-toolchain@a5f673d0ba8626c3977bb416a1612774bc82181b
+      - name: Public API and independent numerical regressions
+        shell: bash
+        run: |
+          set -euo pipefail
+          test ! -e crates/tyche-core/src/statistics/moments.rs
+          cargo test --locked -p tyche-core --doc
+          cargo test --locked --all-features -p tyche-core --test main statistics_laws::
+          cargo test --locked --all-features -p tyche-core --test main layout_allocation::
+          cargo test --locked --all-features -p tyche-core --test main checked_moments_reference::
+          cargo run --locked -p tyche-core --example book_moments
+          cargo run --locked -p tyche-core --example statistics_reference
