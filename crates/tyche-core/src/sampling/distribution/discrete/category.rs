@@ -100,7 +100,9 @@ impl<A: StreamAlgorithm> Categorical<A> {
     ///
     /// Multiply-high rejection gives every category the same number of
     /// accepted `u64` words. Rejected words advance only the dedicated retry
-    /// coordinate for this address.
+    /// coordinate for this address, using an odd step distinct from the draw
+    /// step. The accepted-word balance assumes uniform source words, not
+    /// independence of deterministic counter outputs.
     ///
     /// # Panics
     ///

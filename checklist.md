@@ -56,3 +56,5 @@ Covariance candidate [#174](https://github.com/ryancinsight/tyche/pull/174) is *
 | Package/version | Base/head | Tests/oracle & results | Platform/features | Consumer lock/receipt | Perf/memory | Review/CI |
 | --- | --- | --- | --- | --- | --- | --- |
 | planned | — | — | — | — | — | — |
+
+Retry coupling (TYCHE-RETRY-COUPLING-001): [#184](https://github.com/ryancinsight/tyche/pull/184) candidate v2 replay boundary. Independent modular integer oracle qualifies both finite lattice boxes and two rejected-first-word known answers; native red/green and integration pending. No release claim.

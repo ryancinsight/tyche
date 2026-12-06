@@ -4,13 +4,17 @@ use core::{marker::PhantomData, num::NonZeroU32};
 
 use super::{SampleScalar, Seed, StreamDomain};
 
+const INDEX_STEP: u64 = 0x9E37_79B9_7F4A_7C15;
+const DRAW_STEP: u64 = 0xD1B5_4A32_D192_ED03;
+const RETRY_STEP: u64 = 0xA24B_AED4_963E_E407;
+
 mod private {
     use super::{Seed, StreamDomain};
 
     pub trait Sealed {}
 
     pub trait Generate {
-        fn word<D: StreamDomain>(seed: Seed, index: u64, draw: u64) -> u64;
+        fn word<D: StreamDomain>(seed: Seed, index: u64, draw: u64, attempt: u64) -> u64;
     }
 }
 
@@ -49,7 +53,7 @@ pub struct SplitMix64;
 
 impl SplitMix64 {
     /// Version of Tyche's domain-separated counter schedule.
-    pub const VERSION: StreamVersion = StreamVersion(NonZeroU32::MIN);
+    pub const VERSION: StreamVersion = StreamVersion(NonZeroU32::new(2).expect("nonzero stream version"));
 
     const fn mix(mut value: u64) -> u64 {
         value = (value ^ (value >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
@@ -64,8 +68,9 @@ impl SplitMix64 {
 /// and a distinct semantic type. Callers select the algorithm explicitly in
 /// [`Counter`] and every distribution or design that consumes it. For each
 /// fixed seed, domain, and index, an implementation must map the complete
-/// `u64` draw coordinate bijectively over `u64`; exact categorical rejection
-/// reduction relies on an accepted word existing in that finite permutation.
+/// `u64` draw coordinate bijectively over `u64`. For each fixed draw, the
+/// retry coordinate must also be a bijection; bounded rejection relies on
+/// an accepted word existing in that finite permutation.
 pub trait StreamAlgorithm: private::Sealed + private::Generate + Copy {
     /// Stable replay version.
     const VERSION: StreamVersion;
@@ -74,15 +79,13 @@ pub trait StreamAlgorithm: private::Sealed + private::Generate + Copy {
 impl private::Sealed for SplitMix64 {}
 
 impl private::Generate for SplitMix64 {
-    fn word<D: StreamDomain>(seed: Seed, index: u64, draw: u64) -> u64 {
-        const INDEX_STEP: u64 = 0x9E37_79B9_7F4A_7C15;
-        const DRAW_STEP: u64 = 0xD1B5_4A32_D192_ED03;
-
+    fn word<D: StreamDomain>(seed: Seed, index: u64, draw: u64, attempt: u64) -> u64 {
         let key = seed
             .bits()
             .wrapping_add(D::TAG)
             .wrapping_add(index.wrapping_mul(INDEX_STEP))
-            .wrapping_add(draw.wrapping_mul(DRAW_STEP));
+            .wrapping_add(draw.wrapping_mul(DRAW_STEP))
+            .wrapping_add(attempt.wrapping_mul(RETRY_STEP));
         Self::mix(key)
     }
 }
@@ -111,7 +114,11 @@ impl<D: StreamDomain, A: StreamAlgorithm> Counter<D, A> {
     /// Mix a typed logical coordinate into a pseudorandom word.
     #[must_use]
     pub fn word(seed: Seed, index: u64, draw: u64) -> u64 {
-        <A as private::Generate>::word::<D>(seed, index, draw)
+        Self::retry_word(seed, index, draw, 0)
+    }
+
+    pub(super) fn retry_word(seed: Seed, index: u64, draw: u64, attempt: u64) -> u64 {
+        <A as private::Generate>::word::<D>(seed, index, draw, attempt)
     }
 
     /// Map a logical coordinate into `T`'s native grid in `[0, 1)`.
@@ -128,5 +135,101 @@ impl<D: StreamDomain, A: StreamAlgorithm> Counter<D, A> {
     #[must_use]
     pub fn open_unit<T: SampleScalar>(seed: Seed, index: u64, draw: u64) -> T {
         T::open_unit_from_word(Self::word(seed, index, draw))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use alloc::vec::Vec;
+
+    use super::super::domain::{BootstrapIndex, CategoricalSelection, INTERNAL_TAGS};
+    use super::*;
+
+    // Solve for the draw offset modulo 2^64 rather than enumerating it.
+    // Invert the actual production step, not a duplicated literal.
+    fn inverse_odd(value: u64) -> u64 {
+        let mut inverse = 1_u64;
+        for _ in 0..6 {
+            inverse = inverse.wrapping_mul(2_u64.wrapping_sub(value.wrapping_mul(inverse)));
+        }
+        assert_eq!(value.wrapping_mul(inverse), 1);
+        inverse
+    }
+
+    fn translated_offsets(seed_radius: i64, index_radius: i64, inverse: u64) -> Vec<u64> {
+        let mut values = Vec::new();
+        for seed in -seed_radius..=seed_radius {
+            for index in -index_radius..=index_radius {
+                values.push(
+                    seed.cast_unsigned()
+                        .wrapping_add(index.cast_unsigned().wrapping_mul(INDEX_STEP))
+                        .wrapping_mul(inverse),
+                );
+            }
+        }
+        values.sort_unstable();
+        values
+    }
+
+    fn linear_count(values: &[u64], low: u64, high: u64) -> usize {
+        values.partition_point(|&value| value <= high)
+            - values.partition_point(|&value| value < low)
+    }
+
+    fn circular_count(values: &[u64], center: u64, radius: u64) -> usize {
+        let low = center.wrapping_sub(radius);
+        let high = center.wrapping_add(radius);
+        if low <= high {
+            linear_count(values, low, high)
+        } else {
+            linear_count(values, 0, high) + linear_count(values, low, u64::MAX)
+        }
+    }
+
+    fn check_box(values: &[u64], offsets: &[u64], radius: u64, inverse: u64) {
+        for &offset in offsets {
+            for attempt in -64_i64..=64 {
+                let center = offset
+                    .wrapping_add(attempt.cast_unsigned().wrapping_mul(RETRY_STEP))
+                    .wrapping_neg()
+                    .wrapping_mul(inverse);
+                let expected = usize::from(offset == 0 && attempt == 0);
+                assert_eq!(
+                    circular_count(values, center, radius),
+                    expected,
+                    "retry lattice collision: offset={offset:#018x}, attempt={attempt}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn retry_key_lattice_excludes_local_aliases() {
+        let inverse = inverse_odd(DRAW_STEP);
+        let first = translated_offsets(0, 1 << 16, inverse);
+        check_box(&first, &[0], 1 << 30, inverse);
+        let second = translated_offsets(16, 1 << 12, inverse);
+        let mut offsets = Vec::from([0_u64]);
+        for source in [BootstrapIndex::TAG, CategoricalSelection::TAG] {
+            for other in INTERNAL_TAGS {
+                if source != other
+                    && !(source == CategoricalSelection::TAG && other == BootstrapIndex::TAG)
+                {
+                    offsets.push(source.wrapping_sub(other));
+                }
+            }
+        }
+        assert_eq!(offsets.len(), 16);
+        check_box(&second, &offsets, 1 << 25, inverse);
+
+        for attempt in 1_u64..=64 {
+            let offset = attempt.wrapping_mul(RETRY_STEP);
+            assert!(offset.min(offset.wrapping_neg()) >= 1_u64 << 32);
+        }
+        let seed = Seed::new(42);
+        assert_ne!(
+            Counter::<BootstrapIndex, SplitMix64>::retry_word(seed, 0, 0, 0),
+            Counter::<BootstrapIndex, SplitMix64>::retry_word(seed, 0, 0, 1 << 63)
+        );
     }
 }

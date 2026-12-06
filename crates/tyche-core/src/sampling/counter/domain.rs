@@ -120,8 +120,7 @@ impl StreamDomain for BootstrapIndex {
     const TAG: u64 = u64::from_le_bytes(*b"bootindx");
 }
 
-const _: () = {
-    let tags = [
+pub(super) const INTERNAL_TAGS: [u64; 9] = [
         LatinHypercubeStride::TAG,
         LatinHypercubeOffset::TAG,
         LatinHypercubeJitter::TAG,
@@ -131,7 +130,10 @@ const _: () = {
         CategoricalSelection::TAG,
         WeightedSelection::TAG,
         BootstrapIndex::TAG,
-    ];
+ ];
+
+const _: () = {
+    let tags = INTERNAL_TAGS;
     let mut left = 0;
     while left < tags.len() {
         let mut right = left + 1;
