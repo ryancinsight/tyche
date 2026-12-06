@@ -22,6 +22,8 @@
 
 ## Unreleased
 
+- [major] Correlation screening uses checked shared covariance arithmetic and fallible transactional updates; retains the squared-index convention.
+
 - [patch] Share standard-deviation finalization between checked scalar moments and Morris, preserving representable roots of underflowing population/sample variance.
 
 - Recenter translated means exactly after comparable opposite-sign cancellation, preventing loss of small subsequent cross-products. No additional accumulator state; qualification pending.

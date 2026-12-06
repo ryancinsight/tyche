@@ -114,3 +114,7 @@ Sobol #196: reviewed integrated head `cfc323aee662841b403de4a488e35a9720f2788d`,
 
 
 - Shared standard-deviation range candidate (0.6.0): population and sample policies compute representable roots even when variance underflows; Morris delegates to the same provider method. Four-scalar dyadic oracle, separate predecessor/mutation, zero-allocation witness and executable reference. Native evidence pending; no milestone closure.
+
+- Shared standard deviation #199: reviewed head `012563242b8c8017bb392497121f371544502b4c`, merged `509fc7d2b99c06d0ba92b01905a709dc4a17aec2`; [native](https://github.com/ryancinsight/tyche/actions/runs/47659827312/job/146114567274) passed 4 targeted tests, executable dyadic witness and numerical predecessor/disabled-root mutant rejection; [full CI](https://github.com/ryancinsight/tyche/actions/runs/47659827646) passed 123 tests and 19 doctests. Other five exact-head workflows passed; root-specific comparative throughput not measured. No release claim.
+
+- Checked correlation candidate (0.6.0): reuse translated mean and scaled rank-one product, rectangular marginal/cross state, fallible atomic update; preserve existing squared-index finalization and screening convention. Independent exact fixture A=1, B=3/4, C=1/2 gives r²=1/3, predecessor emulation approximately 0.453704 in binary32/64. Native red/green, allocation and timing qualification pending; no release closure.
