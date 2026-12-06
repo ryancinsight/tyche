@@ -77,4 +77,9 @@ MAD dedicated native evidence at `034deb9`: [qualification](https://github.com/r
 
 M-statistics named exit candidate: test-only predecessor `fd785a48e572706f091be36fb405b31cc210bc2a`; exact named statistics and bagging nextest receipts, executable reference, scalar count-discard mutation and allocation/timing qualification pending. No capability or release gate marked complete.
 
+Population shape candidate: unadjusted skewness/excess kurtosis, normalized batch with shared checked mean/variance; independent rational references, conservative interval error analysis and binary32/64 permutation emulation. Native four-scalar, extreme-scale, allocation, raw-kurtosis mutation and comparative timing pending. No milestone closure.
+
 Multivariate reliability covariance candidate: shared kernel and width-one facade, four-scalar signed matrix, scale/merge, dominant-weight and atomic failure fixtures. Native verification pending.
+
+
+Reviewed population shape #191 head `021df3a7577fe81d1d468fc4877f85853a64ee7e`, merged `f9ccd1a00a743a4959ccee20ab6807de5d6abe17`: [native qualification](https://github.com/ryancinsight/tyche/actions/runs/47626424669/job/146008811515) passed 3 targeted tests, predecessor E0432 and raw-kurtosis mutation rejection; [CI](https://github.com/ryancinsight/tyche/actions/runs/47626424807) passed 108 tests and 19 doctests. Ordinary reference 0.497433 ms, checked shape 6.817496 ms median per 128 x 4096 observations, result 16 B. Hosted descriptive measurements; optimization remains open. Multivariate candidate `40e1caf` [qualification](https://github.com/ryancinsight/tyche/actions/runs/47626461914/job/146008928406) passed 5 tests, both production mutations and predecessor rejection; scalar benchmark 3.924474/6.761632 ms and 32/56 B. [CI](https://github.com/ryancinsight/tyche/actions/runs/47626462407) passed 107 tests, 19 doctests. Fresh integration qualification required; no release gate closed.

@@ -22,6 +22,8 @@
 
 ## Unreleased
 
+- [minor] Add checked batch population skewness and excess kurtosis with normalized shared moments.
+
 - [minor] Extend fixed relative reliability weighting to multivariate covariance; scalar reliability moments reuse the width-one implementation.
 
 - [minor] Expose checked scalar frequency updates through the existing covariance kernel and deliver the named M-statistics executable reference.
