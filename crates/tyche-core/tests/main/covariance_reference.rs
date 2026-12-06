@@ -259,3 +259,85 @@ fn singleton_and_partition_share_the_same_rank_one_recurrence() {
     singleton_and_partition_recurrence::<F32>();
     singleton_and_partition_recurrence::<F64>();
 }
+
+fn frequency_fixture<T: RealField>() {
+    use core::num::NonZeroU64;
+
+    // Three copies of (1, 5), one copy of (5, -3).
+    // Mean (2, 3), centered sums [[12,-24],[-24,48]].
+    let first = [T::ONE, T::from_f64(5.0)];
+    let last = [T::from_f64(5.0), T::from_f64(-3.0)];
+    let three = NonZeroU64::new(3).expect("positive frequency");
+    let mut compressed = Covariance::<T, 2>::new();
+    let ((), allocations) = measure(|| {
+        compressed.update_frequency(&first, three).expect("finite");
+        compressed
+            .update_frequency(&last, NonZeroU64::MIN)
+            .expect("finite");
+    });
+    assert_eq!(allocations, AllocationDelta::default());
+    let mut expanded = Covariance::<T, 2>::new();
+    for row in [first, first, first, last] {
+        expanded.update(&row).expect("finite");
+    }
+    let mut partition = Covariance::<T, 2>::new();
+    partition
+        .update_frequency(&last, NonZeroU64::MIN)
+        .expect("finite");
+    let mut reversed = Covariance::<T, 2>::new();
+    reversed.update_frequency(&first, three).expect("finite");
+    partition.merge(reversed).expect("finite");
+    for accumulator in [compressed, expanded, partition] {
+        assert_eq!(accumulator.count(), 4);
+        assert_eq!(
+            accumulator.mean().expect("defined"),
+            [2.0, 3.0].map(T::from_f64)
+        );
+        assert_eq!(
+            accumulator.covariance::<PopulationVariance>().expect("defined"),
+            [[3.0, -6.0], [-6.0, 12.0]].map(|row| row.map(T::from_f64))
+        );
+        assert_eq!(
+            accumulator.covariance::<SampleVariance>().expect("defined"),
+            [[4.0, -8.0], [-8.0, 16.0]].map(|row| row.map(T::from_f64))
+        );
+    }
+}
+
+#[test]
+fn integer_frequency_weights_match_expanded_observations() {
+    frequency_fixture::<f32>();
+    frequency_fixture::<f64>();
+    frequency_fixture::<F32>();
+    frequency_fixture::<F64>();
+}
+
+#[test]
+fn frequency_count_overflow_and_invalid_input_are_transactional() {
+    use core::num::NonZeroU64;
+
+    let mut accumulator = Covariance::<f64, 1>::new();
+    let maximum = NonZeroU64::new(u64::MAX).expect("positive frequency");
+    assert_eq!(
+        accumulator.update_frequency(&[f64::NAN], maximum),
+        Err(CovarianceError::NonFiniteObservation { coordinate: 0 })
+    );
+    assert_eq!(accumulator.count(), 0);
+    accumulator.update_frequency(&[7.0], maximum).expect("count fits");
+    assert_eq!(accumulator.count(), u64::MAX);
+    assert_eq!(
+        accumulator.covariance::<SampleVariance>().expect("defined")[0][0].to_bits(),
+        0.0_f64.to_bits()
+    );
+    let before = accumulator;
+    assert_eq!(
+        accumulator.update_frequency(&[7.0], NonZeroU64::MIN),
+        Err(CovarianceError::CountOverflow)
+    );
+    assert_eq!(accumulator, before);
+    let mut empty = Covariance::<f64, 0>::new();
+    assert_eq!(
+        empty.update_frequency(&[], maximum),
+        Err(CovarianceError::EmptyDimension)
+    );
+}
