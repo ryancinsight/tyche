@@ -56,3 +56,5 @@ Covariance candidate [#174](https://github.com/ryancinsight/tyche/pull/174) is *
 | Package/version | Base/head | Tests/oracle & results | Platform/features | Consumer lock/receipt | Perf/memory | Review/CI |
 | --- | --- | --- | --- | --- | --- | --- |
 | planned | — | — | — | — | — | — |
+
+Bagging aggregation tolerance (TYCHE-BAGGING-SLACK-001): candidate `78fc666fc1ce6387e788ed6b95e66e40ed3a5138` uses the finite-roundoff bound for the eight-member positive fixture. Native locked nextest, measured perturbation margins for both inputs and all four scalars, executable example and isolated production-mutation old/new lanes are pending. No production performance change claimed.
