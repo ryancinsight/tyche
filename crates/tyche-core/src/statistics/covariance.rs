@@ -343,7 +343,11 @@ impl<T: RealField, const N: usize> Covariance<T, N> {
 // The ordinary path avoids extra exponent work. For very small or overflowing
 // products, combine normalized mantissas and exponents before rounding back
 // to the native scalar. Nonzero results below the representable range fail.
-pub(super) fn scaled_product<T: RealField>(left: T, right: T, weight: T) -> Result<T, CovarianceError> {
+pub(super) fn scaled_product<T: RealField>(
+    left: T,
+    right: T,
+    weight: T,
+) -> Result<T, CovarianceError> {
     if left == T::ZERO || right == T::ZERO {
         return Ok(T::ZERO);
     }
