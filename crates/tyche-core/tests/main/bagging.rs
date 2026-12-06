@@ -153,7 +153,7 @@ fn bagged_prediction_is_the_member_mean_and_reuses_fitted_state<T: RealField>(
 /// with u = EPSILON / 2 and L = largest. The fixture's positive,
 /// closely spaced predictions keep the rounded means inside their range.
 /// The reference contributes [gamma_(M-1)(1+u) + u] L, where
-/// gamma_n = n u / (1 - n u). At M = 8 the combined bound is less
+/// `gamma_n = n u / (1 - n u)`. At M = 8 the combined bound is less
 /// than 22.000004 u L for binary32 and binary64, so 32 u L suffices.
 /// No assertion is made for other member counts.
 fn aggregation_bound<T: RealField>(largest: T) -> T {
