@@ -39,7 +39,10 @@ fn main() {
         .fit(&model, Seed::new(17), &[()])
         .expect("fit");
     // Independent mean of integers 0..7 is 7/2.
-    assert_eq!(bag.predict(&()).expect("finite").to_bits(), 3.5_f64.to_bits());
+    assert_eq!(
+        bag.predict(&()).expect("finite").to_bits(),
+        3.5_f64.to_bits()
+    );
     let batch = || {
         for _ in 0..REPEATS {
             let _ = black_box(black_box(&bag).predict(&()).expect("finite"));
@@ -56,6 +59,9 @@ fn main() {
     assert_eq!(model.next.get(), MEMBERS);
     println!(
         "predictions={} members={MEMBERS} ns_min={} ns_median={} ns_max={} samples={times:?}",
-        REPEATS, times[0], times[SAMPLES / 2], times[SAMPLES - 1]
+        REPEATS,
+        times[0],
+        times[SAMPLES / 2],
+        times[SAMPLES - 1]
     );
 }

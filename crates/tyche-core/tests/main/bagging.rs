@@ -506,12 +506,7 @@ fn translated_prediction<T: RealField>() {
     // At 1/epsilon the spacing is one. The exact mean is origin + 3/4,
     // which rounds to origin + 1. Absolute Welford loses each increment.
     let origin = T::ONE / T::EPSILON;
-    let values = [
-        origin,
-        origin + T::ONE,
-        origin + T::ONE,
-        origin + T::ONE,
-    ];
+    let values = [origin, origin + T::ONE, origin + T::ONE, origin + T::ONE];
     let model = FixedPredictions {
         values: &values,
         fits: Cell::new(0),
@@ -581,7 +576,10 @@ fn prediction_errors_display_and_preserve_sources() {
         CovarianceError::Unrepresentable.to_string()
     );
     assert_eq!(
-        arithmetic.source().expect("source").downcast_ref::<CovarianceError>(),
+        arithmetic
+            .source()
+            .expect("source")
+            .downcast_ref::<CovarianceError>(),
         Some(&CovarianceError::Unrepresentable)
     );
 }
