@@ -36,6 +36,8 @@
 - Scope: crates/tyche-core/src/statistics/; crates/tyche-core/tests/main/resampling_reference.rs; crates/tyche-core/examples/resampling_reference.rs.
 - Next step: record estimator contract and independent oracle before implementation; add docs and regression together.
 
+- 0.7 candidate: equal-tail percentile/basic intervals over borrowed sorted replicate statistics, exact type-1 rational ranks and typed reflection failures. Independent enumerated reference; paired/block/stratified designs, BCa and coverage remain open. Staged separately from 0.6 release.
+
 <a id="tyche-prop-001"></a>
 ## TYCHE-PROP-001 — Dimension-aware covariance and Jacobian propagation [minor] — todo
 - priority: feature; milestone: M-propagation; target: 0.8.0; basis: `fa50fbdfcb90e479c16cc9c594ee89dca2d290f7`.

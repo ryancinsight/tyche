@@ -29,6 +29,7 @@ mod layout_allocation;
 mod morris_checked_reference;
 mod order_reference;
 mod reliability_reference;
+mod resampling_reference;
 mod sampling_laws;
 mod shape_reference;
 mod sobol_checked_reference;

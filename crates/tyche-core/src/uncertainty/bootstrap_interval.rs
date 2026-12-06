@@ -1,0 +1,140 @@
+//! Equal-tail bootstrap intervals over caller-owned sorted replicate statistics.
+
+use core::{fmt, num::NonZeroU64};
+use eunomia::RealField;
+
+use crate::statistics::{EmpiricalProbability, OrderError, SortedSample};
+
+/// Failure to construct or evaluate a bootstrap interval.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BootstrapIntervalError {
+    /// The exact probability in each tail must be strictly between zero and one half.
+    InvalidTailProbability,
+    /// The supplied replicate statistics are not a finite sorted sample.
+    Replicates(OrderError),
+    /// A basic interval requires a finite original statistic.
+    NonFiniteEstimate,
+    /// A reflected endpoint is outside the scalar's finite range.
+    Unrepresentable,
+}
+
+impl fmt::Display for BootstrapIntervalError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::InvalidTailProbability => formatter.write_str("tail probability must be in (0, 1/2)"),
+            Self::Replicates(error) => fmt::Display::fmt(error, formatter),
+            Self::NonFiniteEstimate => formatter.write_str("original statistic is not finite"),
+            Self::Unrepresentable => formatter.write_str("bootstrap interval endpoint out of range"),
+        }
+    }
+}
+
+impl core::error::Error for BootstrapIntervalError {}
+
+/// Closed bootstrap confidence interval, distinct from a prediction interval.
+///
+/// The nominal tail probabilities do not guarantee finite-sample coverage.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[must_use]
+pub struct BootstrapConfidenceInterval<T> {
+    lower: T,
+    upper: T,
+}
+
+impl<T: Copy> BootstrapConfidenceInterval<T> {
+    /// Lower endpoint.
+    #[must_use]
+    pub const fn lower(self) -> T {
+        self.lower
+    }
+
+    /// Upper endpoint.
+    #[must_use]
+    pub const fn upper(self) -> T {
+        self.upper
+    }
+}
+
+/// Equal-tail bootstrap policy using empirical inverse-CDF (type 1) ranks.
+///
+/// For a nominal 95% interval use tail probability 1/40. Both ranks are
+/// exact rational probabilities. This policy does not select a resampling
+/// design or infer whether observations are independent. Generate replicate
+/// statistics with an appropriate design, then sort them in caller storage.
+/// A constant replicate distribution yields a point percentile interval;
+/// this is not evidence of exact certainty or valid coverage.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[must_use]
+pub struct BootstrapIntervalPolicy {
+    lower: EmpiricalProbability,
+    upper: EmpiricalProbability,
+}
+
+impl BootstrapIntervalPolicy {
+    /// Construct from the rational probability in each tail.
+    ///
+    /// # Errors
+    /// Rejects zero or a probability greater than or equal to one half.
+    pub fn new(numerator: u64, denominator: NonZeroU64) -> Result<Self, BootstrapIntervalError> {
+        let complement = denominator
+            .get()
+            .checked_sub(numerator)
+            .ok_or(BootstrapIntervalError::InvalidTailProbability)?;
+        if numerator == 0 || numerator >= complement {
+            return Err(BootstrapIntervalError::InvalidTailProbability);
+        }
+        Ok(Self {
+            lower: EmpiricalProbability::new(numerator, denominator)
+                .map_err(BootstrapIntervalError::Replicates)?,
+            upper: EmpiricalProbability::new(complement, denominator)
+                .map_err(BootstrapIntervalError::Replicates)?,
+        })
+    }
+
+    /// Select the two empirical percentile endpoints.
+    ///
+    /// Validation is O(n); rank queries are O(1). No sorting, mutation or
+    /// allocation occurs. The type-1 ranks may not contain the nominal
+    /// probability mass exactly, particularly for small or tied samples.
+    ///
+    /// # Errors
+    /// Rejects empty, nonfinite or decreasing replicate statistics.
+    pub fn percentile<T: RealField>(
+        self,
+        sorted_replicates: &[T],
+    ) -> Result<BootstrapConfidenceInterval<T>, BootstrapIntervalError> {
+        let sample = SortedSample::new(sorted_replicates)
+            .map_err(BootstrapIntervalError::Replicates)?;
+        Ok(BootstrapConfidenceInterval {
+            lower: sample.empirical_quantile(self.lower),
+            upper: sample.empirical_quantile(self.upper),
+        })
+    }
+
+    /// Reflect percentile endpoints around the original estimate.
+    ///
+    /// Returns [2*estimate - upper_quantile, 2*estimate - lower_quantile].
+    /// The evaluation uses estimate + (estimate - quantile) to avoid
+    /// overflowing 2*estimate when the reflected endpoint is representable.
+    /// Floating-point rounding remains native to T.
+    ///
+    /// # Errors
+    /// Rejects invalid replicate statistics, a nonfinite estimate, or an
+    /// unrepresentable reflected endpoint.
+    pub fn basic<T: RealField>(
+        self,
+        estimate: T,
+        sorted_replicates: &[T],
+    ) -> Result<BootstrapConfidenceInterval<T>, BootstrapIntervalError> {
+        if !estimate.is_finite() {
+            return Err(BootstrapIntervalError::NonFiniteEstimate);
+        }
+        let percentile = self.percentile(sorted_replicates)?;
+        let lower = estimate + (estimate - percentile.upper());
+        let upper = estimate + (estimate - percentile.lower());
+        if !lower.is_finite() || !upper.is_finite() {
+            return Err(BootstrapIntervalError::Unrepresentable);
+        }
+        Ok(BootstrapConfidenceInterval { lower, upper })
+    }
+}

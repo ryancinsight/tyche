@@ -1,0 +1,27 @@
+# Bootstrap confidence intervals
+
+The equal-tail policy consumes finite, sorted bootstrap replicate statistics
+using the existing exact rational empirical inverse-CDF rank (type 1).
+Tyche owns the rank convention; the consumer chooses the estimand and valid
+resampling design. A nominal 95% interval uses a tail probability of 1/40.
+
+For tail probability p and original statistic t, the percentile interval
+is [Q(p), Q(1-p)] and the basic interval is
+[2t-Q(1-p), 2t-Q(p)]. The methods are not equivalent in skewed or discrete
+samples. Both are approximate confidence intervals, not conformal
+prediction intervals or guaranteed finite-sample coverage. A constant
+replicate distribution is reported as a point percentile interval, not
+interpreted as certainty. Paired/block/stratified sampling, BCa,
+studentization, and coverage qualification are still separate work.
+
+Example: enumerate the four ordered size-two samples from {0,2}.
+Their sorted means are [0,1,1,2]. With p=1/4, type-1 ranks are 1 and 3:
+percentile [0,1], basic [1,2] around the original mean 1. This deliberately
+small discrete fixture tests rank and reflection, not coverage.
+
+The API validates the borrowed sorted slice, never sorts or allocates.
+The basic reflection avoids unnecessary overflow from doubling t and
+returns typed errors for nonfinite or unrepresentable endpoints. All
+arithmetic uses the selected native scalar.
+
+Run cargo run --locked -p tyche-core --example resampling_reference.
