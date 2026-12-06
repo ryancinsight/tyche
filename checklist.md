@@ -58,3 +58,5 @@ Covariance [#174](https://github.com/ryancinsight/tyche/pull/174) merged as `712
 | planned | — | — | — | — | — | — |
 
 Bagging aggregation tolerance (TYCHE-BAGGING-SLACK-001): candidate `78fc666fc1ce6387e788ed6b95e66e40ed3a5138` uses the finite-roundoff bound for the eight-member positive fixture. [Exact-head mutation log](https://github.com/ryancinsight/tyche/actions/runs/47589648556/job/145892757180) confirms locked targeted nextest (2/2), measured margins for both inputs and four scalars, executable example and actual old-pass/new-fail production mutation. [CI](https://github.com/ryancinsight/tyche/actions/runs/47589648917) passed on prior base; integrated exact-head CI remains pending. No production performance change claimed.
+
+Frequency-weighted covariance candidate: literal positive integer multiplicity, expanded-data oracle across four scalars, transactional invalid/count overflow checks and zero-allocation fixture. Hosted native mutation and timing receipts pending; no release or capability gate is closed by this slice.
