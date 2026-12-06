@@ -7,7 +7,7 @@ use eunomia::RealField;
 
 use super::TrainableModel;
 use crate::sampling::{Bootstrap, Seed, StreamAlgorithm};
-use crate::statistics::Moments;
+use crate::statistics::{CovarianceError, mean::CheckedMean};
 
 /// A bagging design: member `r` fits the resample at replicate `r` of the
 /// wrapped [`Bootstrap`].
@@ -109,19 +109,49 @@ impl<M: TrainableModel<T>, T: RealField> BaggedModel<'_, M, T> {
     ///
     /// # Errors
     ///
-    /// Returns the first member's prediction failure.
-    ///
-    /// # Panics
-    ///
-    /// Never in practice: a bagged model holds at least one member.
-    pub fn predict(&self, input: &M::Input) -> Result<T, M::Error> {
-        let mut moments = Moments::new();
+    /// Returns the first member's prediction failure or checked mean arithmetic
+    /// failure in replicate order. A finite mean does not require a representable
+    /// centered sum of squares. Opposite extreme values may still exceed the
+    /// range of the translated mean recurrence.
+    pub fn predict(&self, input: &M::Input) -> Result<T, BaggingPredictionError<M::Error>> {
+        let mut mean = CheckedMean::new();
         for fitted in &self.fitted {
-            moments.update(self.model.predict(fitted, input)?);
+            let value = self
+                .model
+                .predict(fitted, input)
+                .map_err(BaggingPredictionError::Model)?;
+            mean.update(value)
+                .map_err(BaggingPredictionError::Aggregation)?;
         }
-        Ok(moments
-            .mean()
-            .expect("invariant: a bagged model holds at least one member"))
+        mean.mean().map_err(BaggingPredictionError::Aggregation)
+    }
+}
+
+/// Failure of a bagged prediction, distinct from fit failure.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum BaggingPredictionError<E> {
+    /// A retained member's prediction failed.
+    Model(E),
+    /// The checked mean rejected nonfinite or unrepresentable arithmetic.
+    Aggregation(CovarianceError),
+}
+
+impl<E> fmt::Display for BaggingPredictionError<E> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Model(_) => formatter.write_str("bagging member prediction failed"),
+            Self::Aggregation(error) => fmt::Display::fmt(error, formatter),
+        }
+    }
+}
+
+impl<E: core::error::Error + 'static> core::error::Error for BaggingPredictionError<E> {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+        match self {
+            Self::Model(source) => Some(source),
+            Self::Aggregation(source) => Some(source),
+        }
     }
 }
 

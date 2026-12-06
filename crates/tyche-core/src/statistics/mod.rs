@@ -3,6 +3,7 @@
 mod checked_moments;
 mod covariance;
 mod error;
+pub(crate) mod mean;
 mod moments;
 mod order;
 mod sensitivity;

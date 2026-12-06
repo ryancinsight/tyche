@@ -3,7 +3,7 @@
 mod reliability;
 pub use reliability::{ReliabilityError, ReliabilityMoments};
 
-use super::{InsufficientSamples, VariancePolicy, count_as};
+use super::{InsufficientSamples, VariancePolicy, count_as, mean::translated_mean_step};
 use core::{fmt, num::NonZeroU64};
 use eunomia::RealField;
 
@@ -207,17 +207,13 @@ impl<T: RealField, const N: usize> Covariance<T, N> {
         let mut candidate = *self;
         let mut delta = [T::ZERO; N];
         for (coordinate, difference) in delta.iter_mut().enumerate() {
-            let origin_delta = other_origin[coordinate] - self.origin[coordinate];
-            let offset_delta = other_mean_offset[coordinate] - self.mean_offset[coordinate];
-            *difference = origin_delta + offset_delta;
-            candidate.mean_offset[coordinate] += *difference * ratio;
-            let mean = self.origin[coordinate] + candidate.mean_offset[coordinate];
-            if !difference.is_finite()
-                || !candidate.mean_offset[coordinate].is_finite()
-                || !mean.is_finite()
-            {
-                return Err(CovarianceError::Unrepresentable);
-            }
+            (*difference, candidate.mean_offset[coordinate]) = translated_mean_step(
+                self.origin[coordinate],
+                self.mean_offset[coordinate],
+                other_origin[coordinate],
+                other_mean_offset[coordinate],
+                ratio,
+            )?;
         }
         for (row, &left) in delta.iter().enumerate() {
             for (col, &right) in delta.iter().enumerate().skip(row) {

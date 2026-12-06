@@ -25,7 +25,8 @@ pub mod uncertainty;
 
 pub use design::{InvalidParameter, Parameter, ParameterSpace, SpaceError};
 pub use ensemble::{
-    BaggedModel, Bagging, BaggingError, Ensemble, ResponseReducer, StudyModel, TrainableModel,
+    BaggedModel, Bagging, BaggingError, BaggingPredictionError, Ensemble, ResponseReducer, StudyModel,
+    TrainableModel,
 };
 pub use sampling::{
     Bootstrap, BootstrapError, Categorical, CategoryCount, CategoryIndex, Counter, Design,

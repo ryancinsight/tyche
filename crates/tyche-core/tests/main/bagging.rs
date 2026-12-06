@@ -10,7 +10,10 @@ use core::fmt;
 use core::num::NonZeroU32;
 
 use eunomia::{F32, F64, RealField};
-use tyche_core::{Bagging, BaggingError, Bootstrap, Seed, SplitMix64, TrainableModel};
+use tyche_core::{
+    Bagging, BaggingError, BaggingPredictionError, Bootstrap, CovarianceError, Seed, SplitMix64,
+    TrainableModel,
+};
 
 const SEED: Seed = Seed::new(0x5459_4348_455F_4247);
 const MEMBERS: u32 = 8;
@@ -428,9 +431,9 @@ fn prediction_failure_is_the_first_rejecting_member<T: RealField>() {
         } else {
             assert_eq!(
                 outcome,
-                Err(Rejected {
+                Err(BaggingPredictionError::Model(Rejected {
                     member: first_rejected
-                }),
+                })),
                 "the first rejecting member's failure is returned"
             );
         }
@@ -502,7 +505,12 @@ fn translated_prediction<T: RealField>() {
     // At 1/epsilon the spacing is one. The exact mean is origin + 3/4,
     // which rounds to origin + 1. Absolute Welford loses each increment.
     let origin = T::ONE / T::EPSILON;
-    let values = [origin, origin + T::ONE, origin + T::ONE, origin + T::ONE];
+    let values = [
+        origin,
+        origin + T::ONE,
+        origin + T::ONE,
+        origin + T::ONE,
+    ];
     let model = FixedPredictions {
         values: &values,
         fits: Cell::new(0),
@@ -536,7 +544,12 @@ fn bagging_rejects_nonfinite_predictions_without_requiring_variance() {
         let bag = Bagging::new(design, NonZeroU32::new(2).expect("positive"))
             .fit(&model, SEED, &[()])
             .expect("fit");
-        assert!(bag.predict(&()).is_err());
+        assert_eq!(
+            bag.predict(&()),
+            Err(BaggingPredictionError::Aggregation(
+                CovarianceError::NonFiniteObservation { coordinate: 0 }
+            ))
+        );
     }
     // The mean is representable even though a centered second moment is not.
     let model = FixedPredictions {
@@ -546,5 +559,28 @@ fn bagging_rejects_nonfinite_predictions_without_requiring_variance() {
     let bag = Bagging::new(design, NonZeroU32::new(2).expect("positive"))
         .fit(&model, SEED, &[()])
         .expect("fit");
-    assert_eq!(bag.predict(&()).expect("finite mean").to_bits(), 5e199_f64.to_bits());
+    assert_eq!(
+        bag.predict(&()).expect("finite mean").to_bits(),
+        5e199_f64.to_bits()
+    );
+}
+
+#[test]
+fn prediction_errors_display_and_preserve_sources() {
+    let model = BaggingPredictionError::Model(LineError::DegenerateDesign);
+    assert_eq!(model.to_string(), "bagging member prediction failed");
+    assert_eq!(
+        model.source().expect("source").downcast_ref::<LineError>(),
+        Some(&LineError::DegenerateDesign)
+    );
+    let arithmetic =
+        BaggingPredictionError::<LineError>::Aggregation(CovarianceError::Unrepresentable);
+    assert_eq!(
+        arithmetic.to_string(),
+        CovarianceError::Unrepresentable.to_string()
+    );
+    assert_eq!(
+        arithmetic.source().expect("source").downcast_ref::<CovarianceError>(),
+        Some(&CovarianceError::Unrepresentable)
+    );
 }
