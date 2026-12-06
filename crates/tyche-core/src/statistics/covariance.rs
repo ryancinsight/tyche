@@ -184,7 +184,13 @@ impl<T: RealField, const N: usize> Covariance<T, N> {
             .ok_or(CovarianceError::CountOverflow)?;
         let ratio = count_as::<T>(other_count) / count_as::<T>(combined);
         let weight = count_as::<T>(self.count) * ratio;
-        self.combine_weighted(combined, (ratio, weight), other_origin, other_mean_offset, other_sum)
+        self.combine_weighted(
+            combined,
+            (ratio, weight),
+            other_origin,
+            other_mean_offset,
+            other_sum,
+        )
     }
 
     // Count and real-weight policies determine the group coefficients; the
