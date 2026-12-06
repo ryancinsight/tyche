@@ -117,9 +117,9 @@ impl BootstrapIntervalPolicy {
 
     /// Reflect percentile endpoints around the original estimate.
     ///
-    /// Returns [2*estimate - upper_quantile, 2*estimate - lower_quantile].
-    /// The evaluation uses estimate + (estimate - quantile) to avoid
-    /// overflowing 2*estimate when the reflected endpoint is representable.
+    /// Returns `[2*estimate - upper_quantile, 2*estimate - lower_quantile]`.
+    /// The evaluation uses `estimate + (estimate - quantile)` to avoid
+    /// overflowing `2*estimate` when the reflected endpoint is representable.
     /// Floating-point rounding remains native to T.
     ///
     /// # Errors
