@@ -287,14 +287,21 @@ fn frequency_fixture<T: RealField>() {
     let mut reversed = Covariance::<T, 2>::new();
     reversed.update_frequency(&first, three).expect("finite");
     partition.merge(reversed).expect("finite");
-    for accumulator in [compressed, expanded, partition] {
+    let mut reversed_order = Covariance::<T, 2>::new();
+    reversed_order.update(&last).expect("finite");
+    reversed_order
+        .update_frequency(&first, three)
+        .expect("finite");
+    for accumulator in [compressed, expanded, partition, reversed_order] {
         assert_eq!(accumulator.count(), 4);
         assert_eq!(
             accumulator.mean().expect("defined"),
             [2.0, 3.0].map(T::from_f64)
         );
         assert_eq!(
-            accumulator.covariance::<PopulationVariance>().expect("defined"),
+            accumulator
+                .covariance::<PopulationVariance>()
+                .expect("defined"),
             [[3.0, -6.0], [-6.0, 12.0]].map(|row| row.map(T::from_f64))
         );
         assert_eq!(
@@ -323,10 +330,15 @@ fn frequency_count_overflow_and_invalid_input_are_transactional() {
         Err(CovarianceError::NonFiniteObservation { coordinate: 0 })
     );
     assert_eq!(accumulator.count(), 0);
-    accumulator.update_frequency(&[7.0], maximum).expect("count fits");
+    accumulator
+        .update_frequency(&[7.0], maximum)
+        .expect("count fits");
     assert_eq!(accumulator.count(), u64::MAX);
     assert_eq!(
-        accumulator.covariance::<SampleVariance>().expect("defined")[0][0].to_bits(),
+        accumulator
+            .covariance::<SampleVariance>()
+            .expect("defined")[0][0]
+            .to_bits(),
         0.0_f64.to_bits()
     );
     let before = accumulator;
