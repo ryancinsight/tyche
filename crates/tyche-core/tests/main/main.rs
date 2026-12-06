@@ -24,6 +24,7 @@ mod correlation_range;
 mod covariance_reference;
 mod discrete_sampling;
 mod layout_allocation;
+mod reliability_reference;
 mod sampling_laws;
 mod sobol_design;
 mod sobol_range;
