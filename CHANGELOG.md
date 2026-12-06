@@ -22,6 +22,8 @@
 
 ## Unreleased
 
+- [major] Route ensemble summaries through checked scalar moments; arithmetic failures now return CovarianceError instead of silently producing invalid summaries.
+
 - [minor] Add unscaled median absolute deviation for validated sorted samples without a deviation buffer.
 
 - [minor] Add checked scalar moments as a transparent width-one covariance facade, with explicit arithmetic failure and standard deviation policies.

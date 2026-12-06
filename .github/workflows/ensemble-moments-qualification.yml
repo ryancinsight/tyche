@@ -1,0 +1,40 @@
+name: Ensemble moments qualification
+
+on:
+  pull_request:
+    paths:
+      - crates/tyche-core/src/ensemble/view.rs
+      - crates/tyche-core/tests/main/study_contract.rs
+      - crates/tyche-core/examples/ensemble_moments_reference.rs
+      - .github/workflows/ensemble-moments-qualification.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ensemble-reference:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@a5f673d0ba8626c3977bb416a1612774bc82181b
+      - name: Qualify consumer migration and native comparison
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$(mktemp -d)"
+          red="$root/red"
+          git worktree add --detach "$red" 63013d74e6cec4eef8322a04602aef5fffa2c942
+          trap 'git worktree remove --force "$red"; rm -rf "$root"' EXIT
+          if (cd "$red" && CARGO_TARGET_DIR="$root/red-target" cargo test -p tyche-core --locked --all-features --test main study_contract::ensemble_) >"$root/red.log" 2>&1; then
+            echo "Unchecked predecessor unexpectedly passed" >&2
+            exit 1
+          fi
+          cat "$root/red.log"
+          grep -F 'error[E0308]' "$root/red.log"
+          cargo test -p tyche-core --locked --all-features --test main study_contract::ensemble_
+          cargo run --locked --release -p tyche-core --example ensemble_moments_reference
+          cargo run --locked -p tyche-uncertainty --example reproducible_study

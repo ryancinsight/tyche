@@ -23,3 +23,7 @@ Eunomia real scalar types. Run the self-checking comparison with
 It reports nine native timings per implementation for an identical alternating
 ±1 workload and actual state sizes. Hosted measurements are descriptive,
 not isolated-machine confidence intervals.
+
+## Ensemble consumer migration
+
+In 0.6.0, `Ensemble::moments()` returns `Result<CheckedMoments<T>, CovarianceError>` rather than the infallible accumulator with only an empty-input error. The caller must handle nonfinite data and arithmetic range failures; no observation is silently skipped. This reuses the existing covariance kernel with no second accumulation algorithm. The executable `ensemble_moments_reference` checks the certified NumAcc1 fixture and measures ordinary-range throughput. Bagging and sensitivity consumers are separate migration slices.

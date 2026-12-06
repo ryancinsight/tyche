@@ -1,6 +1,6 @@
 //! Zero-copy ensemble response view.
 
-use crate::statistics::{InsufficientSamples, Moments};
+use crate::statistics::{CheckedMoments, CovarianceError, InsufficientSamples};
 use eunomia::RealField;
 
 /// Borrowed scalar responses in logical-index order.
@@ -27,14 +27,17 @@ impl<'a, T: RealField> Ensemble<'a, T> {
     ///
     /// # Errors
     ///
-    /// Rejects an empty ensemble.
-    pub fn moments(self) -> Result<Moments<T>, InsufficientSamples> {
-        let mut moments = Moments::new();
+    /// Rejects empty input, nonfinite responses, count overflow or
+    /// unrepresentable centered arithmetic.
+    pub fn moments(self) -> Result<CheckedMoments<T>, CovarianceError> {
+        let mut moments = CheckedMoments::new();
         for &response in self.responses {
-            moments.update(response);
+            moments.update(response)?;
         }
         if moments.is_empty() {
-            Err(InsufficientSamples::new(1, 0))
+            Err(CovarianceError::InsufficientSamples(
+                InsufficientSamples::new(1, 0),
+            ))
         } else {
             Ok(moments)
         }
