@@ -22,6 +22,8 @@
 
 ## Unreleased (0.6.0 release candidate; publication pending)
 
+- [verification] Named milestone exits, independent bagging example and full bagging mutation run passed at reviewed candidate (8 caught, 4 unviable, no missed); retire six completed correctness/verification board entries with exact receipts. Remaining release gates are explicitly open.
+
 - [verification] Execute both named milestone exits and counter parity explicitly; freeze independent integer replay witnesses in the bagging example and rerun the existing bagging mutation workflow on package version changes. No production algorithm change.
 
 - [verification] Run positive and negative synthetic receipt fixtures in the release candidate gate; actual registry installation remains separate.
