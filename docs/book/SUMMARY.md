@@ -6,6 +6,7 @@
 - [2. Sobol Sequences](sobol.md)
 # Part II -- Statistics
 - [3. Online Moments](moments.md)
+  - [Checked Scalar Moments](checked_scalar_moments.md)
   - [Example: Moments](examples/moments.md)
 - [4. Sensitivity Screening](sensitivity.md)
 - [5. Bootstrap and Bagging](bootstrap_bagging.md)

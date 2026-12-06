@@ -20,7 +20,7 @@ pub enum OrderError {
     },
     /// The probability numerator exceeds the positive denominator.
     InvalidProbability,
-    /// The interquartile range exceeds the scalar's finite range.
+    /// A requested statistic has an intermediate or result outside the finite range.
     Unrepresentable,
 }
 
@@ -74,8 +74,9 @@ impl EmpiricalProbability {
 
 /// Nonempty, finite, nondecreasing borrowed observations.
 ///
-/// Construction validates in O(n) time. Queries use O(1) time and no
-/// allocation, and never mutate the input. Ties (including signed zeros)
+/// Construction validates in O(n) time. Rank, median and IQR queries use
+/// O(1) time; MAD uses O(n) time. Queries allocate no memory and never
+/// mutate the input. Ties (including signed zeros)
 /// remain in the supplied order; no observations are silently discarded.
 #[derive(Debug, Clone, Copy)]
 pub struct SortedSample<'a, T> {
