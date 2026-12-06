@@ -20,6 +20,8 @@
 - Scope: crates/tyche-core/src/statistics/; crates/tyche-core/tests/main/statistics_reference.rs; crates/tyche-core/examples/statistics_reference.rs.
 - Progress (2026-12-05): covariance candidate [#174](https://github.com/ryancinsight/tyche/pull/174) now stores first-observation-relative means. NIST NumAcc1 sample variance 1 regression failed on test-only `04fddd10a22cdcd464643b79156476b8812f4b66` ([red](https://github.com/ryancinsight/tyche/actions/runs/47575375715/job/145847368183)); corrected `fe95462a7d51536bcf5897f3e60e72a44fdf901d` passes all 83 tests and the executable oracle ([green verify](https://github.com/ryancinsight/tyche/actions/runs/47575479870/job/145847688752)), including all four scalar types, permutations and partition merge, zero heap allocations. State costs one extra scalar per coordinate. Merged as `712f8ee5fca97097810f302d03ec7c67d50b1aef` after [integration CI](https://github.com/ryancinsight/tyche/actions/runs/47589610524), 84 tests, 19 doctests and comparative hosted timings. Weighted/robust summaries, existing moments consolidation and consumer qualification remain outstanding.
 
+- Candidate scalar slice: checked width-one covariance facade with explicit fallible operations; NIST NumAcc1, four-scalar permutation and merge, allocation/layout and native comparative timing qualification pending. Legacy infallible `Moments` consumers still require migration; no statistical milestone closure.
+
 <a id="tyche-resample-001"></a>
 ## TYCHE-RESAMPLE-001 — Provider-owned quantile and resampling intervals [minor] — todo
 - priority: feature; milestone: M-study-schema; target: 0.7.0; basis: `fa50fbdfcb90e479c16cc9c594ee89dca2d290f7`.
