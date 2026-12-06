@@ -22,6 +22,8 @@
 
 ## Unreleased
 
+- [major] Saltelli Sobol updates use checked translated scalar moments and reject nonfinite or out-of-range rows transactionally; `OnlineEstimator::accumulate` now exposes a typed update error.
+
 - [major] Bagged prediction uses the shared checked translated mean step, with typed model/aggregation errors and no second-moment arithmetic.
 
 - [minor] Add checked batch population skewness and excess kurtosis with normalized shared moments.

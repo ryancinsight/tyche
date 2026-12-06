@@ -112,7 +112,7 @@ estimator.update_outputs(
     &[f_a0, f_a1],
     &[f_b0, f_b1],
     &[[f_a0_b0, f_a0_b1], [f_a1_b0, f_a1_b1]],
-);
+)?;
 let report = estimator.report()?;
 let first_order_by_output = report.first_order_by_output();
 ```
@@ -131,14 +131,14 @@ for row in rows {
     estimator.update(f(&a[row]), f(&b[row]), &[
         f(&a_with_b_column0),
         f(&a_with_b_column1),
-    ]);
+    ])?;
 }
 let report = estimator.report()?;
 let first_order = report.first_order();
 let total_order = report.total_order();
 ```
 
-The Sobol denominator uses the shared centered `Moments` accumulator: `N V`
+The Sobol denominator uses the shared translated `CheckedMoments` accumulator: `N V`
 is its centered sum of squares, without subtracting two large raw moments.
 This preserves nonzero influence in the exact balanced offset regressions.
 It does not promise arbitrary-offset bit invariance: the finite-sample
@@ -149,3 +149,11 @@ Total-order finalization divides once by `2 M2` when that denominator is finite.
 If doubling a finite `M2` overflows, it instead halves the numerator before
 dividing. This avoids rounding a tiny quotient twice while preserving finite
 centered sums near the top of the scalar range.
+
+As of the planned 0.6.0 release, Sobol updates return `Result<(), CovarianceError>`.
+A failed row leaves every output and the sample count unchanged. Nonfinite inputs
+identify the output coordinate; unrepresentable products or centered sums are
+rejected. Numerator underflow retains native rounding. The existing screening
+policy of zero indices for constant base responses is unchanged, not a claim
+that a mathematically undefined Sobol index equals zero. Correlation and Morris
+update contracts remain unchanged pending their own checked migrations.

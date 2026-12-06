@@ -1,0 +1,57 @@
+name: Sobol checked moments qualification
+
+on:
+  pull_request:
+    paths:
+      - crates/tyche-core/src/statistics/sensitivity/**
+      - crates/tyche-core/src/statistics/covariance.rs
+      - crates/tyche-core/tests/main/sobol*.rs
+      - crates/tyche-core/examples/sobol_checked_reference.rs
+      - .github/workflows/sobol-checked-qualification.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sobol-reference:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@a5f673d0ba8626c3977bb416a1612774bc82181b
+      - name: Native numerical predecessor and checked row regressions
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$(mktemp -d)"
+          red="$root/red"
+          git worktree add --detach "$red" 72e03804f4a267bc945399ed72a9d7fdcfe5b1e5
+          trap 'git worktree remove --force "$red"; rm -rf "$root"' EXIT
+          if (cd "$red" && CARGO_TARGET_DIR="$root/red-target" cargo test -p tyche-core --locked --all-features --test main sobol_checked_reference::) >"$root/red.log" 2>&1; then
+            echo "Old row contract unexpectedly compiled" >&2
+            exit 1
+          fi
+          cat "$root/red.log"
+          grep -E 'error\[E(0308|0599)\]' "$root/red.log"
+          # Adapt only the call-site error handling for the historical API;
+          # the numerical fixture and workload are otherwise identical.
+          sed 's/\.expect("finite row")//g' crates/tyche-core/examples/sobol_checked_reference.rs > "$red/crates/tyche-core/examples/sobol_checked_reference.rs"
+          (cd "$red" && CARGO_TARGET_DIR="$root/red-target" cargo build --locked -p tyche-core --example sobol_checked_reference)
+          if (cd "$red" && CARGO_TARGET_DIR="$root/red-target" cargo run --locked -p tyche-core --example sobol_checked_reference) >"$root/numerical-red.log" 2>&1; then
+            echo "Legacy denominator unexpectedly matched certified reference" >&2
+            exit 1
+          fi
+          cat "$root/numerical-red.log"
+          grep -F 'assertion `left == right` failed' "$root/numerical-red.log"
+          cargo test -p tyche-core --locked --all-features --test main sobol_checked_reference::
+          cargo test -p tyche-core --locked --all-features --test main sobol_range::
+          cargo test -p tyche-core --locked --all-features --test main statistics_laws::
+          rustc -Vv
+          lscpu
+          echo "Checked candidate"
+          cargo run --locked --release -p tyche-core --example sobol_checked_reference
+          echo "Legacy predecessor"
+          (cd "$red" && CARGO_TARGET_DIR="$root/red-target" cargo run --locked --release -p tyche-core --example sobol_checked_reference -- --timing-only)

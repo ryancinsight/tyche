@@ -53,7 +53,10 @@ impl<T: RealField, const PARAMETERS: usize, const OUTPUTS: usize>
     /// independent correlation statistics for every model output without
     /// allocating per observation.
     pub fn update_outputs(&mut self, parameters: &[T; PARAMETERS], responses: &[T; OUTPUTS]) {
-        OnlineEstimator::accumulate(self, (parameters, responses));
+        match OnlineEstimator::accumulate(self, (parameters, responses)) {
+            Ok(()) => (),
+            Err(error) => match error {},
+        }
     }
 
     /// Produce squared Pearson indices.
@@ -70,6 +73,7 @@ impl<T: RealField, const PARAMETERS: usize, const OUTPUTS: usize>
     OnlineEstimator<T, PARAMETERS, OUTPUTS> for CorrelationScreening<T, PARAMETERS, OUTPUTS>
 {
     type Report = SensitivityReport<T, PARAMETERS, OUTPUTS>;
+    type UpdateError = core::convert::Infallible;
     type Observation<'a> = (&'a [T; PARAMETERS], &'a [T; OUTPUTS]);
     const MINIMUM_SAMPLES: u64 = 2;
 
@@ -77,7 +81,10 @@ impl<T: RealField, const PARAMETERS: usize, const OUTPUTS: usize>
         self.count
     }
 
-    fn accumulate(&mut self, (parameters, responses): Self::Observation<'_>) {
+    fn accumulate(
+        &mut self,
+        (parameters, responses): Self::Observation<'_>,
+    ) -> Result<(), Self::UpdateError> {
         self.count += 1;
         let count = self.count_as();
         let mut response_delta = [T::ZERO; OUTPUTS];
@@ -127,6 +134,7 @@ impl<T: RealField, const PARAMETERS: usize, const OUTPUTS: usize>
                 *co_moment += delta * after;
             }
         }
+        Ok(())
     }
 
     fn finish(self) -> Self::Report {

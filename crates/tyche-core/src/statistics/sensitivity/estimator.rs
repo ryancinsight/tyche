@@ -22,6 +22,9 @@ pub trait OnlineEstimator<T: RealField, const PARAMETERS: usize, const OUTPUTS: 
     /// Report produced from a fully accumulated estimator.
     type Report;
 
+    /// Error raised while accepting a row; infallible estimators use Infallible.
+    type UpdateError;
+
     /// One accumulation step, borrowing the caller's observation.
     type Observation<'a>;
 
@@ -32,7 +35,10 @@ pub trait OnlineEstimator<T: RealField, const PARAMETERS: usize, const OUTPUTS: 
     fn sample_count(&self) -> u64;
 
     /// Fold one observation into the accumulator.
-    fn accumulate(&mut self, observation: Self::Observation<'_>);
+    ///
+    /// # Errors
+    /// Returns the estimator's update error when a row cannot be accepted.
+    fn accumulate(&mut self, observation: Self::Observation<'_>) -> Result<(), Self::UpdateError>;
 
     /// Build the report from an already-validated accumulator.
     fn finish(self) -> Self::Report;
