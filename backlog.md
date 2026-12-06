@@ -26,6 +26,8 @@
 
 - Named M-statistics exit candidate: `statistics_reference::certified_moments_and_covariance` and executable `statistics_reference` cover certified scalar, literal frequency multiplicities, signed covariance, reliability weights and robust summaries through public APIs. Scalar `CheckedMoments::update_frequency` forwards to the shared covariance kernel. Native predecessor, production count-discard mutation, allocation and throughput qualification pending. Full milestone remains open (shape, legacy migration, consumer and release gates).
 
+- Multivariate reliability candidate: extend the shared weighted centered kernel to full covariance, retain scalar facade, independent signed covariance and dominant-weight fixtures; native qualification pending. No milestone closure.
+
 <a id="tyche-resample-001"></a>
 ## TYCHE-RESAMPLE-001 — Provider-owned quantile and resampling intervals [minor] — todo
 - priority: feature; milestone: M-study-schema; target: 0.7.0; basis: `fa50fbdfcb90e479c16cc9c594ee89dca2d290f7`.
@@ -189,4 +191,5 @@ MAD dedicated native evidence at `034deb9`: [qualification](https://github.com/r
 Population shape candidate: unadjusted skewness/excess kurtosis, normalized batch with shared checked mean/variance; independent rational references, conservative interval error analysis and binary32/64 permutation emulation. Native four-scalar, extreme-scale, allocation, raw-kurtosis mutation and comparative timing pending. No milestone closure.
 
 Ensemble consumer migration candidate: checked width-one moments replace the legacy infallible accumulator in Ensemble::moments; error contract intentionally changes at 0.6.0. Native four-scalar certified, invalid/overflow, allocation and legacy comparison pending. Bagging and sensitivity migrations remain open.
+
 

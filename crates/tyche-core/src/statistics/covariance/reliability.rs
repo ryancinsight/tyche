@@ -1,4 +1,4 @@
-//! Reliability-weighted scalar statistics using the shared centered kernel.
+//! Reliability-weighted statistics using the shared centered kernel.
 
 use core::fmt;
 use eunomia::RealField;
@@ -34,12 +34,12 @@ impl fmt::Display for ReliabilityError {
 
 impl core::error::Error for ReliabilityError {}
 
-/// Mergeable scalar moments for positive fixed relative reliability weights.
+/// Mergeable fixed-width covariance for positive fixed relative reliability weights.
 ///
 /// Unlike integer frequency weights, each update counts one observation.
-/// Population variance divides by total weight W; reliability variance
+/// Population covariance divides by total weight W; reliability covariance
 /// divides by W - sum(w²)/W, the unbiased denominator for independent
-/// observations with a common variance and fixed weights. It is not a
+/// observations with a common covariance matrix and fixed weights. It is not a
 /// universal correction for importance, survey or inverse-variance weights.
 /// Effective sample size is W²/sum(w²), a weight-concentration diagnostic,
 /// not an estimate of the number of independent observations.
@@ -50,20 +50,20 @@ impl core::error::Error for ReliabilityError {}
 /// operations leave state unchanged. No allocation or separate recurrence.
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[must_use]
-pub struct ReliabilityMoments<T> {
-    centered: Covariance<T, 1>,
+pub struct ReliabilityCovariance<T, const N: usize> {
+    centered: Covariance<T, N>,
     total_weight: T,
     denominator: T,
     normalized_squares: T,
 }
 
-impl<T: RealField> Default for ReliabilityMoments<T> {
+impl<T: RealField, const N: usize> Default for ReliabilityCovariance<T, N> {
     fn default() -> Self {
         Self::new()
     }
 }
 
-impl<T: RealField> ReliabilityMoments<T> {
+impl<T: RealField, const N: usize> ReliabilityCovariance<T, N> {
     /// Construct an empty accumulator.
     pub fn new() -> Self {
         Self {
@@ -90,12 +90,12 @@ impl<T: RealField> ReliabilityMoments<T> {
     ///
     /// # Errors
     /// Rejects invalid weights, nonfinite values and unrepresentable arithmetic.
-    pub fn update(&mut self, value: T, weight: T) -> Result<(), ReliabilityError> {
+    pub fn update(&mut self, observation: &[T; N], weight: T) -> Result<(), ReliabilityError> {
         if !weight.is_finite() || weight <= T::ZERO {
             return Err(ReliabilityError::InvalidWeight);
         }
         let mut singleton = Self::new();
-        singleton.centered.update(&[value])?;
+        singleton.centered.update(observation)?;
         singleton.total_weight = weight;
         singleton.normalized_squares = T::ONE;
         self.merge(singleton)
@@ -159,31 +159,31 @@ impl<T: RealField> ReliabilityMoments<T> {
         Ok(())
     }
 
-    /// Weighted mean.
+    /// Weighted mean vector.
     ///
     /// # Errors
     /// Rejects empty input.
-    pub fn mean(&self) -> Result<T, ReliabilityError> {
-        Ok(self.centered.mean()?[0])
+    pub fn mean(&self) -> Result<[T; N], ReliabilityError> {
+        Ok(self.centered.mean()?)
     }
 
-    /// Weighted population variance (divide by total weight).
+    /// Weighted population covariance (divide by total weight).
     ///
     /// # Errors
     /// Rejects empty input or unrepresentable output.
-    pub fn population_variance(&self) -> Result<T, ReliabilityError> {
-        self.variance(self.total_weight, 1)
+    pub fn population_covariance(&self) -> Result<[[T; N]; N], ReliabilityError> {
+        self.covariance(self.total_weight, 1)
     }
 
-    /// Reliability-corrected variance (divide by W - sum(w²)/W).
+    /// Reliability-corrected covariance (divide by W - sum(w²)/W).
     ///
     /// # Errors
     /// Rejects fewer than two observations or unrepresentable output.
-    pub fn reliability_variance(&self) -> Result<T, ReliabilityError> {
-        self.variance(self.denominator, 2)
+    pub fn reliability_covariance(&self) -> Result<[[T; N]; N], ReliabilityError> {
+        self.covariance(self.denominator, 2)
     }
 
-    fn variance(&self, denominator: T, minimum: u64) -> Result<T, ReliabilityError> {
+    fn covariance(&self, denominator: T, minimum: u64) -> Result<[[T; N]; N], ReliabilityError> {
         if self.count() < minimum {
             return Err(
                 CovarianceError::InsufficientSamples(InsufficientSamples::new(
@@ -193,10 +193,16 @@ impl<T: RealField> ReliabilityMoments<T> {
                 .into(),
             );
         }
-        let sum = self.centered.centered_products()[0][0];
-        let result = sum / denominator;
-        if !result.is_finite() || (result == T::ZERO && sum != T::ZERO) {
-            return Err(CovarianceError::Unrepresentable.into());
+        let mut result = [[T::ZERO; N]; N];
+        for (row, sums) in self.centered.centered_products().iter().enumerate() {
+            for (col, &sum) in sums.iter().enumerate().skip(row) {
+                let value = sum / denominator;
+                if !value.is_finite() || (value == T::ZERO && sum != T::ZERO) {
+                    return Err(CovarianceError::Unrepresentable.into());
+                }
+                result[row][col] = value;
+                result[col][row] = value;
+            }
         }
         Ok(result)
     }
@@ -216,5 +222,87 @@ impl<T: RealField> ReliabilityMoments<T> {
             return Err(CovarianceError::Unrepresentable.into());
         }
         Ok(result)
+    }
+}
+
+/// Scalar facade over width-one reliability covariance.
+///
+/// Preserves the scalar API and weight semantics without a second
+/// accumulation algorithm or additional state.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[must_use]
+#[repr(transparent)]
+pub struct ReliabilityMoments<T>(ReliabilityCovariance<T, 1>);
+
+impl<T: RealField> Default for ReliabilityMoments<T> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl<T: RealField> ReliabilityMoments<T> {
+    /// Construct an empty accumulator.
+    pub fn new() -> Self {
+        Self(ReliabilityCovariance::new())
+    }
+
+    /// Accepted observation count (not sum of weights).
+    #[must_use]
+    pub const fn count(&self) -> u64 {
+        self.0.count()
+    }
+
+    /// Sum of accepted weights.
+    #[must_use]
+    pub const fn total_weight(&self) -> T {
+        self.0.total_weight()
+    }
+
+    /// Add one scalar and its positive, finite weight.
+    ///
+    /// # Errors
+    /// Rejects invalid weights, nonfinite input or unrepresentable arithmetic.
+    pub fn update(&mut self, value: T, weight: T) -> Result<(), ReliabilityError> {
+        self.0.update(&[value], weight)
+    }
+
+    /// Merge two independently accumulated partitions.
+    ///
+    /// # Errors
+    /// Rejects count overflow or unrepresentable arithmetic transactionally.
+    pub fn merge(&mut self, other: Self) -> Result<(), ReliabilityError> {
+        self.0.merge(other.0)
+    }
+
+    /// Weighted mean.
+    ///
+    /// # Errors
+    /// Rejects empty input.
+    pub fn mean(&self) -> Result<T, ReliabilityError> {
+        self.0.mean().map(|[value]| value)
+    }
+
+    /// Weighted population variance.
+    ///
+    /// # Errors
+    /// Rejects empty input or unrepresentable output.
+    pub fn population_variance(&self) -> Result<T, ReliabilityError> {
+        self.0.population_covariance().map(|[[value]]| value)
+    }
+
+    /// Reliability-corrected variance for fixed relative weights.
+    ///
+    /// # Errors
+    /// Rejects fewer than two observations or unrepresentable output.
+    pub fn reliability_variance(&self) -> Result<T, ReliabilityError> {
+        self.0.reliability_covariance().map(|[[value]]| value)
+    }
+
+    /// Kish effective sample size; not an independence diagnostic.
+    ///
+    /// # Errors
+    /// Rejects empty input or unrepresentable output.
+    pub fn effective_sample_size(&self) -> Result<T, ReliabilityError> {
+        self.0.effective_sample_size()
     }
 }

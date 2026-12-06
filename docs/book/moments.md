@@ -147,3 +147,17 @@ Run `cargo run --locked --release -p tyche-core --example order_reference`
 for the exact rational witness and reusable-view timing.
 
 Run `cargo run --locked --release -p tyche-core --example mad_reference` for an independent sorted-scratch comparison and measured state/throughput evidence.
+
+### Multivariate reliability covariance
+
+`ReliabilityCovariance<T, N>` extends the fixed-weight denominator to
+paired vectors using the same centered-product recurrence. Population
+covariance divides every entry by W, corrected covariance by
+D = W - sum(w²)/W. The scalar `ReliabilityMoments` is a transparent
+width-one facade over this implementation. With x=(1,4,7), y=(2,5,0),
+weights=(1,2,3), the mean is (5,2) and population covariance is
+[[5,-3],[-3,5]]. The corrected matrix is 18/11 times that matrix.
+No allocation is required; matrix state and transactional scratch are O(N²).
+Weights are fixed relative reliability weights, not arbitrary survey or
+importance weights. The covariance carries products of coordinate units;
+this API does not itself impose dimensional typing.
