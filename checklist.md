@@ -200,3 +200,5 @@ The mutation workflow is also callable by the release workflow, so the existing 
 ### 0.7.0 integration candidate (not a release)
 
 Integrated frozen 0.6 candidate `344f8e84d8164725a0aed7b1a3759bcfd9a328c9`, bootstrap #206 `997936420a1b2e2f006d2de73b77e5125da238a6` and archive #207 `0cba37f56b725910e4634ffa1988f342b5472ed0`. Core manifest, lock and publication cohort 0.7.0; private adapters remain 0.4.0. Both named 0.7 exits, adapter recovery, package/archive and independent external interval witness run on the combined candidate. Registry comparison must rerun after 0.6.0 is published. No publication or full milestone closure claimed.
+
+- 0.7 integrated paired-statistic candidate: caller-owned `Bootstrap::evaluate_into`, exact replicate address preflight, paired row sampling and prefix failure. Independent seed-17 integer oracle, reverse partition replay and allocation witness. Native qualification pending; stratified/block, BCa and coverage not claimed.

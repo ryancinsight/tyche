@@ -29,7 +29,7 @@ pub use ensemble::{
     StudyModel, TrainableModel,
 };
 pub use sampling::{
-    Bootstrap, BootstrapError, Categorical, CategoryCount, CategoryIndex, Counter, Design,
+    Bootstrap, BootstrapError, BootstrapEvaluationError, Categorical, CategoryCount, CategoryIndex, Counter, Design,
     DigitalShift, DiscreteImportance, DiscreteWeights, ImportanceError, ImportanceSample,
     LatinHypercube, RuntimeSampleError, RuntimeSobol, SampleIndexError, SampleScalar, Seed, Sobol,
     SobolDimensionError, SobolDimensions, SobolRange, SobolRangeError, SobolScramble, SplitMix64,

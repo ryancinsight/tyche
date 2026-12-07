@@ -25,3 +25,5 @@ returns typed errors for nonfinite or unrepresentable endpoints. All
 arithmetic uses the selected native scalar.
 
 Run cargo run --locked -p tyche-core --example resampling_reference.
+
+`Bootstrap::evaluate_into` evaluates caller-selected statistics over borrowed observation rows and reusable index scratch. Paired rows are sampled together; no separate component draws. Output partitions preserve replicate addresses, and errors retain only the successful output prefix. This qualifies paired IID row resampling, not arbitrary temporal or stratified designs.

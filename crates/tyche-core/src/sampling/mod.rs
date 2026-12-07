@@ -20,4 +20,4 @@ pub use distribution::{
     Categorical, CategoryCount, CategoryIndex, DiscreteImportance, DiscreteWeights,
     ImportanceError, ImportanceSample, WeightError, WeightedCategorical,
 };
-pub use resampling::{Bootstrap, BootstrapError};
+pub use resampling::{Bootstrap, BootstrapError, BootstrapEvaluationError};

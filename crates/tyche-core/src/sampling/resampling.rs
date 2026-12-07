@@ -113,6 +113,57 @@ impl<A: StreamAlgorithm> Bootstrap<A> {
         }
         Ok(())
     }
+    /// Evaluate deterministic replicate statistics into caller-owned storage.
+    ///
+    /// A complete observation is the resampling unit. Represent paired or
+    /// multivariate observations as rows, and the same resample indices are
+    /// passed to the statistic for every coordinate. No new RNG or allocation
+    /// is introduced. Partition output into disjoint replicate ranges to
+    /// reproduce the same addresses independent of scheduling. The callback
+    /// is responsible for the estimator and for any allocations it performs.
+    ///
+    /// # Errors
+    /// Rejects an empty output, wrong source or scratch length, and replicate
+    /// address overflow before modifying either buffer. A failed or nonfinite
+    /// statistic leaves the preceding successful output prefix committed;
+    /// the failing slot and later slots stay unchanged. Scratch may contain
+    /// the failing replicate's indices.
+    pub fn evaluate_into<O, T: eunomia::RealField, E>(
+        self,
+        seed: Seed,
+        first_replicate: u64,
+        observations: &[O],
+        scratch: &mut [usize],
+        output: &mut [T],
+        mut statistic: impl FnMut(&[O], &[usize]) -> Result<T, E>,
+    ) -> Result<(), BootstrapEvaluationError<E>> {
+        if observations.len() != self.population_size() {
+            return Err(BootstrapEvaluationError::PopulationLength {
+                expected: self.population_size(),
+                actual: observations.len(),
+            });
+        }
+        if scratch.len() != self.resample_size() {
+            return Err(BootstrapEvaluationError::Design(BootstrapError::OutputLength {
+                expected: self.resample_size(),
+                actual: scratch.len(),
+            }));
+        }
+        let last = output.len().checked_sub(1).ok_or(BootstrapEvaluationError::EmptyOutput)?;
+        let last = u64::try_from(last).map_err(|_| BootstrapEvaluationError::ReplicateOverflow)?;
+        first_replicate.checked_add(last).ok_or(BootstrapEvaluationError::ReplicateOverflow)?;
+        for (offset, slot) in output.iter_mut().enumerate() {
+            let replicate = first_replicate + u64::try_from(offset).expect("validated replicate range");
+            self.fill_into(seed, replicate, scratch).map_err(BootstrapEvaluationError::Design)?;
+            let value = statistic(observations, scratch)
+                .map_err(|error| BootstrapEvaluationError::Statistic { replicate, error })?;
+            if !value.is_finite() {
+                return Err(BootstrapEvaluationError::NonFinite { replicate });
+            }
+            *slot = value;
+        }
+        Ok(())
+    }
 }
 
 /// A bootstrap design size or output contract failure.
@@ -165,3 +216,57 @@ impl fmt::Display for BootstrapError {
 }
 
 impl core::error::Error for BootstrapError {}
+
+/// Failure of a caller-owned bootstrap evaluation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum BootstrapEvaluationError<E> {
+    /// The observation slice does not match the design population.
+    PopulationLength {
+        /// Required population size.
+        expected: usize,
+        /// Supplied length.
+        actual: usize,
+    },
+    /// Invalid bootstrap scratch shape.
+    Design(BootstrapError),
+    /// No replicate output slots were supplied.
+    EmptyOutput,
+    /// The requested replicate range exceeds the counter address space.
+    ReplicateOverflow,
+    /// A statistic evaluation failed.
+    Statistic {
+        /// Address of the failing replicate.
+        replicate: u64,
+        /// Original estimator failure.
+        error: E,
+    },
+    /// The statistic returned a nonfinite result.
+    NonFinite {
+        /// Address of the failing replicate.
+        replicate: u64,
+    },
+}
+
+impl<E> fmt::Display for BootstrapEvaluationError<E> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::PopulationLength { expected, actual } => write!(formatter, "population length {actual}, expected {expected}"),
+            Self::Design(error) => fmt::Display::fmt(error, formatter),
+            Self::EmptyOutput => formatter.write_str("bootstrap evaluation output is empty"),
+            Self::ReplicateOverflow => formatter.write_str("bootstrap replicate range overflows"),
+            Self::Statistic { replicate, .. } => write!(formatter, "statistic failed at replicate {replicate}"),
+            Self::NonFinite { replicate } => write!(formatter, "nonfinite statistic at replicate {replicate}"),
+        }
+    }
+}
+
+impl<E: core::error::Error + 'static> core::error::Error for BootstrapEvaluationError<E> {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+        match self {
+            Self::Design(error) => Some(error),
+            Self::Statistic { error, .. } => Some(error),
+            _ => None,
+        }
+    }
+}
