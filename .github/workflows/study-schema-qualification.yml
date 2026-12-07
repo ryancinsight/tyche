@@ -26,6 +26,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@a5f673d0ba8626c3977bb416a1612774bc82181b
       - run: cargo test --locked -p tyche-consus --all-features --test archive_roundtrip
       - run: cargo test --locked -p tyche-consus --all-features --test study_provenance
+      - run: cargo test --locked -p tyche-consus --all-features --test study_covariance
       - run: cargo run --locked -p tyche-uncertainty --example study_schema
       - name: Declared byte budget predecessor and boundary mutation
         if: runner.os == 'Linux'
@@ -98,3 +99,40 @@ jobs:
           grep -F 'test provenance_rejects_malformed_and_preserves_destination ... FAILED' "$root/mutant.log"
           git -C "$mutant" restore crates/tyche-consus/src/provenance.rs
           (cd "$mutant" && CARGO_TARGET_DIR="$root/target" cargo test --locked -p tyche-consus --test study_provenance)
+
+      - name: Covariance predecessor and negative-diagonal mutation
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$(mktemp -d)"
+          red="$root/red"
+          mutant="$root/mutant"
+          git worktree add --detach "$red" 31bb5512cc499fae03bc524bf91af835cba88b9e
+          git worktree add --detach "$mutant" HEAD
+          trap 'git worktree remove --force "$red"; git worktree remove --force "$mutant"; rm -rf "$root"' EXIT
+          cp crates/tyche-consus/tests/study_covariance.rs "$red/crates/tyche-consus/tests/"
+          if (cd "$red" && CARGO_TARGET_DIR="$root/target" cargo test --locked -p tyche-consus --test study_covariance) >"$root/red.log" 2>&1; then
+            echo "Predecessor unexpectedly accepted covariance metadata" >&2
+            exit 1
+          fi
+          cat "$root/red.log"
+          grep -F 'unresolved import' "$root/red.log"
+          grep -F 'StudyCovariance' "$root/red.log"
+          python3 - "$mutant" <<'PY'
+          import pathlib, sys
+          path = pathlib.Path(sys.argv[1]) / "crates/tyche-consus/src/covariance.rs"
+          source = path.read_text()
+          old = "value < 0.0"
+          assert source.count(old) == 1
+          path.write_text(source.replace(old, "value < -1.0"))
+          PY
+          if (cd "$mutant" && CARGO_TARGET_DIR="$root/target" cargo test --locked -p tyche-consus --test study_covariance covariance_rejects_invalid_shape_and_values_atomically) >"$root/mutant.log" 2>&1; then
+            echo "Negative-diagonal mutant unexpectedly passed" >&2
+            exit 1
+          fi
+          cat "$root/mutant.log"
+          grep -F 'test covariance_rejects_invalid_shape_and_values_atomically ... FAILED' "$root/mutant.log"
+          git -C "$mutant" restore crates/tyche-consus/src/covariance.rs
+          (cd "$mutant" && CARGO_TARGET_DIR="$root/target" cargo test --locked -p tyche-consus --test study_covariance)
+          cargo run --release --locked -p tyche-consus --example study_covariance

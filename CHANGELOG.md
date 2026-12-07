@@ -22,6 +22,8 @@
 
 ## Unreleased
 
+- [minor] Private Consus adapter: versioned packed covariance metadata with explicit interpretation, width, finite and nonnegative-diagonal validation; native qualification pending. No PSD, unit-conversion or full schema claim.
+
 - [minor] Private Consus adapter: add borrowed versioned study provenance codec for model, estimator and input-source identities/revisions, strict framing and exact buffer validation (three-platform native qualification and Linux predecessor/framing mutation passed at `9abde34`; units, distributions and covariance remain separate).
 - [security] Candidate lock updates serde_json to 1.0.157 for RUSTSEC-2026-0649 and -0650; exact-head audit pending.
 

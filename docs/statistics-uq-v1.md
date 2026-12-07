@@ -73,3 +73,8 @@ Version numbers below are core package targets; adapters keep independent versio
 - BIPM/JCGM [GUM JCGM 100:2008](https://doi.org/10.59161/JCGM100-2008E), [Monte Carlo JCGM 101:2008](https://doi.org/10.59161/JCGM101-2008), [multiple outputs JCGM 102:2011](https://doi.org/10.59161/JCGM102-2011), [measurement models GUM-6](https://doi.org/10.59161/JCGMGUM-6-2020), [2026 nonlinearity amendment](https://doi.org/10.59161/PPDI3267).
 - [NIST Statistical Reference Datasets](https://www.itl.nist.gov/div898/strd/general/howto.html), [SciPy statistical API](https://docs.scipy.org/doc/scipy/reference/stats.html), [Statsmodels documentation](https://www.statsmodels.org/stable/index.html), [R stats](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/00Index.html).
 - [Atlas ADR 0026](https://github.com/ryancinsight/atlas/blob/main/docs/adr/0026-tyche-uq-promotion.md), [local release ADR](adr/0006-release-scope-1-0.md). Review source editions and example acceptance before claiming standards compliance.
+
+
+### 0.7 covariance wire increment (candidate)
+
+The private Consus adapter records a symmetric binary64 covariance section as `TYCHCOVR`, little-endian version u32, interpretation u32 (model=1, population=2, sample=3), input width u64, then row-major lower triangle including diagonal. Input width is matched to the archive header. The codec does not compute covariance, infer coordinate units, validate PSD, or certify a model. Entries are in archived coordinate products; affine offsets must not be applied to covariance. Aequitas owns unit/dimension semantics, and a complete metadata envelope with validated distribution and unit sections is still required before release. Native and mutation qualification pending.
