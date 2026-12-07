@@ -174,6 +174,39 @@ fn bagged_prediction_is_the_member_mean_and_reuses_fitted_state_for_every_scalar
 }
 
 #[test]
+fn member_predictions_equal_the_independent_products_for_every_scalar() {
+    fn reference<T: RealField>() {
+        use tyche_core::CheckedMean;
+        let design = Bootstrap::<SplitMix64>::new(ORDINATES.len(), ORDINATES.len())
+            .expect("positive sizes");
+        let model = OriginLine::default();
+        let bagged = Bagging::new(design, NonZeroU32::new(MEMBERS).expect("positive"))
+            .fit::<_, T>(&model, SEED, &observations::<T>())
+            .expect("valid fit");
+        for input in INPUTS.map(T::from_integer) {
+            let mut expected_mean = CheckedMean::new();
+            let ((), allocations) = mnemosyne::counting::measure(|| {
+                let mut members = bagged.member_predictions(&input);
+                assert_eq!(members.len(), usize::try_from(MEMBERS).expect("small"));
+                for replicate in 0..u64::from(MEMBERS) {
+                    let expected = oracle_slope::<T>(design, replicate) * input;
+                    assert_eq!(members.next(), Some(Ok(expected)));
+                    expected_mean.update(expected).expect("finite");
+                }
+                assert!(members.next().is_none());
+            });
+            assert_eq!(allocations, mnemosyne::counting::AllocationDelta::default());
+            assert_eq!(bagged.predict(&input).expect("finite"), expected_mean.mean().expect("defined"));
+        }
+        assert_eq!(model.fits.get(), usize::try_from(MEMBERS).expect("small"));
+    }
+    reference::<f32>();
+    reference::<f64>();
+    reference::<F32>();
+    reference::<F64>();
+}
+
+#[test]
 fn aggregation_bound_rejects_a_previously_accepted_perturbation() {
     bagged_prediction_is_the_member_mean_and_reuses_fitted_state::<f32>(true);
     bagged_prediction_is_the_member_mean_and_reuses_fitted_state::<f64>(true);
@@ -424,6 +457,13 @@ fn prediction_failure_is_the_first_rejecting_member<T: RealField>() {
         let bagged = Bagging::new(design, NonZeroU32::new(MEMBERS).expect("positive"))
             .fit::<_, T>(&model, SEED, &[()])
             .expect("fitting never fails");
+        for (member, prediction) in bagged.member_predictions(&()).enumerate() {
+            if member < first_rejected {
+                assert_eq!(prediction, Ok(T::ONE));
+            } else {
+                assert_eq!(prediction, Err(Rejected { member }));
+            }
+        }
         let outcome = bagged.predict(&());
         if first_rejected == members {
             // All accepted predictions equal one, so the translated offsets
@@ -478,6 +518,10 @@ fn fitted_members_are_readable_for_a_target_without_real_field() {
         .map(|replicate| (0..4).map(|draw| design.at(SEED, replicate, draw)).sum())
         .collect();
     assert_eq!(bagged.fitted_members(), expected.as_slice());
+    let mut predictions = bagged.member_predictions(&());
+    assert_eq!(predictions.len(), expected.len());
+    assert!(matches!(predictions.next(), Some(Ok(Label))));
+    assert_eq!(predictions.count(), expected.len() - 1);
 }
 
 struct FixedPredictions<'a, T> {

@@ -92,6 +92,7 @@ jobs:
           cargo nextest run -p tyche-core --locked --all-features --test main -E 'test(=bagging::bagged_prediction_is_the_member_mean_and_reuses_fitted_state_for_every_scalar)'
           cargo nextest run -p tyche-core --locked --all-features --test main -E 'test(=statistics_reference::certified_moments_and_covariance)'
           cargo nextest run -p tyche-core --locked --all-features --test main -E 'test(=stream_vectors::counter_keys_are_injective_in_each_coordinate)'
+          cargo nextest run -p tyche-core --locked --all-features --test main -E 'test(=bagging::member_predictions_equal_the_independent_products_for_every_scalar)'
           cargo run --locked -p tyche-core --example book_bagging
           cargo run --locked -p tyche-core --example statistics_reference
       # Single-iteration smoke: the bench binary is a delivered target, so it

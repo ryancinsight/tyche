@@ -102,6 +102,21 @@ impl<M: TrainableModel<T>, T> BaggedModel<'_, M, T> {
     pub fn fitted_members(&self) -> &[M::Fitted] {
         &self.fitted
     }
+
+    /// Lazily predict from each retained member in replicate order.
+    ///
+    /// No refitting, allocation or numerical aggregation is performed here.
+    /// Each item preserves the corresponding model's prediction error;
+    /// the caller chooses whether to stop on an error or continue.
+    pub fn member_predictions<'a>(
+        &'a self,
+        input: &'a M::Input,
+    ) -> impl ExactSizeIterator<Item = Result<T, M::Error>> + 'a
+    where
+        T: 'a,
+    {
+        self.fitted.iter().map(move |fitted| self.model.predict(fitted, input))
+    }
 }
 
 impl<M: TrainableModel<T>, T: RealField> BaggedModel<'_, M, T> {
@@ -115,11 +130,8 @@ impl<M: TrainableModel<T>, T: RealField> BaggedModel<'_, M, T> {
     /// range of the translated mean recurrence.
     pub fn predict(&self, input: &M::Input) -> Result<T, BaggingPredictionError<M::Error>> {
         let mut mean = CheckedMean::new();
-        for fitted in &self.fitted {
-            let value = self
-                .model
-                .predict(fitted, input)
-                .map_err(BaggingPredictionError::Model)?;
+        for prediction in self.member_predictions(input) {
+            let value = prediction.map_err(BaggingPredictionError::Model)?;
             mean.update(value)
                 .map_err(BaggingPredictionError::Aggregation)?;
         }

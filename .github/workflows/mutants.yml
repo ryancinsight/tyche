@@ -4,6 +4,13 @@ on:
   schedule:
     - cron: '17 8 * * 1'
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - crates/tyche-core/src/ensemble/bagging.rs
+      - crates/tyche-core/tests/main/bagging.rs
+      - crates/tyche-core/Cargo.toml
+      - .github/workflows/mutants.yml
   pull_request:
     paths:
       - Cargo.toml
@@ -40,3 +47,7 @@ jobs:
       - name: List bagging mutation candidates
         run: cargo mutants --list --package tyche-core --file crates/tyche-core/src/ensemble/bagging.rs
       - run: cargo mutants --in-place --test-tool=nextest --package tyche-core --file crates/tyche-core/src/ensemble/bagging.rs
+      - name: Independent scratch mutation receipt
+        run: |
+          cargo mutants --in-place --test-tool=nextest --package tyche-core --file crates/tyche-core/src/ensemble/bagging.rs --output "${RUNNER_TEMP}/tyche-bagging-mutation"
+          test ! -s "${RUNNER_TEMP}/tyche-bagging-mutation/mutants.out/missed.txt"

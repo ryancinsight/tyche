@@ -179,3 +179,5 @@ Retire six completed open-board items (original acceptance text retained at [rev
 - Board ordering: previous candidate moved the complete retry block byte-for-byte to the first position; checked the old/new block equality and priority sequence before retiring the solved correctness item. There is no longer an open correctness block on this reviewed board; the ordering predicate was defined only while one exists.
 
 Keep mutation workflow item open until its remaining default-branch and scratch-directory evidence is satisfied. Keep statistical milestone, ladder review, ADR owner acceptance, isolated benchmark and installed-state gates open. Final source-to-registry consumer adoption and Atlas pin remain unqualified. No additional performance claim; native Rust ran on hosted CI, not the Atlas workstation.
+
+- 0.6 member-prediction candidate: ADR 0009 borrowing iterator and shared checked mean aggregation; named milestone exit, four-scalar independent slopes, nonnumeric target, ordered errors, zero-allocation and frozen example. Explicit scratch-output mutation test added; native results pending. Installed workstation and isolated timing remain separate gates.

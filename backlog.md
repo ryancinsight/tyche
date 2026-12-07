@@ -90,13 +90,13 @@
 - Next step: record the schema version header and the manifest-last write order in an ADR beside ADR 0001, then add the schema with the round-trip test.
 
 <a id="tyche-bagging-members-001"></a>
-## TYCHE-BAGGING-MEMBERS-001 — Iterate bagged member predictions [minor] — blocked
+## TYCHE-BAGGING-MEMBERS-001 — Iterate bagged member predictions [minor] — todo
 - priority: feature; milestone: M-uq-closure; needs: none (retained-state access qualified); basis: `5b97125517d174854a0da495e0d8422d5220ec55`.
 - Outcome: [ADR 0009](docs/adr/0009-retained-state-trainable-models.md) (Decision, Member predictions) adds to `BaggedModel` a borrowing iterator over each member's prediction for an input, in the unbounded impl block of TYCHE-BAGGING-BOUND-001, and `predict` (`bagging.rs:115-123`) becomes the mean over it.
-- Blocker: no exit check admits this feature. The M-uq-closure exit is the existing mean test (`backlog/milestones.md:3`), which passes at the base, and TYCHE-LADDER-001's judge verdict maps every open feature item to an exit check or deletes it as a non-goal. Re-open trigger: that verdict merged with an exit check naming this item; otherwise delete the item.
-- Acceptance: test `bagging::member_predictions_equal_the_independent_products_for_every_scalar` in `crates/tyche-core/tests/main/bagging.rs`, for `f32`, `f64`, `F32` and `F64`: the collected iterator `assert_eq!`s the vector of `slope * input` over the slopes `oracle_slope` derives from integer sums (`tests/main/bagging.rs:75`, as `:101-114` does), and `predict` `assert_eq!`s the `Moments` mean of that vector fed in replicate order. A doctest on the method `assert_eq!`s each yielded prediction against a value worked by hand. The test fails to compile at the base (no such method).
+- Progress: add a named M-uq-closure exit in the release candidate and implement the accepted ADR 0009 iterator. Native qualification and mutation results pending.
+- Acceptance: test `bagging::member_predictions_equal_the_independent_products_for_every_scalar` in `crates/tyche-core/tests/main/bagging.rs`, for `f32`, `f64`, `F32` and `F64`: the collected iterator `assert_eq!`s the vector of `slope * input` over the slopes `oracle_slope` derives from integer sums (`tests/main/bagging.rs:75`, as `:101-114` does), and `predict` `assert_eq!`s the `CheckedMean` mean of that vector fed in replicate order. The existing self-checking `book_bagging` example compares every yielded prediction with independently frozen integer resample sums. The test fails to compile at the base (no such method).
 - Scope: `crates/tyche-core/src/ensemble/bagging.rs`, `crates/tyche-core/tests/main/bagging.rs`, `CHANGELOG.md`.
-- Next step: after the re-open trigger, add the method, then the test and doctest.
+- Next step: verify exact-head nextest, nonnumeric target access, error ordering, zero allocation, example and full mutation suite; close only after qualification.
 
 <a id="tyche-ladder-001"></a>
 ## TYCHE-LADDER-001 — Qualify expanded milestone ladder [patch] — todo
