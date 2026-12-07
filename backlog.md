@@ -28,8 +28,6 @@
 
 - Multivariate reliability candidate: extend the shared weighted centered kernel to full covariance, retain scalar facade, independent signed covariance and dominant-weight fixtures; native qualification pending. No milestone closure.
 
-- Seeded finite-bootstrap coverage candidate: 1,024 external Python MT19937 four-observation Bernoulli(1/2) studies, 64 Tyche iid bootstrap replicates each, nominal 50% type-1 intervals. Conditional binomial rank oracle gives coverage probabilities 0.6626059856740729 and 0.8111883975102349 and central 99.9% hit-count bands [628,728] and [788,871]. Independent integer Mix13 replay predicts 681 and 840 hits; wrong reflected endpoint predicts 292 basic hits. Native run, allocation assertion, mutation and restoration pending. No universal coverage or RNG-independence claim; BCa and other models remain separately qualified.
-
 <a id="tyche-resample-001"></a>
 ## TYCHE-RESAMPLE-001 — Provider-owned quantile and resampling intervals [minor] — todo
 - priority: feature; milestone: M-study-schema; target: 0.7.0; basis: `fa50fbdfcb90e479c16cc9c594ee89dca2d290f7`.
@@ -45,6 +43,8 @@
 - Stratified slice: count-preserving contiguous strata, borrowed positive sizes and global draw ordinals with independent frozen vectors. Native allocation and draw-reset mutation qualification pending; BCa and structured metadata remain open.
 
 - BCa candidate: binary64 midrank bias and shared shape acceleration, Eunomia normal tail, exact rounded-probability rank, pole/degenerate rejection and independent enumerated SciPy oracle. Native qualification pending; scalar breadth and independent coverage remain open.
+
+- Seeded finite-bootstrap coverage candidate: 1,024 external Python MT19937 four-observation Bernoulli(1/2) studies, 64 Tyche iid bootstrap replicates each, nominal 50% type-1 intervals. Conditional binomial rank oracle gives coverage probabilities 0.6626059856740729 and 0.8111883975102349 and central 99.9% hit-count bands [628,728] and [788,871]. Independent integer Mix13 replay predicts 681 and 840 hits; wrong reflected endpoint predicts 292 basic hits. Native candidate `33bbf8c` passed all 12 resampling tests, exact hit counts 681/840, zero allocations, wrong-endpoint mutation rejection and restored test ([logs](https://github.com/ryancinsight/tyche/actions/runs/47774752820/job/146479251616)); strict CI stopped at rustfmt (corrected in combined candidate). No universal coverage or RNG-independence claim; BCa and other models remain separately qualified.
 
 <a id="tyche-prop-001"></a>
 ## TYCHE-PROP-001 — Dimension-aware covariance and Jacobian propagation [minor] — todo
@@ -99,7 +99,7 @@
 - Question: does Consus expose a flush or transaction contract yet? ADR 0001 records none. Method: read the Consus `Store` trait at the locked revision; a contract adds a durability item and leaves this one unchanged.
 - Next step: record the schema version header and the manifest-last write order in an ADR beside ADR 0001, then add the schema with the round-trip test.
 
-- Integrated 0.7 schema candidate: #207 fixed 72-byte manifest, independent CRC oracle, Consus-owned checksums, fresh exclusive namespace, ordered interruption tests and filesystem recovery. Declared aggregate payload-budget preflight added with exact 49/48-byte boundary and missing-first-payload witness; native predecessor and mutation qualification pending. Structured metadata and provider-level resource qualification remain open.
+- Integrated 0.7 schema candidate: #207 fixed 72-byte manifest, independent CRC oracle, Consus-owned checksums, fresh exclusive namespace, ordered interruption tests and filesystem recovery. Declared aggregate payload-budget preflight added with exact 49/48-byte boundary and missing-first-payload witness; native three-OS schema qualification passed at `aace78c`, including Linux predecessor and one-byte mutation/restoration ([logs](https://github.com/ryancinsight/tyche/actions/runs/47765772004/job/146450468573)). Structured metadata and provider-level resource qualification remain open.
 
 <a id="tyche-ladder-001"></a>
 ## TYCHE-LADDER-001 — Qualify expanded milestone ladder [patch] — todo
