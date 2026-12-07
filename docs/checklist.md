@@ -205,3 +205,5 @@ The mutation workflow is also callable by the release workflow, so the existing 
 - Scope: `crates/tyche-core/src/ensemble/bagging.rs`, `crates/tyche-core/tests/main/bagging.rs`, `CHANGELOG.md`.
 - Integrated-head requalification and consumer release adoption remain separate gates.
 - 0.7 schema candidate: fixed manifest, provider CRC-32, shape/replay validation and fresh exclusive prefix. Native evidence pending; no crash durability or full schema closure claimed.
+
+- 0.7 archive follow-up: three-OS targeted schema qualification passed for a976354 (run 47700717839); fixed formatting and added actual interrupted-write injection, independent filesystem reopen and no-copy key existence checks. Fresh verification pending.

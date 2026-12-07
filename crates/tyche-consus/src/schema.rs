@@ -225,10 +225,8 @@ impl<S: Store> ConsusArchive<'_, S> {
         let manifest = encode_manifest(header, payload)?;
         let keys = keys(prefix)?;
         for key in &keys {
-            match self.read(key) {
-                Ok(_) => return Err(StudyArchiveError::NamespaceOccupied),
-                Err(consus_core::Error::NotFound { .. }) => {}
-                Err(error) => return Err(error.into()),
+            if self.contains(key)? {
+                return Err(StudyArchiveError::NamespaceOccupied);
             }
         }
         for (key, bytes) in keys.iter().zip([

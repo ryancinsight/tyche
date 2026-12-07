@@ -15,6 +15,10 @@ impl<'store, S: Store> ConsusArchive<'store, S> {
     pub const fn new(store: &'store mut S) -> Self {
         Self { store }
     }
+
+    pub(crate) fn contains(&self, key: &ArtifactKey<'_>) -> Result<bool, consus_core::Error> {
+        self.store.contains(key.as_str())
+    }
 }
 
 impl<S: Store> ArtifactRead for ConsusArchive<'_, S> {
