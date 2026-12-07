@@ -199,3 +199,155 @@ fn study_schema_roundtrip_and_corruption() {
         .write_study(&prefix, header, payload)
         .expect("fresh");
 }
+
+#[test]
+fn interrupted_study_writes_never_expose_a_complete_manifest() {
+    use consus_zarr::Store;
+    use core::num::NonZeroU64;
+    use tyche_consus::{StudyArchiveError, StudyHeader, StudyPayload};
+    use tyche_core::{Seed, SplitMix64};
+
+    struct Interrupted {
+        inner: InMemoryStore,
+        remaining: usize,
+        written: Vec<String>,
+    }
+
+    impl Store for Interrupted {
+        fn get(&self, key: &str) -> consus_core::Result<Vec<u8>> {
+            self.inner.get(key)
+        }
+
+        fn set(&mut self, key: &str, value: &[u8]) -> consus_core::Result<()> {
+            if self.remaining == 0 {
+                // Inject an actual provider error before any write.
+                return self.inner.get("never-created").map(|_| ());
+            }
+            self.inner.set(key, value)?;
+            self.remaining -= 1;
+            self.written.push(key.to_owned());
+            Ok(())
+        }
+
+        fn delete(&mut self, key: &str) -> consus_core::Result<()> {
+            self.inner.delete(key)
+        }
+
+        fn list(&self, prefix: &str) -> consus_core::Result<Vec<String>> {
+            self.inner.list(prefix)
+        }
+
+        fn contains(&self, key: &str) -> consus_core::Result<bool> {
+            self.inner.contains(key)
+        }
+    }
+
+    let prefix = ArtifactKey::borrowed("study/interrupted").expect("valid");
+    let header = StudyHeader {
+        stream: SplitMix64::VERSION,
+        seed: Seed::new(42),
+        rows: NonZeroU64::MIN,
+        input_columns: NonZeroU64::MIN,
+        output_columns: NonZeroU64::MIN,
+    };
+    let input = 1.0_f64.to_le_bytes();
+    let response = 3.0_f64.to_le_bytes();
+    let payload = StudyPayload {
+        metadata: b"model=x*3",
+        inputs: &input,
+        responses: &response,
+    };
+    let order = [
+        "study/interrupted/metadata",
+        "study/interrupted/inputs",
+        "study/interrupted/responses",
+        "study/interrupted/manifest",
+    ];
+    for successful in 0..=4 {
+        let mut store = Interrupted {
+            inner: InMemoryStore::new(),
+            remaining: successful,
+            written: Vec::new(),
+        };
+        let result = ConsusArchive::new(&mut store).write_study(&prefix, header, payload);
+        assert_eq!(store.written, order[..successful]);
+        if successful == 4 {
+            result.expect("all writes completed");
+            let record = ConsusArchive::new(&mut store)
+                .read_study(&prefix)
+                .expect("complete");
+            assert_eq!(record.responses, response);
+        } else {
+            assert!(matches!(result, Err(StudyArchiveError::Provider(_))));
+            assert!(!store.contains(order[3]).expect("lookup"));
+            assert!(matches!(
+                ConsusArchive::new(&mut store).read_study(&prefix),
+                Err(StudyArchiveError::Provider(consus_core::Error::NotFound { .. }))
+            ));
+            if successful > 0 {
+                store.remaining = 4;
+                assert!(matches!(
+                    ConsusArchive::new(&mut store).write_study(&prefix, header, payload),
+                    Err(StudyArchiveError::NamespaceOccupied)
+                ));
+                assert_eq!(store.written, order[..successful]);
+            }
+        }
+    }
+}
+
+#[test]
+fn independent_reader_rejects_inconsistent_archive() {
+    use consus_zarr::FsStore;
+    use core::num::NonZeroU64;
+    use std::{fs, time::{SystemTime, UNIX_EPOCH}};
+    use tyche_consus::{StudyArchiveError, StudyHeader, StudyPayload};
+    use tyche_core::{Seed, SplitMix64};
+
+    let nonce = SystemTime::now().duration_since(UNIX_EPOCH).expect("clock").as_nanos();
+    let root = std::env::temp_dir().join(format!("tyche-schema-{}-{nonce}", std::process::id()));
+    fs::create_dir(&root).expect("unique directory");
+    let prefix = ArtifactKey::borrowed("study/schema").expect("valid");
+    let header = StudyHeader {
+        stream: SplitMix64::VERSION,
+        seed: Seed::new(42),
+        rows: NonZeroU64::new(2).expect("positive"),
+        input_columns: NonZeroU64::MIN,
+        output_columns: NonZeroU64::MIN,
+    };
+    let input = [1.0_f64.to_le_bytes(), 2.0_f64.to_le_bytes()].concat();
+    let responses = [3.0_f64.to_le_bytes(), 6.0_f64.to_le_bytes()].concat();
+    {
+        let mut store = FsStore::open(&root).expect("open writer");
+        ConsusArchive::new(&mut store).write_study(&prefix, header, StudyPayload {
+            metadata: b"model=x*3;unit=Pa",
+            inputs: &input,
+            responses: &responses,
+        }).expect("write");
+    }
+    // Read the physical files without the ConsusArchive parser.
+    let dir = root.join("study").join("schema");
+    let manifest = fs::read(dir.join("manifest")).expect("manifest");
+    assert_eq!(&manifest[..8], b"TYCHSTDY");
+    assert_eq!(manifest.len(), 72);
+    assert_eq!(&manifest[8..16], &[1, 0, 0, 0, 2, 0, 0, 0]);
+    assert_eq!(&manifest[68..72], &0xb172_fcc9_u32.to_le_bytes());
+    assert_eq!(fs::read(dir.join("metadata")).expect("metadata"), b"model=x*3;unit=Pa");
+    assert_eq!(fs::read(dir.join("inputs")).expect("inputs"), input);
+    assert_eq!(fs::read(dir.join("responses")).expect("responses"), responses);
+    {
+        let mut store = FsStore::open(&root).expect("reopen");
+        let record = ConsusArchive::new(&mut store).read_study(&prefix).expect("recover");
+        assert_eq!(record.header, header);
+        assert_eq!(record.responses, responses);
+    }
+    fs::write(dir.join("responses"), &input).expect("swap");
+    {
+        let mut store = FsStore::open(&root).expect("reopen corrupted archive");
+        assert!(matches!(
+            ConsusArchive::new(&mut store).read_study(&prefix),
+            Err(StudyArchiveError::ChecksumMismatch { artifact: "responses" })
+        ));
+    }
+    fs::remove_dir_all(&root).expect("cleanup");
+}

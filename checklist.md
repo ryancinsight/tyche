@@ -134,3 +134,5 @@ Sobol #196: reviewed integrated head `cfc323aee662841b403de4a488e35a9720f2788d`,
 - Public mean-only handoff candidate: expose the existing CheckedMean kernel (no new arithmetic or state), for Kwavers calibration summary, ensemble mean variance and history where requiring a representable second moment is incorrect. Four-scalar offset/large-range oracle, transactional invalid/range rejection and allocation/layout checks; native qualification pending. Actual Kwavers migration and release remain open.
 
 - 0.7 schema candidate: fixed manifest, provider CRC-32, shape/replay validation and fresh exclusive prefix. Native evidence pending; no crash durability or full schema closure claimed.
+
+- 0.7 archive follow-up: three-OS targeted schema qualification passed for a976354 (run 47700717839); fixed formatting and added actual interrupted-write injection, independent filesystem reopen and no-copy key existence checks. Fresh verification pending.
