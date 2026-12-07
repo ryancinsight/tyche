@@ -14,14 +14,28 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     for elapsed in &mut samples {
         let start = Instant::now();
         for _ in 0..4096 {
-            StudyCovariance::encode_into(StudyCovarianceKind::Model, width, black_box(&packed), &mut wire)?;
+            StudyCovariance::encode_into(
+                StudyCovarianceKind::Model,
+                width,
+                black_box(&packed),
+                &mut wire,
+            )?;
             let view = StudyCovariance::decode(black_box(&wire), width)?;
-            assert_eq!(black_box(view.entry(63, 0)).map(f64::to_bits), Some(1.0_f64.to_bits()));
+            assert_eq!(
+                black_box(view.entry(63, 0)).map(f64::to_bits),
+                Some(1.0_f64.to_bits())
+            );
         }
         *elapsed = start.elapsed().as_nanos();
     }
     samples.sort_unstable();
-    println!("width=64 packed_entries={entries} wire_bytes={} dense_payload_bytes=32768", wire.len());
-    println!("roundtrips=4096 ns_min={} ns_median={} ns_max={} samples={samples:?}", samples[0], samples[4], samples[8]);
+    println!(
+        "width=64 packed_entries={entries} wire_bytes={} dense_payload_bytes=32768",
+        wire.len()
+    );
+    println!(
+        "roundtrips=4096 ns_min={} ns_median={} ns_max={} samples={samples:?}",
+        samples[0], samples[4], samples[8]
+    );
     Ok(())
 }

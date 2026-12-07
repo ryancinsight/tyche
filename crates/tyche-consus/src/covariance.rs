@@ -43,9 +43,13 @@ impl fmt::Display for StudyCovarianceError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::InvalidFormat => formatter.write_str("invalid covariance framing"),
-            Self::UnsupportedVersion(version) => write!(formatter, "unsupported covariance schema {version}"),
+            Self::UnsupportedVersion(version) => {
+                write!(formatter, "unsupported covariance schema {version}")
+            }
             Self::UnknownKind(kind) => write!(formatter, "unknown covariance kind {kind}"),
-            Self::WidthMismatch => formatter.write_str("covariance width differs from input columns"),
+            Self::WidthMismatch => {
+                formatter.write_str("covariance width differs from input columns")
+            }
             Self::Length => formatter.write_str("invalid covariance length"),
             Self::NonFinite => formatter.write_str("nonfinite covariance entry"),
             Self::NegativeVariance => formatter.write_str("negative covariance diagonal"),
@@ -166,13 +170,17 @@ impl<'a> StudyCovariance<'a> {
             return Err(StudyCovarianceError::InvalidFormat);
         }
         let version = u32::from_le_bytes(
-            header[8..12].try_into().map_err(|_| StudyCovarianceError::InvalidFormat)?,
+            header[8..12]
+                .try_into()
+                .map_err(|_| StudyCovarianceError::InvalidFormat)?,
         );
         if version != VERSION {
             return Err(StudyCovarianceError::UnsupportedVersion(version));
         }
         let kind = match u32::from_le_bytes(
-            header[12..16].try_into().map_err(|_| StudyCovarianceError::InvalidFormat)?,
+            header[12..16]
+                .try_into()
+                .map_err(|_| StudyCovarianceError::InvalidFormat)?,
         ) {
             1 => StudyCovarianceKind::Model,
             2 => StudyCovarianceKind::Population,
@@ -180,7 +188,9 @@ impl<'a> StudyCovariance<'a> {
             other => return Err(StudyCovarianceError::UnknownKind(other)),
         };
         let width = u64::from_le_bytes(
-            header[16..HEADER].try_into().map_err(|_| StudyCovarianceError::InvalidFormat)?,
+            header[16..HEADER]
+                .try_into()
+                .map_err(|_| StudyCovarianceError::InvalidFormat)?,
         );
         if width != expected_width.get() {
             return Err(StudyCovarianceError::WidthMismatch);
@@ -194,7 +204,11 @@ impl<'a> StudyCovariance<'a> {
             return Err(StudyCovarianceError::Length);
         }
         validate(width, entries.iter().copied().map(f64::from_le_bytes))?;
-        Ok(Self { kind, width, entries })
+        Ok(Self {
+            kind,
+            width,
+            entries,
+        })
     }
 
     /// Recorded covariance interpretation.

@@ -249,3 +249,6 @@
 - Exact-width Latin-hypercube counts and committed nextest time budgets.
 
 0.7 integration qualification follow-up: correct the strict Clippy failure in [native CI](https://github.com/ryancinsight/tyche/actions/runs/47741742556/job/146374253888) by traversing the prevalidated inclusive counter range directly (no conversion expect); cover the final u64 address and add exact two-observation Bernoulli coverage witnesses (6/16 vs 0/16 at p=1/4, reversed at p=3/4). Native qualification pending; no general coverage, performance or release claim. The 0.6 candidate remains unchanged.
+
+
+- Covariance qualification repair: exact head `e5c9e05` passed the Windows/macOS schema jobs and Linux unmutated tests, but strict formatting failed and the Linux negative-diagonal mutant reused the predecessor's build artifacts (unresolved imports, not a scientific red result). Apply rustfmt's exact reported changes and isolate red/mutant Cargo target directories for all three schema mutation lanes. Requalification pending; do not count the failed mutant as a pass.
