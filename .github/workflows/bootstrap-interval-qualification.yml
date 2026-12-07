@@ -7,6 +7,7 @@ on:
       - crates/tyche-core/src/sampling/**
       - crates/tyche-core/tests/main/resampling_reference.rs
       - crates/tyche-core/examples/resampling_reference.rs
+      - crates/tyche-core/examples/stratified_throughput.rs
       - .github/workflows/bootstrap-interval-qualification.yml
 
 permissions:
@@ -30,6 +31,9 @@ jobs:
           cargo test --locked -p tyche-core --test main resampling_reference::
           cargo run --locked -p tyche-core --example resampling_reference
           cargo check --locked -p tyche-core --no-default-features
+          rustc -Vv
+          lscpu
+          cargo run --locked --release -p tyche-core --example stratified_throughput
           root="$(mktemp -d)"
           red="$root/red"
           mutant="$root/mutant"

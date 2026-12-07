@@ -5,7 +5,7 @@ use core::{fmt, marker::PhantomData, num::NonZeroUsize};
 use super::counter::{BootstrapIndex, bounded_index};
 use super::{Seed, StreamAlgorithm};
 
-/// Resample independently within each contiguous stratum, with replacement.
+/// Resample within each contiguous stratum, with replacement.
 ///
 /// The source rows must be grouped in the supplied stratum order. Each
 /// stratum contributes its original number of observations. The caller

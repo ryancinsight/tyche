@@ -61,3 +61,8 @@ oracle gives [0,1,3,2,2,5]. State is a borrowed slice and total size;
 validation is O(strata), fill is O(total rows), no internal allocation.
 Record stratum order, sizes, seed and stream version; neither guaranteed
 coverage nor independence of distinct designs with identical seeds is claimed.
+
+The release-mode `stratified_throughput` example compares identical indices
+with explicit grouped `Bootstrap::at` calls, preallocates output outside the
+timed loops, and prints native state sizes and nine elapsed-time samples.
+Hosted timings are descriptive, not isolated-core confidence intervals.
