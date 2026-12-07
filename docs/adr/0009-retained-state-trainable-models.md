@@ -76,18 +76,18 @@ whole input matrix to a whole output matrix per call
   such statistics from each element's member predictions, at one `predict`
   call per element that a whole-array predictor cannot share. This is the
   weakest decision.
-- Member predictions (veto point 2): `BaggedModel` will expose each member's
+- Member predictions (veto point 2): `BaggedModel` exposes each member's
   prediction for an input as a borrowing iterator of `Result<T, M::Error>`,
   and `predict` stays the mean over it. The iterator allocates nothing, keeps
   each `Fitted` paired with the model that fitted it (the bag borrows that
   model, `bagging.rs:93`), and serves every reduction the consumer computes:
-  spread through the public `Moments` and the caller's variance policy,
+  spread through the public `CheckedMoments` and the caller's variance policy,
   weighted variance, quantiles and diversity. Whether the consumer keeps
   non-uniform weights under provider bagging is its owner's call.
 - Bound (veto point 3): `T: RealField` is required where a mean is formed, so
   `predict` keeps it and `Bagging::fit`, which forms none, stays unbounded.
   `fitted_members` and the member-prediction iterator read only retained
-  states and the model, so they will sit in an impl block without the bound
+  states and the model, so they sit in an impl block without the bound
   and every fitted bag is readable. The bound sits at the use site, not on
   `fit` or the definition, whose `M: TrainableModel<T>` only names `M::Fitted`
   (`bagging.rs:93`).
@@ -108,9 +108,9 @@ whole input matrix to a whole output matrix per call
   consumer policy, so the accumulation trait would have one implementor (no
   speculative seam), and `&mut [T]` adds a length contract, a typed error and
   per-slot storage.
-- `predict_moments` returning `Moments<T>`. Strongest for spread: it serves
+- `predict_moments` returning `CheckedMoments<T>`. Strongest for spread: it serves
   the unweighted spread, but not the consumer's weights or diversity, and it
-  equals the iterator folded into `Moments` in three lines, so it waits for a
+  equals the iterator folded into `CheckedMoments` in three lines, so it waits for a
   second consumer that repeats the fold. Leaving members to the consumer
   through `fitted_members` and `TrainableModel::predict` allows pairing a state
   with a model other than the one that fit it, and a `Vec<T>` of member
@@ -147,7 +147,7 @@ whole input matrix to a whole output matrix per call
   counter on a consumer's predictor showing more than one whole-array
   evaluation per member per bagged prediction also reopens it; none exists.
 - Member predictions: a second consumer folding the iterator into a spread
-  with `Moments` the same way reopens `predict_moments`; a consumer keeping
+  with `CheckedMoments` the same way reopens `predict_moments`; a consumer keeping
   weights (`update_weights` or `weights`, as the cited one can) reopens them.
 - `RealField` bound: an aggregation over a non-scalar `T` with a defined mean
   reopens the bound on `predict`.

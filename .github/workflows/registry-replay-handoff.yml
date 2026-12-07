@@ -8,6 +8,7 @@ on:
       - 'Cargo.toml'
       - 'Cargo.lock'
       - 'tests/consumer/replay_migration.rs'
+      - 'scripts/qualification/registry_receipt.py'
       - '.github/workflows/registry-replay-handoff.yml'
   workflow_dispatch:
 
@@ -28,6 +29,7 @@ jobs:
         run: |
           set -euo pipefail
           git rev-parse HEAD
+          checkout="$PWD"
           root="$(mktemp -d)"
           trap 'rm -rf "$root"' EXIT
           for version in 1 2; do
@@ -66,6 +68,9 @@ jobs:
           else:
               assert package["source"] is None
           PY
+              if [ "$version" = 1 ]; then
+                python3 "$checkout/scripts/qualification/registry_receipt.py" 0.5.0 "$CARGO_HOME"
+              fi
               cargo tree --locked
               cargo run --locked --release -- "$version"
               if cargo run --locked --release -- "$wrong" > mismatch.log 2>&1; then
