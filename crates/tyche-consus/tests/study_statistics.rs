@@ -144,7 +144,23 @@ fn statistical_archive_preflight_and_recovery() {
     assert_eq!(record.inputs, inputs);
     assert_eq!(record.responses, responses);
     assert_eq!(
-        record.statistics_metadata().expect("decode").covariance.entry(1, 0),
+        record
+            .statistics_metadata()
+            .expect("decode")
+            .covariance
+            .entry(1, 0),
         Some(-2.0)
     );
+    // Opaque legacy writes remain byte-preserving, but CRC validity alone
+    // must not imply that an unknown statistical schema can be interpreted.
+    let legacy = ArtifactKey::borrowed("study/legacy").expect("key");
+    archive
+        .write_study(&legacy, header, payload)
+        .expect("legacy write");
+    let legacy_record = archive.read_study(&legacy).expect("legacy read");
+    assert_eq!(legacy_record.metadata, malformed);
+    assert!(matches!(
+        legacy_record.statistics_metadata(),
+        Err(StudyStatisticsError::UnsupportedVersion(2))
+    ));
 }
