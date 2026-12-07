@@ -23,6 +23,18 @@ All boxes are intentionally open until evidence on an exact reviewed revision ex
 - The prior integrated candidate `56e519c` passed the [blocking comparison against actual registry 0.6.0](https://github.com/ryancinsight/tyche/actions/runs/47752479061/job/146408272377). Refresh on every release head.
 - Atlas #937 merged the 0.6.0 receipt; registry migrations Helios #253, CFDrs #624 and Kwavers #1635 are merged. This establishes the named 0.6.0 adoption slice, not all Atlas handoffs or 0.7.0 consumer qualification.
 
+- Exact head `f2833fb206e31cd69a0c78925ed48b583da73621`:
+  [native 167/167 and 22 doctests](https://github.com/ryancinsight/tyche/actions/runs/47907417091/job/146935532071),
+  [three-platform schema](https://github.com/ryancinsight/tyche/actions/runs/47907416219),
+  [expanded clean archive consumer](https://github.com/ryancinsight/tyche/actions/runs/47907417282/job/146935534701).
+  Supply chain failed on the private Aequitas dependency's implicit wildcard;
+  corrected to an exact version plus the existing revision, no policy change.
+  Physical revision and preflight mutants and exact 446/445 byte boundary
+  require fresh native evidence. Main `4e49496a2fac5b118a52d05fe91a1a411e95bed6`
+  passed [CI](https://github.com/ryancinsight/tyche/actions/runs/47902080056);
+  [fresh registry receipt](https://github.com/ryancinsight/tyche/actions/runs/47902080841/job/146919007621)
+  remains Core 0.6.0. No release acceptance or provider publication claimed.
+
 ## Capability gates
 
 - [ ] TYCHE-STAT-001: descriptive, weighted and covariance contracts and NIST StRD oracles; native precision and allocation evidence.
