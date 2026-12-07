@@ -172,11 +172,19 @@ impl<'a> StudyMarginals<'a> {
         if &header[..8] != MAGIC {
             return Err(StudyMarginalError::InvalidFormat);
         }
-        let version = u32::from_le_bytes(header[8..12].try_into().expect("fixed version"));
+        let version = u32::from_le_bytes(
+            header[8..12]
+                .try_into()
+                .map_err(|_| StudyMarginalError::InvalidFormat)?,
+        );
         if version != VERSION {
             return Err(StudyMarginalError::UnsupportedVersion(version));
         }
-        let width = u64::from_le_bytes(header[12..].try_into().expect("fixed width"));
+        let width = u64::from_le_bytes(
+            header[12..]
+                .try_into()
+                .map_err(|_| StudyMarginalError::InvalidFormat)?,
+        );
         if width != expected.get() {
             return Err(StudyMarginalError::WidthMismatch);
         }
