@@ -3,8 +3,9 @@
 use consus_zarr::InMemoryStore;
 use core::num::NonZeroU64;
 use tyche::{
-    ArtifactKey, ConsusArchive, Seed, SplitMix64, StudyCovariance, StudyCovarianceKind, StudyHeader,
-    StudyMarginal, StudyMarginals, StudyPayload, StudyProvenance, StudyStatisticsSections,
+    ArtifactKey, ConsusArchive, Seed, SplitMix64, StudyCovariance, StudyCovarianceKind,
+    StudyHeader, StudyMarginal, StudyMarginals, StudyPayload, StudyProvenance,
+    StudyStatisticsSections,
 };
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -67,7 +68,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     assert_eq!(statistics.provenance, provenance);
     assert_eq!(statistics.covariance.kind(), StudyCovarianceKind::Sample);
     assert_eq!(statistics.covariance.entry(0, 0), Some(0.5));
-    assert_eq!(statistics.marginals.entry(0), Some(StudyMarginal::Unspecified));
+    assert_eq!(
+        statistics.marginals.entry(0),
+        Some(StudyMarginal::Unspecified)
+    );
     assert_eq!(recovered.inputs, inputs);
     assert_eq!(recovered.responses, responses);
     Ok(())
