@@ -20,4 +20,6 @@ pub use marginals::{StudyMarginal, StudyMarginalError, StudyMarginals};
 
 pub use provenance::{StudyProvenance, StudyProvenanceError};
 pub use schema::{StudyArchiveError, StudyHeader, StudyPayload, StudyRecord};
-pub use statistics_metadata::{StudyStatisticsError, StudyStatisticsMetadata, StudyStatisticsSections};
+pub use statistics_metadata::{
+    StudyStatisticsError, StudyStatisticsMetadata, StudyStatisticsSections,
+};
