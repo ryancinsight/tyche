@@ -22,6 +22,8 @@
 
 ## Unreleased
 
+- [minor] Private Consus adapter: add borrowed versioned study provenance codec for model, estimator and input-source identities/revisions, strict framing and exact buffer validation (native qualification pending; units, distributions and covariance remain separate).
+
 - [verification] Add independent seeded finite-bootstrap percentile/basic coverage and reflected-endpoint mutation witnesses (native qualification pending).
 
 - [minor] Add count-preserving stratified bootstrap over borrowed positive stratum sizes, using global draw ordinals and the existing bounded sampler. (0.7.0 integration candidate; publication pending)
