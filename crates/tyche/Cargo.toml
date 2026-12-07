@@ -31,5 +31,12 @@ std = ["tyche-core/std"]
 moirai = ["std", "dep:tyche-moirai"]
 consus = ["std", "dep:tyche-consus"]
 
+[dev-dependencies]
+consus-zarr.workspace = true
+
+[[example]]
+name = "study_schema"
+required-features = ["consus"]
+
 [lints]
 workspace = true
