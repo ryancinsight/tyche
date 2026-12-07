@@ -89,6 +89,8 @@ jobs:
   # Separate clean runner: the publishing job's successful result alone does
   # not demonstrate an independently installable artifact.
   verify-registry:
+    env:
+      RUSTUP_TOOLCHAIN: "1.95.0"
     name: Verify published Core in a fresh consumer
     needs: publish-pending
     if: needs.publish-pending.result == 'success' && (github.event_name == 'push' || github.event_name == 'schedule')
