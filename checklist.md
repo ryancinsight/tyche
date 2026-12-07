@@ -17,9 +17,11 @@ All boxes are intentionally open until evidence on an exact reviewed revision ex
 
 ## 0.7.0 candidate increment
 
+- 2026-12-07: #212 merged as `b3e69da3f6b4e0cce53221177ab33ee66797f96c` following [exact-head CI](https://github.com/ryancinsight/tyche/actions/runs/47845393849) on `fe11f710c9fbfcab27a47130263a5c85a4ae73bf`: 130/130 workspace tests, 22 doctests, eight correlation smoke cases, cargo-deny advisories/bans/licenses/sources OK; registry rehearsal, replay and incoming/adapter workflows passed. This is a CI and private/dev lock correction, not a package release or isolated timing receipt. #208 retains the same serde_json 1.0.157 lock stanza and incorporates the smoke test; combined-head qualification pending. #209 is now closed in GitHub but its visible discussion contains no isolated 8/8 timing or actual Atlas installed-state receipt, or ADR 0007 owner acceptance; retain those standing gates until evidence is recorded.
+
 - Moving-block index design, independent replay and boundary fixtures, zero-allocation assertion and contiguity mutant: native execution pending; no coverage or performance claim.
 - The prior integrated candidate `56e519c` passed the [blocking comparison against actual registry 0.6.0](https://github.com/ryancinsight/tyche/actions/runs/47752479061/job/146408272377). Refresh on every release head.
-- Atlas #937 merged the 0.6.0 receipt; consumer registry adoption PRs remain open pending fresh exact-head checks; no full handoff claim.
+- Atlas #937 merged the 0.6.0 receipt; registry migrations Helios #253, CFDrs #624 and Kwavers #1635 are merged. This establishes the named 0.6.0 adoption slice, not all Atlas handoffs or 0.7.0 consumer qualification.
 
 ## Capability gates
 

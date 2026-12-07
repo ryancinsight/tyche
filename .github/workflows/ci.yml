@@ -102,6 +102,7 @@ jobs:
       # Single-iteration smoke: the bench binary is a delivered target, so it
       # must compile and execute every case. Timing runs are local.
       - run: cargo bench -p tyche-core --bench counter_sampling -- --test
+      - run: cargo bench --locked -p tyche-core --bench correlation_report -- --test
 
   supply-chain:
     runs-on: ubuntu-latest
