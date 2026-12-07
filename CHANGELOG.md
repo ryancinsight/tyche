@@ -23,6 +23,7 @@
 ## Unreleased
 
 - [minor] Add binary64 BCa interval with midrank ties, shared jackknife shape, exact rational ranks for zero adjustment and explicit degenerate-adjustment rejection (qualification pending).
+- [verification/performance] Exhaust finite Bernoulli BCa coverage and refusals; terminate converged normal inversion without changing predecessor bits (native qualification pending).
 
 - [verification] Add independent seeded finite-bootstrap percentile/basic coverage and reflected-endpoint mutation witnesses (native qualification pending).
 
