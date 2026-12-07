@@ -1,0 +1,48 @@
+# Study archive schema 1 (candidate)
+
+Tyche defines the logical study record, Consus owns storage and CRC-32.
+A fresh exclusively owned prefix receives metadata, input and response
+payloads, followed by a fixed-size manifest. Existing keys (including
+partial writes) are rejected. The caller must ensure exclusive access:
+this is not atomic create-if-absent or crash durability.
+
+All manifest fields are little endian. Offsets are bytes.
+
+| Offset | Field | Size |
+| --- | --- | --- |
+| 0 | ASCII TYCHSTDY | 8 |
+| 8 | Schema version = 1 | 4 |
+| 12 | Nonzero stream version | 4 |
+| 16 | Seed | 8 |
+| 24 | Positive row count | 8 |
+| 32 | Positive input width | 8 |
+| 40 | Positive response width | 8 |
+| 48 | Metadata byte count | 8 |
+| 56 | Metadata CRC-32 | 4 |
+| 60 | Inputs CRC-32 | 4 |
+| 64 | Responses CRC-32 | 4 |
+| 68 | CRC-32 of bytes 0 through 67 | 4 |
+
+Arrays are contiguous row-major little-endian binary64 bit patterns.
+Exact shape and byte lengths are validated with checked integer arithmetic.
+Metadata is opaque in this increment: structured distributions, units,
+covariance, model identity and estimator provenance remain subsequent
+schema work. Unknown stream versions can be recovered, not necessarily
+executed. No interpretation or canonicalization of NaN or signed zero
+is performed. CRC-32 is accidental-corruption detection, not cryptographic
+authentication or a proof against collisions. Swapping differing arrays
+with distinct CRCs fails even when lengths agree.
+
+The reader checks the manifest first, then the three expected keys. A
+missing manifest or payload, unsupported version, incorrect length or
+checksum fails. Store calls may allocate provider-owned vectors; the
+writer borrows byte slices and does not make a second payload copy.
+The reader takes ownership of those vectors. No unbounded allocation is
+performed from a claimed manifest length alone; provider read limits are
+still provider-owned.
+
+Run `cargo test --locked -p tyche-consus --test archive_roundtrip study_schema_roundtrip_and_corruption`
+and `cargo run --locked -p tyche-uncertainty --example study_schema`.
+This is a first format slice, not closure of TYCHE-005. Next: structured
+metadata, a filesystem reopen/independent reader, interrupted-write
+negative controls, resource bounds and cross-platform qualification.
