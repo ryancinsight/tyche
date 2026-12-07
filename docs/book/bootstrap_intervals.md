@@ -66,3 +66,7 @@ The release-mode `stratified_throughput` example compares identical indices
 with explicit grouped `Bootstrap::at` calls, preallocates output outside the
 timed loops, and prints native state sizes and nine elapsed-time samples.
 Hosted timings are descriptive, not isolated-core confidence intervals.
+
+## Bias-corrected and accelerated interval (binary64)
+
+BCa takes sorted bootstrap statistics, the original estimate and leave-one-out jackknife estimates. The bias probability is (number below + half the number tied)/B. With population skewness g of the jackknife values, acceleration a = -g/(6 sqrt(n)); z0 is the standard-normal inverse CDF of the bias probability. Each nominal z is adjusted through Phi(z0 + (z0+z)/(1-a(z0+z))). Tyche reuses Eunomia erfc, shared sample shape, and exact type-1 rank selection of the rounded binary64 probability. It refuses degenerate bias, constant jackknife, pole crossings and saturated tail probabilities; no arbitrary clipping or guaranteed coverage. This first slice is f64 only. Independent SciPy 1.17 oracle enumerates 256 ordered means of [1,2,4,8], giving z0=0.0784124127331122, a=0.054733977874974894, adjusted probabilities [0.05181969691729895,0.9911722849290548], ranks 14/254 and interval [1.75,7].

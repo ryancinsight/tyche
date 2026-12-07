@@ -64,6 +64,10 @@ impl EmpiricalProbability {
         })
     }
 
+    pub(crate) fn as_binary64(self) -> f64 {
+        super::count_as::<f64>(self.numerator) / super::count_as::<f64>(self.denominator.get())
+    }
+
     fn index(self, len: usize) -> usize {
         let count = u64::try_from(len).expect("supported pointer width");
         let rank = (u128::from(count) * u128::from(self.numerator))
@@ -122,6 +126,31 @@ impl<'a, T: RealField> SortedSample<'a, T> {
     #[must_use]
     pub fn empirical_quantile(self, probability: EmpiricalProbability) -> T {
         self.values[probability.index(self.values.len())]
+    }
+
+    // Exact inverse-CDF rank of a rounded IEEE binary64 probability.
+    // Product has at most 117 bits; very large denominator shifts imply rank one.
+    pub(crate) fn binary64_quantile(self, probability: f64) -> Result<T, OrderError> {
+        if !(0.0..=1.0).contains(&probability) {
+            return Err(OrderError::InvalidProbability);
+        }
+        let bits = probability.to_bits();
+        let exponent = u32::try_from((bits >> 52) & 0x7ff).expect("eleven bits");
+        let fraction = bits & ((1_u64 << 52) - 1);
+        let (significand, shift) = if exponent == 0 {
+            (fraction, 1074)
+        } else {
+            (fraction | (1_u64 << 52), 1075 - exponent)
+        };
+        let count = u64::try_from(self.values.len()).expect("supported pointer width");
+        let product = u128::from(count) * u128::from(significand);
+        let rank = if shift >= 128 {
+            u128::from(product != 0)
+        } else {
+            product.div_ceil(1_u128 << shift)
+        };
+        let index = usize::try_from(rank.saturating_sub(1)).expect("rank bounded by slice length");
+        Ok(self.values[index])
     }
 
     /// Conventional sample median: middle value or midpoint of the middle pair.

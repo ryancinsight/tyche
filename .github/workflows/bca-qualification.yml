@@ -1,0 +1,58 @@
+name: BCa qualification
+
+on:
+  pull_request:
+    paths:
+      - crates/tyche-core/src/uncertainty/**
+      - crates/tyche-core/src/statistics/order.rs
+      - crates/tyche-core/tests/main/bca_reference.rs
+      - .github/workflows/bca-qualification.yml
+
+permissions:
+  contents: read
+
+jobs:
+  bca-reference:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: dtolnay/rust-toolchain@a5f673d0ba8626c3977bb416a1612774bc82181b
+      - name: BCa oracle and acceleration-sign mutation
+        shell: bash
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD
+          cargo test --locked -p tyche-core --test main bca_reference::
+          cargo check --locked -p tyche-core --no-default-features
+          root="$(mktemp -d)"
+          red="$root/red"
+          mutant="$root/mutant"
+          git worktree add --detach "$red" 57f2b7464d2fd274576f73994e1476d557532e67
+          git worktree add --detach "$mutant" HEAD
+          trap 'git worktree remove --force "$red"; git worktree remove --force "$mutant"; rm -rf "$root"' EXIT
+          cp crates/tyche-core/tests/main/{main.rs,bca_reference.rs} "$red/crates/tyche-core/tests/main/"
+          if (cd "$red" && CARGO_TARGET_DIR="$root/red-target" cargo test --locked -p tyche-core --test main bca_reference::) >"$root/red.log" 2>&1; then
+            echo "Predecessor unexpectedly accepted BCa" >&2
+            exit 1
+          fi
+          cat "$root/red.log"
+          grep -F 'no method named' "$root/red.log"
+          grep -F 'bca' "$root/red.log"
+          python3 - "$mutant" <<'PY'
+          import pathlib, sys
+          path = pathlib.Path(sys.argv[1]) / "crates/tyche-core/src/uncertainty/bca.rs"
+          source = path.read_text()
+          old = "-shape.skewness()"
+          assert source.count(old) == 1
+          path.write_text(source.replace(old, "shape.skewness()"))
+          PY
+          if (cd "$mutant" && CARGO_TARGET_DIR="$root/mutant-target" cargo test --locked -p tyche-core --test main bca_reference::enumerated_bca_matches_independent_normal_adjustments -- --exact) >"$root/mutant.log" 2>&1; then
+            echo "Acceleration sign mutant unexpectedly passed" >&2
+            exit 1
+          fi
+          cat "$root/mutant.log"
+          grep -F 'test bca_reference::enumerated_bca_matches_independent_normal_adjustments ... FAILED' "$root/mutant.log"

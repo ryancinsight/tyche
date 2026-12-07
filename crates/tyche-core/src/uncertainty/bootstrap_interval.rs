@@ -3,7 +3,7 @@
 use core::{fmt, num::NonZeroU64};
 use eunomia::RealField;
 
-use crate::statistics::{EmpiricalProbability, OrderError, SortedSample};
+use crate::statistics::{EmpiricalProbability, OrderError, ShapeError, SortedSample};
 
 /// Failure to construct or evaluate a bootstrap interval.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -14,6 +14,14 @@ pub enum BootstrapIntervalError {
     Replicates(OrderError),
     /// A basic interval requires a finite original statistic.
     NonFiniteEstimate,
+    /// Fewer than three leave-one-out jackknife estimates.
+    InsufficientJackknife,
+    /// Undefined or unrepresentable jackknife shape.
+    Jackknife(ShapeError),
+    /// Bias probability is zero or one.
+    DegenerateBias,
+    /// BCa adjustment crosses a pole or saturates a probability endpoint.
+    SingularAdjustment,
     /// A reflected endpoint is outside the scalar's finite range.
     Unrepresentable,
 }
@@ -26,6 +34,10 @@ impl fmt::Display for BootstrapIntervalError {
             }
             Self::Replicates(error) => fmt::Display::fmt(error, formatter),
             Self::NonFiniteEstimate => formatter.write_str("original statistic is not finite"),
+            Self::InsufficientJackknife => formatter.write_str("BCa requires three jackknife estimates"),
+            Self::Jackknife(error) => fmt::Display::fmt(error, formatter),
+            Self::DegenerateBias => formatter.write_str("BCa bias probability is zero or one"),
+            Self::SingularAdjustment => formatter.write_str("BCa adjustment is singular or saturated"),
             Self::Unrepresentable => {
                 formatter.write_str("bootstrap interval endpoint out of range")
             }
@@ -46,6 +58,10 @@ pub struct BootstrapConfidenceInterval<T> {
 }
 
 impl<T: Copy> BootstrapConfidenceInterval<T> {
+    pub(super) const fn from_endpoints(lower: T, upper: T) -> Self {
+        Self { lower, upper }
+    }
+
     /// Lower endpoint.
     #[must_use]
     pub const fn lower(self) -> T {
@@ -70,7 +86,7 @@ impl<T: Copy> BootstrapConfidenceInterval<T> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[must_use]
 pub struct BootstrapIntervalPolicy {
-    lower: EmpiricalProbability,
+    pub(super) lower: EmpiricalProbability,
     upper: EmpiricalProbability,
 }
 

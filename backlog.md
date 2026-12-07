@@ -42,6 +42,8 @@
 
 - Stratified slice: count-preserving contiguous strata, borrowed positive sizes and global draw ordinals with independent frozen vectors. Native allocation and draw-reset mutation qualification pending; BCa and structured metadata remain open.
 
+- BCa candidate: binary64 midrank bias and shared shape acceleration, Eunomia normal tail, exact rounded-probability rank, pole/degenerate rejection and independent enumerated SciPy oracle. Native qualification pending; scalar breadth and independent coverage remain open.
+
 <a id="tyche-prop-001"></a>
 ## TYCHE-PROP-001 — Dimension-aware covariance and Jacobian propagation [minor] — todo
 - priority: feature; milestone: M-propagation; target: 0.8.0; basis: `fa50fbdfcb90e479c16cc9c594ee89dca2d290f7`.

@@ -220,3 +220,5 @@ Published source `976c85affbff0d66e8ade3184ca3d08e4eb31afa` (merged #205). [Trus
 Stratified bootstrap candidate: shared bounded-index kernel, independent integer vectors at replicates 0/1/2/u64::MAX, single-stratum replay, shape/overflow and allocation assertions; native execution and draw-reset mutation pending. Moving-block prior candidate `68f303c` dedicated native lane passed 9 tests and rejected the contiguity mutant ([logs](https://github.com/ryancinsight/tyche/actions/runs/47759994103/job/146431999599)); full CI failed formatting, corrected in this slice. No milestone closure.
 
 Stratified comparative timing instrument: identical global indices checked against explicit grouped Bootstrap::at calls at three replicate addresses, nine optimized samples per design, 524288 indices per sample; actual state and output sizes printed. Hosted timing is descriptive, not isolated-machine qualification. Native execution pending.
+
+- 0.7 BCa candidate: binary64 only, independent SciPy 1.17 exact-enumeration fixture and degenerate/endpoint tests, no allocation; native and coverage evidence pending.
