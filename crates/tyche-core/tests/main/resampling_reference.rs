@@ -397,7 +397,10 @@ fn stratified_bootstrap_preflight_and_single_stratum_replay() {
     type Stratified<'a> = StratifiedBootstrap<'a, SplitMix64>;
     assert_eq!(Stratified::new(&[]), Err(StratifiedError::EmptyStrata));
     let overflow = [NonZeroUsize::MAX, NonZeroUsize::MIN];
-    assert_eq!(Stratified::new(&overflow), Err(StratifiedError::SizeOverflow));
+    assert_eq!(
+        Stratified::new(&overflow),
+        Err(StratifiedError::SizeOverflow)
+    );
 
     let sizes = [NonZeroUsize::new(6).expect("positive")];
     let design = Stratified::new(&sizes).expect("valid");
