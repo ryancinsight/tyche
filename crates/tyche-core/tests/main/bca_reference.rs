@@ -1,4 +1,4 @@
-//! Independent enumerated binary64 BCa reference.
+//! Independent enumerated binary64 `BCa` reference.
 
 use core::num::NonZeroU64;
 use mnemosyne::counting::{AllocationDelta, measure};
