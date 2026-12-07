@@ -1,0 +1,27 @@
+name: Study schema qualification
+
+on:
+  pull_request:
+    paths:
+      - crates/tyche-consus/**
+      - crates/tyche/examples/study_schema.rs
+      - .github/workflows/study-schema-qualification.yml
+
+permissions:
+  contents: read
+
+jobs:
+  schema:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: dtolnay/rust-toolchain@a5f673d0ba8626c3977bb416a1612774bc82181b
+      - run: cargo test --locked -p tyche-consus --all-features --test archive_roundtrip
+      - run: cargo run --locked -p tyche-uncertainty --example study_schema
