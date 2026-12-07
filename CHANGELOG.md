@@ -22,7 +22,7 @@
 
 ## Unreleased
 
-- [minor] Private Consus adapter: add borrowed versioned study provenance codec for model, estimator and input-source identities/revisions, strict framing and exact buffer validation (native qualification pending; units, distributions and covariance remain separate).
+- [minor] Private Consus adapter: add borrowed versioned study provenance codec for model, estimator and input-source identities/revisions, strict framing and exact buffer validation (three-platform native qualification and Linux predecessor/framing mutation passed at `9abde34`; units, distributions and covariance remain separate).
 
 - [verification] Add independent seeded finite-bootstrap percentile/basic coverage and reflected-endpoint mutation witnesses (native qualification pending).
 
