@@ -24,6 +24,10 @@
 
 ## Unreleased
 
+- [minor] The private Consus adapter binds ordered input and response columns
+  to versioned Aequitas descriptors and records the exact provider revision.
+  Structured replay validates the schema before reading either array.
+
 - [verification] Extend the isolated release/archive consumer to cover paired replay, moving blocks, stratified last-address replay and the independent enumerated nonzero BCa oracle; prior exact-head structured recovery benchmark passed. Candidate requalification pending; no version change.
 
 - [minor] Private Consus adapter: opt-in statistical archive recovery validates metadata before numeric payload requests, preserving the opaque reader and declared byte budget. Independent predecessor and bypass mutation passed at 980f02d; add exact provider-returned byte and comparative recovery timing qualification. New measurements pending; no package version change.

@@ -101,6 +101,12 @@
 
 - Integrated 0.7 schema candidate: #207 fixed 72-byte manifest, independent CRC oracle, Consus-owned checksums, fresh exclusive namespace, ordered interruption tests and filesystem recovery. Declared aggregate payload-budget preflight added with exact 49/48-byte boundary and missing-first-payload witness; native three-OS schema qualification passed at `aace78c`, including Linux predecessor and one-byte mutation/restoration ([logs](https://github.com/ryancinsight/tyche/actions/runs/47765772004/job/146450468573)). Structured metadata and provider-level resource qualification remain open.
 
+- Physical metadata in #208 pins Aequitas #226 at
+  2eb4e2336a595df60e498e0cb2cad8a68b5c25bd. Rust 1.95 verified byte-exact
+  recovery, the provider revision, both column orders and refusal before
+  payload reads. Provider release and combined hosted qualification remain
+  separate gates.
+
 <a id="tyche-ladder-001"></a>
 ## TYCHE-LADDER-001 — Qualify expanded milestone ladder [patch] — todo
 - priority: verification; milestone: M-uq-closure; needs: none (TYCHE-DOCS-002 delivered in #161); basis: `fa50fbdfcb90e479c16cc9c594ee89dca2d290f7`.
