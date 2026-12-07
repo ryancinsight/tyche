@@ -34,10 +34,14 @@ impl fmt::Display for BootstrapIntervalError {
             }
             Self::Replicates(error) => fmt::Display::fmt(error, formatter),
             Self::NonFiniteEstimate => formatter.write_str("original statistic is not finite"),
-            Self::InsufficientJackknife => formatter.write_str("BCa requires three jackknife estimates"),
+            Self::InsufficientJackknife => {
+                formatter.write_str("BCa requires three jackknife estimates")
+            }
             Self::Jackknife(error) => fmt::Display::fmt(error, formatter),
             Self::DegenerateBias => formatter.write_str("BCa bias probability is zero or one"),
-            Self::SingularAdjustment => formatter.write_str("BCa adjustment is singular or saturated"),
+            Self::SingularAdjustment => {
+                formatter.write_str("BCa adjustment is singular or saturated")
+            }
             Self::Unrepresentable => {
                 formatter.write_str("bootstrap interval endpoint out of range")
             }

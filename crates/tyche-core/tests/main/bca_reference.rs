@@ -17,8 +17,8 @@ fn enumerated_bca_matches_independent_normal_adjustments() {
     let data = [1.0_f64, 2.0, 4.0, 8.0];
     let mut reps = [0.0_f64; 256];
     for (index, value) in reps.iter_mut().enumerate() {
-        *value = (data[index / 64] + data[index / 16 % 4]
-            + data[index / 4 % 4] + data[index % 4]) * 0.25;
+        *value = (data[index / 64] + data[index / 16 % 4] + data[index / 4 % 4] + data[index % 4])
+            * 0.25;
     }
     reps.sort_unstable_by(f64::total_cmp);
     let jackknife = [14.0 / 3.0, 13.0 / 3.0, 11.0 / 3.0, 7.0 / 3.0];

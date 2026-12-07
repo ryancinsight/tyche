@@ -50,15 +50,18 @@ impl BootstrapIntervalPolicy {
             return Err(BootstrapIntervalError::InsufficientJackknife);
         }
         let shape = sample_shape(jackknife).map_err(BootstrapIntervalError::Jackknife)?;
-        let count = count_as::<f64>(u64::try_from(jackknife.len()).expect("supported pointer width"));
-        let acceleration = -shape.skewness() / (6.0 * <f64 as eunomia::NumericElement>::sqrt(count));
+        let count =
+            count_as::<f64>(u64::try_from(jackknife.len()).expect("supported pointer width"));
+        let acceleration =
+            -shape.skewness() / (6.0 * <f64 as eunomia::NumericElement>::sqrt(count));
         let below = sorted_replicates.partition_point(|&value| value < estimate);
         let at_or_below = sorted_replicates.partition_point(|&value| value <= estimate);
         let below = count_as::<f64>(u64::try_from(below).expect("supported pointer width"));
         let at_or_below =
             count_as::<f64>(u64::try_from(at_or_below).expect("supported pointer width"));
-        let total =
-            count_as::<f64>(u64::try_from(sorted_replicates.len()).expect("supported pointer width"));
+        let total = count_as::<f64>(
+            u64::try_from(sorted_replicates.len()).expect("supported pointer width"),
+        );
         let bias_probability = f64::midpoint(below, at_or_below) / total;
         if !(0.0 < bias_probability && bias_probability < 1.0) {
             return Err(BootstrapIntervalError::DegenerateBias);
@@ -72,8 +75,12 @@ impl BootstrapIntervalPolicy {
             return Err(BootstrapIntervalError::SingularAdjustment);
         }
         let interval = BootstrapConfidenceInterval::from_endpoints(
-            sample.binary64_quantile(lower).map_err(BootstrapIntervalError::Replicates)?,
-            sample.binary64_quantile(upper).map_err(BootstrapIntervalError::Replicates)?,
+            sample
+                .binary64_quantile(lower)
+                .map_err(BootstrapIntervalError::Replicates)?,
+            sample
+                .binary64_quantile(upper)
+                .map_err(BootstrapIntervalError::Replicates)?,
         );
         Ok(BcaResult {
             interval,
@@ -105,7 +112,11 @@ fn normal_quantile(probability: f64) -> f64 {
         }
     }
     let magnitude = f64::midpoint(low, high);
-    if probability < 0.5 { -magnitude } else { magnitude }
+    if probability < 0.5 {
+        -magnitude
+    } else {
+        magnitude
+    }
 }
 
 fn adjusted_probability(

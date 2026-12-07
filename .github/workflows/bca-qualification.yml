@@ -56,3 +56,5 @@ jobs:
           fi
           cat "$root/mutant.log"
           grep -F 'test bca_reference::enumerated_bca_matches_independent_normal_adjustments ... FAILED' "$root/mutant.log"
+          git -C "$mutant" restore crates/tyche-core/src/uncertainty/bca.rs
+          (cd "$mutant" && CARGO_TARGET_DIR="$root/mutant-target" cargo test --locked -p tyche-core --test main bca_reference::enumerated_bca_matches_independent_normal_adjustments -- --exact)
