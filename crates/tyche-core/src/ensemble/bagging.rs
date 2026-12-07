@@ -115,7 +115,9 @@ impl<M: TrainableModel<T>, T> BaggedModel<'_, M, T> {
     where
         T: 'a,
     {
-        self.fitted.iter().map(move |fitted| self.model.predict(fitted, input))
+        self.fitted
+            .iter()
+            .map(move |fitted| self.model.predict(fitted, input))
     }
 }
 

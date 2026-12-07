@@ -177,8 +177,8 @@ fn bagged_prediction_is_the_member_mean_and_reuses_fitted_state_for_every_scalar
 fn member_predictions_equal_the_independent_products_for_every_scalar() {
     fn reference<T: RealField>() {
         use tyche_core::CheckedMean;
-        let design = Bootstrap::<SplitMix64>::new(ORDINATES.len(), ORDINATES.len())
-            .expect("positive sizes");
+        let design =
+            Bootstrap::<SplitMix64>::new(ORDINATES.len(), ORDINATES.len()).expect("positive sizes");
         let model = OriginLine::default();
         let bagged = Bagging::new(design, NonZeroU32::new(MEMBERS).expect("positive"))
             .fit::<_, T>(&model, SEED, &observations::<T>())
@@ -196,7 +196,10 @@ fn member_predictions_equal_the_independent_products_for_every_scalar() {
                 assert!(members.next().is_none());
             });
             assert_eq!(allocations, mnemosyne::counting::AllocationDelta::default());
-            assert_eq!(bagged.predict(&input).expect("finite"), expected_mean.mean().expect("defined"));
+            assert_eq!(
+                bagged.predict(&input).expect("finite"),
+                expected_mean.mean().expect("defined")
+            );
         }
         assert_eq!(model.fits.get(), usize::try_from(MEMBERS).expect("small"));
     }

@@ -74,9 +74,14 @@ fn bag(members: u32) -> (f64, f64) {
         .map(|&sum| f64::from(sum) / RESAMPLE_DIVISOR)
         .collect();
     assert_eq!(bagged.fitted_members(), states.as_slice());
-    assert!(bagged.member_predictions(&()).zip(&states).all(|(actual, expected)| {
-        actual.expect("infallible model").to_bits() == expected.to_bits()
-    }));
+    assert!(
+        bagged
+            .member_predictions(&())
+            .zip(&states)
+            .all(|(actual, expected)| {
+                actual.expect("infallible model").to_bits() == expected.to_bits()
+            })
+    );
     assert_eq!(bagged.member_predictions(&()).len(), states.len());
 
     let predicted = bagged.predict(&()).expect("infallible model");
