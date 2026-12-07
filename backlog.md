@@ -28,6 +28,8 @@
 
 - Multivariate reliability candidate: extend the shared weighted centered kernel to full covariance, retain scalar facade, independent signed covariance and dominant-weight fixtures; native qualification pending. No milestone closure.
 
+- Seeded finite-bootstrap coverage candidate: 1,024 external Python MT19937 four-observation Bernoulli(1/2) studies, 64 Tyche iid bootstrap replicates each, nominal 50% type-1 intervals. Conditional binomial rank oracle gives coverage probabilities 0.6626059856740729 and 0.8111883975102349 and central 99.9% hit-count bands [628,728] and [788,871]. Independent integer Mix13 replay predicts 681 and 840 hits; wrong reflected endpoint predicts 292 basic hits. Native run, allocation assertion, mutation and restoration pending. No universal coverage or RNG-independence claim; BCa and other models remain separately qualified.
+
 <a id="tyche-resample-001"></a>
 ## TYCHE-RESAMPLE-001 — Provider-owned quantile and resampling intervals [minor] — todo
 - priority: feature; milestone: M-study-schema; target: 0.7.0; basis: `fa50fbdfcb90e479c16cc9c594ee89dca2d290f7`.
