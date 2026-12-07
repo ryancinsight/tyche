@@ -67,6 +67,60 @@ fn filesystem_reopen_preserves_replay_payload_and_missing_key_error() {
     fs::remove_dir_all(&root).expect("cleanup");
 }
 
+fn reject_corrupt_study_payloads(
+    store: &mut InMemoryStore,
+    prefix: &ArtifactKey<'_>,
+    input: &[u8],
+    response: &[u8],
+    manifest: &[u8],
+) {
+    use consus_zarr::Store;
+    use tyche_consus::StudyArchiveError;
+
+    // Swap equal-sized arrays: length checks alone would accept this.
+    store.set("study/schema/inputs", response).expect("swap");
+    assert!(matches!(
+        ConsusArchive::new(store).read_study(prefix),
+        Err(StudyArchiveError::ChecksumMismatch { artifact: "inputs" })
+    ));
+    store.set("study/schema/inputs", input).expect("restore");
+    let mut corrupted = response.to_vec();
+    corrupted[0] ^= 1;
+    store
+        .set("study/schema/responses", &corrupted)
+        .expect("corrupt");
+    assert!(matches!(
+        ConsusArchive::new(store).read_study(prefix),
+        Err(StudyArchiveError::ChecksumMismatch {
+            artifact: "responses"
+        })
+    ));
+    store
+        .set("study/schema/responses", response)
+        .expect("restore");
+    let mut unknown = manifest.to_vec();
+    unknown[8] = 99;
+    store
+        .set("study/schema/manifest", &unknown)
+        .expect("version");
+    assert!(matches!(
+        ConsusArchive::new(store).read_study(prefix),
+        Err(StudyArchiveError::UnsupportedVersion(99))
+    ));
+    let mut malformed = manifest.to_vec();
+    malformed[16] ^= 1;
+    store
+        .set("study/schema/manifest", &malformed)
+        .expect("corrupt header");
+    assert!(matches!(
+        ConsusArchive::new(store).read_study(prefix),
+        Err(StudyArchiveError::ChecksumMismatch {
+            artifact: "manifest"
+        })
+    ));
+
+}
+
 #[test]
 fn study_schema_roundtrip_and_corruption() {
     use consus_zarr::Store;
@@ -122,47 +176,7 @@ fn study_schema_roundtrip_and_corruption() {
     assert_eq!(&manifest[32..40], &1_u64.to_le_bytes());
     assert_eq!(&manifest[40..48], &1_u64.to_le_bytes());
 
-    // Swap equal-sized arrays: length checks alone would accept this.
-    store.set("study/schema/inputs", &response).expect("swap");
-    assert!(matches!(
-        ConsusArchive::new(&mut store).read_study(&prefix),
-        Err(StudyArchiveError::ChecksumMismatch { artifact: "inputs" })
-    ));
-    store.set("study/schema/inputs", &input).expect("restore");
-    let mut corrupted = response.clone();
-    corrupted[0] ^= 1;
-    store
-        .set("study/schema/responses", &corrupted)
-        .expect("corrupt");
-    assert!(matches!(
-        ConsusArchive::new(&mut store).read_study(&prefix),
-        Err(StudyArchiveError::ChecksumMismatch {
-            artifact: "responses"
-        })
-    ));
-    store
-        .set("study/schema/responses", &response)
-        .expect("restore");
-    let mut unknown = manifest.clone();
-    unknown[8] = 99;
-    store
-        .set("study/schema/manifest", &unknown)
-        .expect("version");
-    assert!(matches!(
-        ConsusArchive::new(&mut store).read_study(&prefix),
-        Err(StudyArchiveError::UnsupportedVersion(99))
-    ));
-    let mut malformed = manifest.clone();
-    malformed[16] ^= 1;
-    store
-        .set("study/schema/manifest", &malformed)
-        .expect("corrupt header");
-    assert!(matches!(
-        ConsusArchive::new(&mut store).read_study(&prefix),
-        Err(StudyArchiveError::ChecksumMismatch {
-            artifact: "manifest"
-        })
-    ));
+    reject_corrupt_study_payloads(&mut store, &prefix, &input, &response, &manifest);
 
     let mut partial = InMemoryStore::new();
     partial.set("study/schema/inputs", &input).expect("partial");
