@@ -19,11 +19,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     let mut provenance_wire = [0; 42];
     provenance.encode_into(&mut provenance_wire)?;
-    let mut packed = [0.0; 2080];
+    let mut packed = vec![0.0; 2080];
     for row in 0..64 {
         packed[row * (row + 1) / 2 + row] = 1.0;
     }
-    let mut covariance_wire = [0; 16664];
+    let mut covariance_wire = vec![0; 16664];
     StudyCovariance::encode_into(
         StudyCovarianceKind::Model,
         width,
@@ -41,7 +41,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         covariance: &covariance_wire,
         marginals: &marginal_wire,
     };
-    let mut wire = [0; 18042];
+    // Allocate the reusable caller-owned buffers before timing the codec.
+    let mut wire = vec![0; 18042];
     assert_eq!(sections.encoded_len()?, wire.len());
     let mut samples = [0; 9];
     for elapsed in &mut samples {
