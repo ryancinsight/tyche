@@ -141,7 +141,7 @@ fn check_length(
     }
 }
 
-fn u32_at(bytes: &[u8; MANIFEST_BYTES], start: usize) -> u32 {
+fn word_at(bytes: &[u8; MANIFEST_BYTES], start: usize) -> u32 {
     u32::from_le_bytes(
         bytes[start..start + 4]
             .try_into()
@@ -149,7 +149,7 @@ fn u32_at(bytes: &[u8; MANIFEST_BYTES], start: usize) -> u32 {
     )
 }
 
-fn u64_at(bytes: &[u8; MANIFEST_BYTES], start: usize) -> u64 {
+fn double_word_at(bytes: &[u8; MANIFEST_BYTES], start: usize) -> u64 {
     u64::from_le_bytes(
         bytes[start..start + 8]
             .try_into()
@@ -260,36 +260,38 @@ impl<S: Store> ConsusArchive<'_, S> {
         if &bytes[..8] != MAGIC {
             return Err(StudyArchiveError::InvalidManifest);
         }
-        let version = u32_at(bytes, 8);
+        let version = word_at(bytes, 8);
         if version != VERSION {
             return Err(StudyArchiveError::UnsupportedVersion(version));
         }
-        verify_crc(&bytes[..68], u32_at(bytes, 68), "manifest")?;
+        verify_crc(&bytes[..68], word_at(bytes, 68), "manifest")?;
         let header = StudyHeader {
-            stream: StreamVersion::new(u32_at(bytes, 12))
+            stream: StreamVersion::new(word_at(bytes, 12))
                 .ok_or(StudyArchiveError::InvalidManifest)?,
-            seed: Seed::new(u64_at(bytes, 16)),
-            rows: NonZeroU64::new(u64_at(bytes, 24)).ok_or(StudyArchiveError::InvalidManifest)?,
-            input_columns: NonZeroU64::new(u64_at(bytes, 32))
+            seed: Seed::new(double_word_at(bytes, 16)),
+            rows: NonZeroU64::new(double_word_at(bytes, 24))
                 .ok_or(StudyArchiveError::InvalidManifest)?,
-            output_columns: NonZeroU64::new(u64_at(bytes, 40))
+            input_columns: NonZeroU64::new(double_word_at(bytes, 32))
+                .ok_or(StudyArchiveError::InvalidManifest)?,
+            output_columns: NonZeroU64::new(double_word_at(bytes, 40))
                 .ok_or(StudyArchiveError::InvalidManifest)?,
         };
-        let metadata_len =
-            usize::try_from(u64_at(bytes, 48)).map_err(|_| StudyArchiveError::InvalidLength {
+        let metadata_len = usize::try_from(double_word_at(bytes, 48)).map_err(|_| {
+            StudyArchiveError::InvalidLength {
                 artifact: "metadata",
-            })?;
+            }
+        })?;
         let input_len = array_length(header.rows, header.input_columns, "inputs")?;
         let response_len = array_length(header.rows, header.output_columns, "responses")?;
         let metadata = self.read(&metadata_key)?;
         check_length(metadata.len(), metadata_len, "metadata")?;
-        verify_crc(&metadata, u32_at(bytes, 56), "metadata")?;
+        verify_crc(&metadata, word_at(bytes, 56), "metadata")?;
         let inputs = self.read(&input_key)?;
         check_length(inputs.len(), input_len, "inputs")?;
-        verify_crc(&inputs, u32_at(bytes, 60), "inputs")?;
+        verify_crc(&inputs, word_at(bytes, 60), "inputs")?;
         let responses = self.read(&response_key)?;
         check_length(responses.len(), response_len, "responses")?;
-        verify_crc(&responses, u32_at(bytes, 64), "responses")?;
+        verify_crc(&responses, word_at(bytes, 64), "responses")?;
         Ok(StudyRecord {
             header,
             metadata,
