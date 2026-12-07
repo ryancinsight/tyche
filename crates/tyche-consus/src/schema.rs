@@ -6,8 +6,8 @@ use core::{fmt, num::NonZeroU64};
 use tyche_core::{Seed, StreamVersion};
 
 use crate::{
-    ArtifactKey, ArtifactKeyError, ArtifactRead, ArtifactWrite, ConsusArchive, StudyStatisticsError,
-    StudyStatisticsMetadata,
+    ArtifactKey, ArtifactKeyError, ArtifactRead, ArtifactWrite, ConsusArchive,
+    StudyStatisticsError, StudyStatisticsMetadata,
 };
 
 const MAGIC: &[u8; 8] = b"TYCHSTDY";
