@@ -1,6 +1,7 @@
 name: Bagging mutation qualification
 
 on:
+  workflow_call:
   schedule:
     - cron: '17 8 * * 1'
   workflow_dispatch:
