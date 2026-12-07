@@ -69,8 +69,8 @@ fn zero_adjustment_retains_exact_rational_ranks() {
     // Both rounded binary64 probabilities are strictly above those rationals,
     // and exact binary64 rank selection would instead choose ranks 2 and 10.
     let reps = [0.0_f64, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0];
-    let policy = BootstrapIntervalPolicy::new(1, NonZeroU64::new(10).expect("positive"))
-        .expect("valid");
+    let policy =
+        BootstrapIntervalPolicy::new(1, NonZeroU64::new(10).expect("positive")).expect("valid");
     let result = policy.bca(4.5, &reps, &[-1.0, 0.0, 1.0]).expect("defined");
     assert_eq!(result.bias_correction.to_bits(), 0.0_f64.to_bits());
     assert_eq!(result.acceleration.abs().to_bits(), 0.0_f64.to_bits());
