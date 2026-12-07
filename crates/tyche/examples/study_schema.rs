@@ -1,7 +1,7 @@
 //! Persist and recover a hand-derived study using the actual Consus adapter.
 
-use core::num::NonZeroU64;
 use consus_zarr::InMemoryStore;
+use core::num::NonZeroU64;
 use tyche::{ArtifactKey, ConsusArchive, Seed, SplitMix64, StudyHeader, StudyPayload};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -17,11 +17,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let responses = [3.0_f64.to_le_bytes(), 6.0_f64.to_le_bytes()].concat();
     let mut store = InMemoryStore::new();
     let mut archive = ConsusArchive::new(&mut store);
-    archive.write_study(&prefix, header, StudyPayload {
-        metadata: b"model=x*3;unit=Pa",
-        inputs: &inputs,
-        responses: &responses,
-    })?;
+    archive.write_study(
+        &prefix,
+        header,
+        StudyPayload {
+            metadata: b"model=x*3;unit=Pa",
+            inputs: &inputs,
+            responses: &responses,
+        },
+    )?;
     let recovered = archive.read_study(&prefix)?;
     assert_eq!(recovered.header, header);
     assert_eq!(recovered.metadata.as_slice(), b"model=x*3;unit=Pa");
