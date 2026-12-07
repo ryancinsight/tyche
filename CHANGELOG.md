@@ -24,12 +24,15 @@
 
 - [minor] Add binary64 BCa interval with midrank ties, shared jackknife shape, exact rational ranks for zero adjustment and explicit degenerate-adjustment rejection (qualification pending).
 
+- [verification] Add independent seeded finite-bootstrap percentile/basic coverage and reflected-endpoint mutation witnesses (native qualification pending).
+
 - [minor] Add count-preserving stratified bootstrap over borrowed positive stratum sizes, using global draw ordinals and the existing bounded sampler. (0.7.0 integration candidate; publication pending)
 
 - [minor] Add fixed-length non-circular moving-block bootstrap index fills, sharing the existing bootstrap counter, with explicit replay parameters and transactional shape validation. Independent reference and mutation qualification pending.
 
 - [minor] Equal-tail percentile/basic bootstrap confidence intervals using exact rational empirical ranks.
 - [minor] Versioned binary64 study archive with manifest-last logical completeness and Consus checksums; interrupted-write and independent filesystem recovery witnesses.
+- [minor] Optional declared aggregate study payload budget checked before payload requests; no claim of bounded provider allocation.
 
 ## 0.6.0 (published 2026-12-07 UTC)
 

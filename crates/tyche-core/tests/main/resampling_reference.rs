@@ -425,3 +425,139 @@ fn stratified_bootstrap_preflight_and_single_stratum_replay() {
         assert_eq!(output, expected);
     }
 }
+
+// External outer-sample fixture: Python random.Random(20261207), 64 calls
+// to getrandbits(64), decoded from low to high in four-bit groups. No Tyche
+// generator is used for the outer samples. Each group is four Bernoulli(1/2)
+// observations, not one categorical observation.
+const COVERAGE_WORDS: [u64; 64] = [
+    0x27ae_6b1f_f4bd_b52a,
+    0x1a23_b247_c9cf_23f5,
+    0xb37b_c348_ee6e_708c,
+    0x2491_9a8d_2502_f9ca,
+    0x5429_6609_a57d_26a5,
+    0x4ca5_64d7_4f81_1c2c,
+    0x065e_28e2_1576_139a,
+    0x9b73_9684_14d2_647f,
+    0xceb1_1b90_97af_9811,
+    0xf9b4_24d4_51a1_60e0,
+    0xfd6a_c13e_a439_7a6a,
+    0x897b_5a9b_25c7_4c20,
+    0xe057_829c_8969_2083,
+    0x3a04_1f1f_a2ac_d453,
+    0xaa79_56c8_02ea_a72f,
+    0x67a0_279b_3337_5bc2,
+    0x204b_bf24_6fa1_a19c,
+    0x343c_5f9c_35d1_bf4b,
+    0x6088_819c_3d10_c058,
+    0x9815_a65a_dd46_74b9,
+    0x9ce5_a178_a44e_b618,
+    0x7991_0cd7_cd3a_315f,
+    0xfbad_5b25_a5e8_9027,
+    0x43f6_bc7b_7cd0_064c,
+    0x20b5_bf1d_66b2_f43c,
+    0xd10a_688d_fc94_5a70,
+    0xcc2b_b516_a34e_49c0,
+    0xf9b2_f089_b8f8_d5e1,
+    0x9f2e_3ed4_478e_f375,
+    0xa60e_07d4_4a81_99f2,
+    0xa784_0a65_4073_2ecf,
+    0xa83a_c778_0ddc_7528,
+    0xa252_ff80_d5c9_a593,
+    0xee41_2154_1818_e847,
+    0x9e91_78d2_cb6b_b088,
+    0x1b8b_f967_f3aa_a15c,
+    0x2b4d_6d7e_92ec_259c,
+    0x0746_7bcc_19d9_d27f,
+    0x5c8d_e2b4_3848_e7e8,
+    0xaa30_b1df_1f48_1b3e,
+    0xb496_0339_83d0_2e42,
+    0xddb0_6ce1_0300_eb40,
+    0x60e0_9f0a_bd74_47dd,
+    0xd839_1032_ac4d_2b15,
+    0xf16e_ae78_d06d_540d,
+    0x6465_4f40_a353_d1c1,
+    0x102a_e1b9_a807_116a,
+    0xdced_7f61_2943_612e,
+    0xdd7d_caad_151d_c8b2,
+    0xd917_ac9e_c26a_48be,
+    0x830b_3f0b_d1bf_002b,
+    0xaa4b_bd2e_b393_4778,
+    0x7f9f_48f4_c8fd_64ce,
+    0xa5dd_98a3_aaf5_78c2,
+    0x2e14_5139_a658_5a7d,
+    0x5217_cd7d_00ab_9381,
+    0x52bb_82da_7ddd_036b,
+    0xdc51_d9d8_61de_3e40,
+    0x9fd5_1321_d420_6b01,
+    0x16c5_6af6_2635_65e7,
+    0xdae9_6f2d_ed50_0b78,
+    0x94c7_8544_0eb0_fa4b,
+    0x95b6_05b6_4183_557e,
+    0xddb8_f524_8dd5_b6a6,
+];
+
+#[test]
+fn seeded_finite_bootstrap_coverage_matches_binomial_reference() {
+    use core::convert::Infallible;
+    use tyche_core::{Bootstrap, Seed, SplitMix64};
+
+    // n=4, B=64, nominal 50% (ranks 16,48). Conditional on k successes,
+    // the resampled count X is Binomial(4,k/4). For a target t in count
+    // units, coverage = 1 - BinomCDF(15,64,P(X<=t))
+    // - BinomSF(47,64,P(X<t)); the two failures are disjoint.
+    // Mix over k~Binomial(4,1/2), using t=2 (percentile) or 2*k-2
+    // (basic): independent probabilities 0.6626059856740729 and
+    // 0.8111883975102349. Central 99.9% binomial bands for 1024 studies:
+    // [628,728] and [788,871]. These are model-based bands, not proof of
+    // RNG independence or a claim of nominal coverage.
+    let design = Bootstrap::<SplitMix64>::new(4, 4).expect("valid");
+    let seed = Seed::new(0x2026_1207);
+    let ((hits, strata), allocations) = measure(|| {
+        let mut first = 0;
+        let mut hits = [0_u32; 2];
+        let mut strata = [0_u32; 5];
+        let mut scratch = [0; 4];
+        let mut replicates = [0.0_f64; 64];
+        for word in COVERAGE_WORDS {
+            for group in 0..16 {
+                let nibble = (word >> (4 * group)) & 15;
+                let k = nibble.count_ones();
+                strata[usize::try_from(k).expect("four bits")] += 1;
+                let observations: [f64; 4] =
+                    core::array::from_fn(|i| if nibble & (1 << i) == 0 { 0.0 } else { 1.0 });
+                let estimate = f64::from(k) * 0.25;
+                design
+                    .evaluate_into(
+                        seed,
+                        first,
+                        &observations,
+                        &mut scratch,
+                        &mut replicates,
+                        |rows, indices| {
+                            Ok::<f64, Infallible>(
+                                indices.iter().map(|&i| rows[i]).sum::<f64>() * 0.25,
+                            )
+                        },
+                    )
+                    .expect("valid");
+                first += 64;
+                replicates.sort_unstable_by(f64::total_cmp);
+                let percentile = quarter().percentile(&replicates).expect("finite");
+                let basic = quarter().basic(estimate, &replicates).expect("finite");
+                for (count, interval) in hits.iter_mut().zip([percentile, basic]) {
+                    *count += u32::from(interval.lower() <= 0.5 && 0.5 <= interval.upper());
+                }
+            }
+        }
+        (hits, strata)
+    });
+    assert_eq!(allocations, AllocationDelta::default());
+    assert_eq!(strata, [66, 273, 373, 259, 53]);
+    assert!((628..=728).contains(&hits[0]));
+    assert!((788..=871).contains(&hits[1]));
+    // Independent Python integer Mix13/multiply-high replay and exact quarter
+    // ranks give these hit counts at the specified stream version and seed.
+    assert_eq!(hits, [681, 840]);
+    println!("seeded coverage: percentile={}, basic={}, n=1024", hits[0], hits[1]);
+}

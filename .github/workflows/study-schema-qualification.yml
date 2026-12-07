@@ -22,6 +22,42 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
       - uses: dtolnay/rust-toolchain@a5f673d0ba8626c3977bb416a1612774bc82181b
       - run: cargo test --locked -p tyche-consus --all-features --test archive_roundtrip
       - run: cargo run --locked -p tyche-uncertainty --example study_schema
+      - name: Declared byte budget predecessor and boundary mutation
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$(mktemp -d)"
+          red="$root/red"
+          mutant="$root/mutant"
+          git worktree add --detach "$red" 57f2b7464d2fd274576f73994e1476d557532e67
+          git worktree add --detach "$mutant" HEAD
+          trap 'git worktree remove --force "$red"; git worktree remove --force "$mutant"; rm -rf "$root"' EXIT
+          cp crates/tyche-consus/tests/archive_roundtrip.rs "$red/crates/tyche-consus/tests/"
+          if (cd "$red" && CARGO_TARGET_DIR="$root/target" cargo test --locked -p tyche-consus --test archive_roundtrip declared_study_budget_precedes_payload_requests) >"$root/red.log" 2>&1; then
+            echo "Predecessor unexpectedly accepted the byte-budget API" >&2
+            exit 1
+          fi
+          cat "$root/red.log"
+          grep -F 'no method named' "$root/red.log"
+          grep -F 'read_study_with_limit' "$root/red.log"
+          python3 - "$mutant" <<'PY'
+          import pathlib, sys
+          path = pathlib.Path(sys.argv[1]) / "crates/tyche-consus/src/schema.rs"
+          source = path.read_text()
+          old = "if declared > max_payload_bytes {"
+          assert source.count(old) == 1
+          path.write_text(source.replace(old, "if declared > max_payload_bytes.saturating_add(1) {"))
+          PY
+          if (cd "$mutant" && CARGO_TARGET_DIR="$root/target" cargo test --locked -p tyche-consus --test archive_roundtrip declared_study_budget_precedes_payload_requests) >"$root/mutant.log" 2>&1; then
+            echo "One-byte budget mutant unexpectedly passed" >&2
+            exit 1
+          fi
+          cat "$root/mutant.log"
+          grep -F 'test declared_study_budget_precedes_payload_requests ... FAILED' "$root/mutant.log"
+          git -C "$mutant" restore crates/tyche-consus/src/schema.rs
+          (cd "$mutant" && CARGO_TARGET_DIR="$root/target" cargo test --locked -p tyche-consus --test archive_roundtrip declared_study_budget_precedes_payload_requests)

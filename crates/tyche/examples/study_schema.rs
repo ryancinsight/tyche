@@ -26,7 +26,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             responses: &responses,
         },
     )?;
-    let recovered = archive.read_study(&prefix)?;
+    // 17 metadata bytes plus two 16-byte arrays.
+    let recovered = archive.read_study_with_limit(&prefix, 49)?;
     assert_eq!(recovered.header, header);
     assert_eq!(recovered.metadata.as_slice(), b"model=x*3;unit=Pa");
     assert_eq!(recovered.inputs, inputs);

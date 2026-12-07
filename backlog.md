@@ -28,6 +28,8 @@
 
 - Multivariate reliability candidate: extend the shared weighted centered kernel to full covariance, retain scalar facade, independent signed covariance and dominant-weight fixtures; native qualification pending. No milestone closure.
 
+- Seeded finite-bootstrap coverage candidate: 1,024 external Python MT19937 four-observation Bernoulli(1/2) studies, 64 Tyche iid bootstrap replicates each, nominal 50% type-1 intervals. Conditional binomial rank oracle gives coverage probabilities 0.6626059856740729 and 0.8111883975102349 and central 99.9% hit-count bands [628,728] and [788,871]. Independent integer Mix13 replay predicts 681 and 840 hits; wrong reflected endpoint predicts 292 basic hits. Native run, allocation assertion, mutation and restoration pending. No universal coverage or RNG-independence claim; BCa and other models remain separately qualified.
+
 <a id="tyche-resample-001"></a>
 ## TYCHE-RESAMPLE-001 — Provider-owned quantile and resampling intervals [minor] — todo
 - priority: feature; milestone: M-study-schema; target: 0.7.0; basis: `fa50fbdfcb90e479c16cc9c594ee89dca2d290f7`.
@@ -97,7 +99,7 @@
 - Question: does Consus expose a flush or transaction contract yet? ADR 0001 records none. Method: read the Consus `Store` trait at the locked revision; a contract adds a durability item and leaves this one unchanged.
 - Next step: record the schema version header and the manifest-last write order in an ADR beside ADR 0001, then add the schema with the round-trip test.
 
-- Integrated 0.7 schema candidate: #207 fixed 72-byte manifest, independent CRC oracle, Consus-owned checksums, fresh exclusive namespace, ordered interruption tests and filesystem recovery. Structured metadata and resource qualification remain open.
+- Integrated 0.7 schema candidate: #207 fixed 72-byte manifest, independent CRC oracle, Consus-owned checksums, fresh exclusive namespace, ordered interruption tests and filesystem recovery. Declared aggregate payload-budget preflight added with exact 49/48-byte boundary and missing-first-payload witness; native predecessor and mutation qualification pending. Structured metadata and provider-level resource qualification remain open.
 
 <a id="tyche-ladder-001"></a>
 ## TYCHE-LADDER-001 — Qualify expanded milestone ladder [patch] — todo
@@ -253,3 +255,5 @@ Published source `976c85affbff0d66e8ade3184ca3d08e4eb31afa` (merged #205). [Trus
 0.7.0 integrated candidate `3a08ab925195c7711822324d48724fdab4ea0ac3`: [native verify](https://github.com/ryancinsight/tyche/actions/runs/47751562444/job/146405328439) 140/140 nextest, 22 doctests, named bootstrap and schema exits; exact discrete coverage and inclusive address tests passed. [Bootstrap qualification](https://github.com/ryancinsight/tyche/actions/runs/47751562025) and [schema qualification](https://github.com/ryancinsight/tyche/actions/runs/47751562022) passed; aggregate rejected draft only. [Blocking registry SemVer](https://github.com/ryancinsight/tyche/actions/runs/47751562549/job/146405329175) used 0.5.0 because publication had not happened at execution time. Requalify against the now-published 0.6.0, with BCa, explicit dependence-aware resampling, structured metadata and other standing exits still incomplete. Do not promote solely on a green partial candidate. No production performance or memory improvement claimed in this release-receipt increment.
 
 - BCa zero-adjustment rank correction: exact 1/10 and 9/10 at ten replicates select ranks 1 and 9; rounded binary64 probabilities would select 2 and 10. Preserve the rational percentile ranks when both adjustments are exactly zero; no epsilon-based snapping. Prior candidate `fc4d7b7` passed the enumerated oracle, allocation assertion, no_std, predecessor and acceleration-sign mutation/restoration ([native logs](https://github.com/ryancinsight/tyche/actions/runs/47765954919/job/146451052284)), but failed strict Clippy ([logs](https://github.com/ryancinsight/tyche/actions/runs/47765955997/job/146451055546)). Lint corrections, new rank mutation and executable example require fresh exact-head qualification. No coverage or release closure.
+
+- BCa candidate `099d276` passed all three native oracle tests, no_std, executable interval [0,8], acceleration-sign and rounded-rank mutation failures and restored tests ([logs](https://github.com/ryancinsight/tyche/actions/runs/47774168145/job/146477357008)). Full verification stopped at rustfmt; exact reported formatting fixed at `3cb25cd`. Merge integration base and rerun full strict CI; no milestone closure.
