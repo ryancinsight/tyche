@@ -118,7 +118,6 @@ fn reject_corrupt_study_payloads(
             artifact: "manifest"
         })
     ));
-
 }
 
 #[test]
