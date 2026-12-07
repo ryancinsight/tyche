@@ -126,6 +126,11 @@ fn normal_quantile(probability: f64) -> f64 {
     let (mut low, mut high) = (0.0, 40.0);
     for _ in 0..80 {
         let mid = f64::midpoint(low, high);
+        // Once rounding reaches either endpoint, every remaining iteration
+        // retains that midpoint or collapses both bounds to it.
+        if mid.to_bits() == low.to_bits() || mid.to_bits() == high.to_bits() {
+            return if probability < 0.5 { -mid } else { mid };
+        }
         if normal_cdf(-mid) > tail {
             low = mid;
         } else {
@@ -155,5 +160,53 @@ fn adjusted_probability(
         Ok(result)
     } else {
         Err(BootstrapIntervalError::SingularAdjustment)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{normal_cdf, normal_quantile};
+
+    // Frozen predecessor iteration law; equivalence witness, not a second
+    // production quantile algorithm or an independent accuracy oracle.
+    fn fixed_iteration(probability: f64) -> f64 {
+        if probability.to_bits() == 0.5_f64.to_bits() {
+            return 0.0;
+        }
+        let tail = probability.min(1.0 - probability);
+        let (mut low, mut high) = (0.0, 40.0);
+        for _ in 0..80 {
+            let mid = f64::midpoint(low, high);
+            if normal_cdf(-mid) > tail {
+                low = mid;
+            } else {
+                high = mid;
+            }
+        }
+        let magnitude = f64::midpoint(low, high);
+        if probability < 0.5 {
+            -magnitude
+        } else {
+            magnitude
+        }
+    }
+
+    #[test]
+    fn early_exit_preserves_fixed_iteration_bits() {
+        for exponent in 0_u64..=1021 {
+            for mantissa in [1_u64, 1 << 51, (1 << 52) - 1] {
+                let p = f64::from_bits((exponent << 52) | mantissa);
+                for probability in [p, 1.0 - p] {
+                    if probability < 1.0 {
+                        assert_eq!(
+                            normal_quantile(probability).to_bits(),
+                            fixed_iteration(probability).to_bits(),
+                            "probability={probability:e}"
+                        );
+                    }
+                }
+            }
+        }
+        assert_eq!(normal_quantile(0.5).to_bits(), 0);
     }
 }
