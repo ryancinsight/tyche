@@ -22,6 +22,8 @@
 
 ## Unreleased (0.6.0 release candidate; publication pending)
 
+- [verification] Qualify lazy retained-member iteration, exact model-call count and first-error termination; independently reverse traversal as a negative control. Scratch mutation receipt passed at preceding candidate; new native assertions pending.
+
 - [minor] Expose allocation-free retained member predictions and reuse the iterator for checked mean aggregation.
 
 - [verification] Named milestone exits, independent bagging example and full bagging mutation run passed at reviewed candidate (8 caught, 4 unviable, no missed); retire six completed correctness/verification board entries with exact receipts. Remaining release gates are explicitly open.

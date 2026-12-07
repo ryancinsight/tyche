@@ -105,8 +105,10 @@ impl<M: TrainableModel<T>, T> BaggedModel<'_, M, T> {
 
     /// Lazily predict from each retained member in replicate order.
     ///
-    /// No refitting, allocation or numerical aggregation is performed here.
-    /// Each item preserves the corresponding model's prediction error;
+    /// Creating the iterator does not call the model, refit, allocate or
+    /// aggregate. Consuming items calls the model's prediction method, whose
+    /// own work and allocation policy are outside this iterator's contract.
+    /// Each yielded item preserves the corresponding model's prediction error;
     /// the caller chooses whether to stop on an error or continue.
     pub fn member_predictions<'a>(
         &'a self,

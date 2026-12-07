@@ -426,6 +426,7 @@ struct Rejected {
 struct RejectingPredict {
     first_rejected: usize,
     fits: Cell<usize>,
+    predictions: Cell<usize>,
 }
 
 impl<T: RealField> TrainableModel<T> for RejectingPredict {
@@ -441,6 +442,7 @@ impl<T: RealField> TrainableModel<T> for RejectingPredict {
     }
 
     fn predict(&self, fitted: &usize, (): &()) -> Result<T, Rejected> {
+        self.predictions.set(self.predictions.get() + 1);
         if *fitted < self.first_rejected {
             Ok(T::ONE)
         } else {
@@ -456,18 +458,31 @@ fn prediction_failure_is_the_first_rejecting_member<T: RealField>() {
         let model = RejectingPredict {
             first_rejected,
             fits: Cell::new(0),
+            predictions: Cell::new(0),
         };
         let bagged = Bagging::new(design, NonZeroU32::new(MEMBERS).expect("positive"))
             .fit::<_, T>(&model, SEED, &[()])
             .expect("fitting never fails");
-        for (member, prediction) in bagged.member_predictions(&()).enumerate() {
+        let predictions = bagged.member_predictions(&());
+        assert_eq!(model.predictions.get(), 0, "iterator construction is lazy");
+        assert_eq!(predictions.len(), members);
+        assert_eq!(model.predictions.get(), 0, "length does not predict");
+        for (member, prediction) in predictions.enumerate() {
+            assert_eq!(model.predictions.get(), member + 1);
             if member < first_rejected {
                 assert_eq!(prediction, Ok(T::ONE));
             } else {
                 assert_eq!(prediction, Err(Rejected { member }));
             }
         }
+        assert_eq!(model.predictions.get(), members);
         let outcome = bagged.predict(&());
+        assert_eq!(
+            model.predictions.get(),
+            members + (first_rejected + 1).min(members),
+            "aggregation stops immediately at the first model failure"
+        );
+        assert_eq!(model.fits.get(), members, "prediction does not refit");
         if first_rejected == members {
             // All accepted predictions equal one, so the translated offsets
             // remain exactly zero.
