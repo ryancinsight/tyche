@@ -156,12 +156,10 @@ impl<A: StreamAlgorithm> Bootstrap<A> {
             .checked_sub(1)
             .ok_or(BootstrapEvaluationError::EmptyOutput)?;
         let last = u64::try_from(last).map_err(|_| BootstrapEvaluationError::ReplicateOverflow)?;
-        first_replicate
+        let last_replicate = first_replicate
             .checked_add(last)
             .ok_or(BootstrapEvaluationError::ReplicateOverflow)?;
-        for (offset, slot) in output.iter_mut().enumerate() {
-            let replicate =
-                first_replicate + u64::try_from(offset).expect("validated replicate range");
+        for (replicate, slot) in (first_replicate..=last_replicate).zip(output.iter_mut()) {
             self.fill_into(seed, replicate, scratch)
                 .map_err(BootstrapEvaluationError::Design)?;
             let value = statistic(observations, scratch)

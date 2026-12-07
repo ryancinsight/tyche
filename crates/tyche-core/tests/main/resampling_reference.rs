@@ -197,3 +197,89 @@ fn bootstrap_evaluation_preflight_and_prefix_failure() {
         [3.0_f64, -1.0, -1.0].map(f64::to_bits)
     );
 }
+
+// Enumerate the full sampling law of n=2 Bernoulli observations using four
+// equiprobable latent outcomes per observation. The complete conditional
+// bootstrap has four ordered resamples; no simulation or tolerance is used.
+fn discrete_coverage<T: RealField>() {
+    for (successes, expected) in [(1, (6, 0)), (3, (0, 6))] {
+        let truth = T::from_f64(if successes == 1 { 0.25 } else { 0.75 });
+        let mut percentile_hits = 0;
+        let mut basic_hits = 0;
+        for i in 0..4 {
+            for j in 0..4 {
+                let observations = [
+                    if i < successes { T::ONE } else { T::ZERO },
+                    if j < successes { T::ONE } else { T::ZERO },
+                ];
+                let mean = (observations[0] + observations[1]) / T::from_f64(2.0);
+                let (lo, hi) = if observations[0] <= observations[1] {
+                    (observations[0], observations[1])
+                } else {
+                    (observations[1], observations[0])
+                };
+                let replicates = [lo, mean, mean, hi];
+                let percentile = quarter().percentile(&replicates).expect("finite");
+                let basic = quarter().basic(mean, &replicates).expect("finite");
+                percentile_hits +=
+                    i32::from(percentile.lower() <= truth && truth <= percentile.upper());
+                basic_hits += i32::from(basic.lower() <= truth && truth <= basic.upper());
+            }
+        }
+        assert_eq!((percentile_hits, basic_hits), expected);
+    }
+}
+
+#[test]
+fn exact_discrete_bootstrap_coverage_is_not_nominal() {
+    discrete_coverage::<f32>();
+    discrete_coverage::<f64>();
+    discrete_coverage::<F32>();
+    discrete_coverage::<F64>();
+}
+
+#[test]
+fn bootstrap_evaluation_includes_last_counter_address() {
+    use core::convert::Infallible;
+    use tyche_core::{Bootstrap, Seed, SplitMix64};
+
+    let design = Bootstrap::<SplitMix64>::new(2, 2).expect("valid");
+    let seed = Seed::new(17);
+    let observations = [1.0_f64, 4.0];
+    let statistic = |rows: &[f64], indices: &[usize]| -> Result<f64, Infallible> {
+        Ok(rows[indices[0]] + rows[indices[1]])
+    };
+    let mut scratch = [0; 2];
+    let mut output = [-1.0; 2];
+    design
+        .evaluate_into(
+            seed,
+            u64::MAX - 1,
+            &observations,
+            &mut scratch,
+            &mut output,
+            statistic,
+        )
+        .expect("inclusive upper address");
+    let mut singleton = [-1.0];
+    design
+        .evaluate_into(
+            seed,
+            u64::MAX,
+            &observations,
+            &mut scratch,
+            &mut singleton,
+            statistic,
+        )
+        .expect("last address");
+    assert_eq!(output[1].to_bits(), singleton[0].to_bits());
+    for (replicate, actual) in [(u64::MAX - 1, output[0]), (u64::MAX, output[1])] {
+        design
+            .fill_into(seed, replicate, &mut scratch)
+            .expect("valid");
+        assert_eq!(
+            actual.to_bits(),
+            statistic(&observations, &scratch).expect("finite").to_bits()
+        );
+    }
+}

@@ -27,3 +27,5 @@ arithmetic uses the selected native scalar.
 Run cargo run --locked -p tyche-core --example resampling_reference.
 
 `Bootstrap::evaluate_into` evaluates caller-selected statistics over borrowed observation rows and reusable index scratch. Paired rows are sampled together; no separate component draws. Output partitions preserve replicate addresses, and errors retain only the successful output prefix. This qualifies paired IID row resampling, not arbitrary temporal or stratified designs.
+
+Exact finite-sample coverage counterexample: for two IID Bernoulli observations, the true success probability 1/4 and nominal 50% intervals, enumerate all sixteen equally likely ordered latent outcomes (one successful category among four). Only the mixed samples (six outcomes) cover the truth under the percentile rule; none cover it under the basic rule. At true probability 3/4 the roles reverse. This is a property of the declared discrete type-1 interval convention, not a random simulation error or a general coverage guarantee. The regression uses all four supported scalar types and exact dyadic arithmetic.
