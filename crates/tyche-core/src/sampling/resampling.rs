@@ -144,17 +144,26 @@ impl<A: StreamAlgorithm> Bootstrap<A> {
             });
         }
         if scratch.len() != self.resample_size() {
-            return Err(BootstrapEvaluationError::Design(BootstrapError::OutputLength {
-                expected: self.resample_size(),
-                actual: scratch.len(),
-            }));
+            return Err(BootstrapEvaluationError::Design(
+                BootstrapError::OutputLength {
+                    expected: self.resample_size(),
+                    actual: scratch.len(),
+                },
+            ));
         }
-        let last = output.len().checked_sub(1).ok_or(BootstrapEvaluationError::EmptyOutput)?;
+        let last = output
+            .len()
+            .checked_sub(1)
+            .ok_or(BootstrapEvaluationError::EmptyOutput)?;
         let last = u64::try_from(last).map_err(|_| BootstrapEvaluationError::ReplicateOverflow)?;
-        first_replicate.checked_add(last).ok_or(BootstrapEvaluationError::ReplicateOverflow)?;
+        first_replicate
+            .checked_add(last)
+            .ok_or(BootstrapEvaluationError::ReplicateOverflow)?;
         for (offset, slot) in output.iter_mut().enumerate() {
-            let replicate = first_replicate + u64::try_from(offset).expect("validated replicate range");
-            self.fill_into(seed, replicate, scratch).map_err(BootstrapEvaluationError::Design)?;
+            let replicate =
+                first_replicate + u64::try_from(offset).expect("validated replicate range");
+            self.fill_into(seed, replicate, scratch)
+                .map_err(BootstrapEvaluationError::Design)?;
             let value = statistic(observations, scratch)
                 .map_err(|error| BootstrapEvaluationError::Statistic { replicate, error })?;
             if !value.is_finite() {
@@ -251,12 +260,18 @@ pub enum BootstrapEvaluationError<E> {
 impl<E> fmt::Display for BootstrapEvaluationError<E> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::PopulationLength { expected, actual } => write!(formatter, "population length {actual}, expected {expected}"),
+            Self::PopulationLength { expected, actual } => {
+                write!(formatter, "population length {actual}, expected {expected}")
+            }
             Self::Design(error) => fmt::Display::fmt(error, formatter),
             Self::EmptyOutput => formatter.write_str("bootstrap evaluation output is empty"),
             Self::ReplicateOverflow => formatter.write_str("bootstrap replicate range overflows"),
-            Self::Statistic { replicate, .. } => write!(formatter, "statistic failed at replicate {replicate}"),
-            Self::NonFinite { replicate } => write!(formatter, "nonfinite statistic at replicate {replicate}"),
+            Self::Statistic { replicate, .. } => {
+                write!(formatter, "statistic failed at replicate {replicate}")
+            }
+            Self::NonFinite { replicate } => {
+                write!(formatter, "nonfinite statistic at replicate {replicate}")
+            }
         }
     }
 }

@@ -108,13 +108,43 @@ fn paired_bootstrap_replays_independent_replicate_ranges() {
     let mut output = [0.0; 3];
     let mut scratch = [0; 3];
     let ((), allocations) = measure(|| {
-        design.evaluate_into(Seed::new(17), 0, &data, &mut scratch, &mut output, statistic).expect("valid");
+        design
+            .evaluate_into(
+                Seed::new(17),
+                0,
+                &data,
+                &mut scratch,
+                &mut output,
+                statistic,
+            )
+            .expect("valid");
     });
     assert_eq!(allocations, AllocationDelta::default());
-    assert_eq!(output.map(f64::to_bits), [77.0_f64, 88.0, 99.0].map(f64::to_bits));
+    assert_eq!(
+        output.map(f64::to_bits),
+        [77.0_f64, 88.0, 99.0].map(f64::to_bits)
+    );
     let mut partitioned = [0.0; 3];
-    design.evaluate_into(Seed::new(17), 1, &data, &mut scratch, &mut partitioned[1..], statistic).expect("valid");
-    design.evaluate_into(Seed::new(17), 0, &data, &mut scratch, &mut partitioned[..1], statistic).expect("valid");
+    design
+        .evaluate_into(
+            Seed::new(17),
+            1,
+            &data,
+            &mut scratch,
+            &mut partitioned[1..],
+            statistic,
+        )
+        .expect("valid");
+    design
+        .evaluate_into(
+            Seed::new(17),
+            0,
+            &data,
+            &mut scratch,
+            &mut partitioned[..1],
+            statistic,
+        )
+        .expect("valid");
     assert_eq!(partitioned.map(f64::to_bits), output.map(f64::to_bits));
 }
 
@@ -126,20 +156,44 @@ fn bootstrap_evaluation_preflight_and_prefix_failure() {
     let mut scratch = [usize::MAX; 2];
     let mut output = [-1.0_f64; 3];
     let mut calls = 0;
-    let result = design.evaluate_into(Seed::new(42), u64::MAX, &[1, 2], &mut scratch, &mut output, |_, _| {
-        calls += 1;
-        Ok::<f64, ()>(1.0)
-    });
+    let result = design.evaluate_into(
+        Seed::new(42),
+        u64::MAX,
+        &[1, 2],
+        &mut scratch,
+        &mut output,
+        |_, _| {
+            calls += 1;
+            Ok::<f64, ()>(1.0)
+        },
+    );
     assert_eq!(result, Err(BootstrapEvaluationError::ReplicateOverflow));
     assert_eq!(calls, 0);
     assert_eq!(scratch, [usize::MAX; 2]);
     assert_eq!(output.map(f64::to_bits), [-1.0_f64; 3].map(f64::to_bits));
 
-    let result = design.evaluate_into(Seed::new(42), 10, &[1, 2], &mut scratch, &mut output, |_, _| {
-        calls += 1;
-        if calls == 2 { Ok::<f64, ()>(f64::NAN) } else { Ok(3.0) }
-    });
-    assert_eq!(result, Err(BootstrapEvaluationError::NonFinite { replicate: 11 }));
+    let result = design.evaluate_into(
+        Seed::new(42),
+        10,
+        &[1, 2],
+        &mut scratch,
+        &mut output,
+        |_, _| {
+            calls += 1;
+            if calls == 2 {
+                Ok::<f64, ()>(f64::NAN)
+            } else {
+                Ok(3.0)
+            }
+        },
+    );
+    assert_eq!(
+        result,
+        Err(BootstrapEvaluationError::NonFinite { replicate: 11 })
+    );
     assert_eq!(calls, 2);
-    assert_eq!(output.map(f64::to_bits), [3.0_f64, -1.0, -1.0].map(f64::to_bits));
+    assert_eq!(
+        output.map(f64::to_bits),
+        [3.0_f64, -1.0, -1.0].map(f64::to_bits)
+    );
 }
