@@ -106,6 +106,15 @@
   recovery, the provider revision, both column orders and refusal before
   payload reads. Provider release and combined hosted qualification remain
   separate gates.
+- Exact candidate f2833fb passed 167 native tests, 22 doctests, three-OS
+  schema and the expanded clean archive consumer, but
+  [cargo-deny](https://github.com/ryancinsight/tyche/actions/runs/47907417091/job/146935531432)
+  rejected the pinned Aequitas dependency's implicit wildcard. Require
+  exactly 0.6.0 alongside the existing Git revision; preserve wildcard
+  denial, source allowlist and lock. Add the independent 414-byte physical
+  envelope and 446/445-byte total-budget witness, and provider revision
+  and physical preflight production mutants. Exact corrected head
+  qualification pending; provider publication and standing gates remain open.
 
 <a id="tyche-ladder-001"></a>
 ## TYCHE-LADDER-001 — Qualify expanded milestone ladder [patch] — todo
