@@ -254,3 +254,48 @@ jobs:
           git -C "$mutant" restore crates/tyche-consus/src/schema.rs
           (cd "$mutant" && CARGO_TARGET_DIR="$root/mutant-target" cargo test --locked -p tyche-consus --test study_statistics structured_read_validates_metadata_before_arrays)
           cargo run --release --locked -p tyche-consus --example study_read_throughput
+
+      - name: Physical schema revision and preflight mutations
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$(mktemp -d)"
+          mutant="$root/mutant"
+          git worktree add --detach "$mutant" HEAD
+          trap 'git worktree remove --force "$mutant"; rm -rf "$root"' EXIT
+          python3 - "$mutant" <<'PY'
+          import pathlib, sys
+          path = pathlib.Path(sys.argv[1]) / "crates/tyche-consus/src/study_metadata.rs"
+          source = path.read_text()
+          old = "if *revision != expected.provider_revision {"
+          assert source.count(old) == 1
+          path.write_text(source.replace(old, "if *revision == [0; 20] {"))
+          PY
+          if (cd "$mutant" && CARGO_TARGET_DIR="$root/target" cargo test --locked -p tyche-consus --test study_metadata physical_envelope_rejects_wrong_revision_shape_and_order) >"$root/revision.log" 2>&1; then
+            echo "Provider revision mutant unexpectedly passed" >&2
+            exit 1
+          fi
+          cat "$root/revision.log"
+          grep -F 'test physical_envelope_rejects_wrong_revision_shape_and_order ... FAILED' "$root/revision.log"
+          git -C "$mutant" restore crates/tyche-consus/src/study_metadata.rs
+          python3 - "$mutant" <<'PY'
+          import pathlib, sys
+          path = pathlib.Path(sys.argv[1]) / "crates/tyche-consus/src/schema.rs"
+          source = path.read_text()
+          old = """self.read_study_impl(prefix, max_payload_bytes, |metadata, header| {
+                      StudyMetadata::decode(metadata, header, expected)
+                          .map(|_| ())
+                          .map_err(StudyArchiveError::Metadata)
+                  })"""
+          assert source.count(old) == 1
+          path.write_text(source.replace(old, "let _ = expected; self.read_study_with_limit(prefix, max_payload_bytes)"))
+          PY
+          if (cd "$mutant" && CARGO_TARGET_DIR="$root/target" cargo test --locked -p tyche-consus --test study_metadata physical_archive_verifies_metadata_before_requesting_arrays) >"$root/preflight.log" 2>&1; then
+            echo "Physical preflight mutant unexpectedly passed" >&2
+            exit 1
+          fi
+          cat "$root/preflight.log"
+          grep -F 'test physical_archive_verifies_metadata_before_requesting_arrays ... FAILED' "$root/preflight.log"
+          git -C "$mutant" restore crates/tyche-consus/src/schema.rs
+          (cd "$mutant" && CARGO_TARGET_DIR="$root/target" cargo test --locked -p tyche-consus --test study_metadata)
