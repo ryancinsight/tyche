@@ -22,6 +22,8 @@
 
 ## Unreleased (0.6.0 release candidate; publication pending)
 
+- [verification] Add the explicitly required method-level retained-member prediction doctest with independently calculated integer predictions; previous native ordered-error mutation and both full mutation lanes passed. No production arithmetic or release change.
+
 - [verification] Qualify lazy retained-member iteration, exact model-call count and first-error termination; independently reverse traversal as a negative control. Scratch mutation receipt passed at preceding candidate; new native assertions pending.
 
 - [minor] Expose allocation-free retained member predictions and reuse the iterator for checked mean aggregation.

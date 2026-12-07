@@ -110,6 +110,47 @@ impl<M: TrainableModel<T>, T> BaggedModel<'_, M, T> {
     /// own work and allocation policy are outside this iterator's contract.
     /// Each yielded item preserves the corresponding model's prediction error;
     /// the caller chooses whether to stop on an error or continue.
+    ///
+    /// # Example
+    ///
+    /// A sum model fitted to three draws from four observations. With stream
+    /// version 2 and seed 17, the three resamples have index triples
+    /// (0, 2, 2), (1, 1, 3), (3, 3, 0), respectively. Their sums are 18, 24
+    /// and 34. A prediction at input 2 doubles each retained sum.
+    ///
+    /// ```
+    /// use core::{convert::Infallible, num::NonZeroU32};
+    /// use tyche_core::{Bagging, Bootstrap, Seed, SplitMix64, TrainableModel};
+    ///
+    /// struct SumModel;
+    /// impl TrainableModel<f64> for SumModel {
+    ///     type Observation = f64;
+    ///     type Input = f64;
+    ///     type Fitted = f64;
+    ///     type Error = Infallible;
+    ///
+    ///     fn fit(&self, data: &[f64], indices: &[usize]) -> Result<f64, Infallible> {
+    ///         Ok(indices.iter().map(|&i| data[i]).sum())
+    ///     }
+    ///
+    ///     fn predict(&self, fitted: &f64, input: &f64) -> Result<f64, Infallible> {
+    ///         Ok(fitted * input)
+    ///     }
+    /// }
+    ///
+    /// let design = Bootstrap::<SplitMix64>::new(4, 3).unwrap();
+    /// let model = SumModel;
+    /// let bag = Bagging::new(design, NonZeroU32::new(3).unwrap())
+    ///     .fit(&model, Seed::new(17), &[2.0, 4.0, 8.0, 16.0])
+    ///     .unwrap();
+    /// let input = 2.0;
+    /// let mut predictions = bag.member_predictions(&input);
+    /// assert_eq!(predictions.len(), 3);
+    /// assert_eq!(predictions.next(), Some(Ok(36.0)));
+    /// assert_eq!(predictions.next(), Some(Ok(48.0)));
+    /// assert_eq!(predictions.next(), Some(Ok(68.0)));
+    /// assert_eq!(predictions.next(), None);
+    /// ```
     pub fn member_predictions<'a>(
         &'a self,
         input: &'a M::Input,
