@@ -18,6 +18,7 @@ use std::alloc::System;
 static ALLOCATOR: CountingAllocator<System> = CountingAllocator::new(System);
 
 mod bagging;
+mod bca_reference;
 mod bootstrap;
 mod checked_mean_reference;
 mod checked_moments_reference;

@@ -1,0 +1,108 @@
+name: BCa qualification
+
+on:
+  pull_request:
+    paths:
+      - crates/tyche-core/src/uncertainty/**
+      - crates/tyche-core/src/statistics/order.rs
+      - crates/tyche-core/tests/main/bca_reference.rs
+      - crates/tyche-core/examples/bca_throughput.rs
+      - .github/workflows/bca-qualification.yml
+
+permissions:
+  contents: read
+
+jobs:
+  bca-reference:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: dtolnay/rust-toolchain@a5f673d0ba8626c3977bb416a1612774bc82181b
+      - name: BCa oracle and acceleration-sign mutation
+        shell: bash
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD
+          cargo test --locked -p tyche-core --test main bca_reference::
+          cargo test --locked -p tyche-core --lib early_exit_preserves_fixed_iteration_bits
+          cargo check --locked -p tyche-core --no-default-features
+          cargo run --locked -p tyche-core --example resampling_reference
+          root="$(mktemp -d)"
+          red="$root/red"
+          mutant="$root/mutant"
+          git worktree add --detach "$red" 57f2b7464d2fd274576f73994e1476d557532e67
+          git worktree add --detach "$mutant" HEAD
+          trap 'git worktree remove --force "$red"; git worktree remove --force "$mutant"; rm -rf "$root"' EXIT
+          cp crates/tyche-core/tests/main/{main.rs,bca_reference.rs} "$red/crates/tyche-core/tests/main/"
+          if (cd "$red" && CARGO_TARGET_DIR="$root/red-target" cargo test --locked -p tyche-core --test main bca_reference::) >"$root/red.log" 2>&1; then
+            echo "Predecessor unexpectedly accepted BCa" >&2
+            exit 1
+          fi
+          cat "$root/red.log"
+          grep -F 'no method named' "$root/red.log"
+          grep -F 'bca' "$root/red.log"
+          python3 - "$mutant" <<'PY'
+          import pathlib, sys
+          path = pathlib.Path(sys.argv[1]) / "crates/tyche-core/src/uncertainty/bca.rs"
+          source = path.read_text()
+          old = "-shape.skewness()"
+          assert source.count(old) == 1
+          path.write_text(source.replace(old, "shape.skewness()"))
+          PY
+          if (cd "$mutant" && CARGO_TARGET_DIR="$root/mutant-target" cargo test --locked -p tyche-core --test main bca_reference::enumerated_bca_matches_independent_normal_adjustments -- --exact) >"$root/mutant.log" 2>&1; then
+            echo "Acceleration sign mutant unexpectedly passed" >&2
+            exit 1
+          fi
+          cat "$root/mutant.log"
+          grep -F 'test bca_reference::enumerated_bca_matches_independent_normal_adjustments ... FAILED' "$root/mutant.log"
+          git -C "$mutant" restore crates/tyche-core/src/uncertainty/bca.rs
+          (cd "$mutant" && CARGO_TARGET_DIR="$root/mutant-target" cargo test --locked -p tyche-core --test main bca_reference::enumerated_bca_matches_independent_normal_adjustments -- --exact)
+          python3 - "$mutant" <<'PY'
+          import pathlib, sys
+          path = pathlib.Path(sys.argv[1]) / "crates/tyche-core/src/uncertainty/bca.rs"
+          source = path.read_text()
+          old = "sample.empirical_quantile(self.lower)"
+          assert source.count(old) == 1
+          path.write_text(source.replace(old, "sample.binary64_quantile(tail).map_err(BootstrapIntervalError::Replicates)?"))
+          PY
+          if (cd "$mutant" && CARGO_TARGET_DIR="$root/mutant-target" cargo test --locked -p tyche-core --test main bca_reference::zero_adjustment_retains_exact_rational_ranks -- --exact) >"$root/rank.log" 2>&1; then
+            echo "Rounded-rank mutant unexpectedly passed" >&2
+            exit 1
+          fi
+          cat "$root/rank.log"
+          grep -F 'test bca_reference::zero_adjustment_retains_exact_rational_ranks ... FAILED' "$root/rank.log"
+          git -C "$mutant" restore crates/tyche-core/src/uncertainty/bca.rs
+          (cd "$mutant" && CARGO_TARGET_DIR="$root/mutant-target" cargo test --locked -p tyche-core --test main bca_reference::zero_adjustment_retains_exact_rational_ranks -- --exact)
+          python3 - "$mutant" <<'PY'
+          import pathlib, sys
+          path = pathlib.Path(sys.argv[1]) / "crates/tyche-core/src/uncertainty/bca.rs"
+          source = path.read_text()
+          old = "f64::midpoint(below, at_or_below) / total"
+          assert source.count(old) == 1
+          path.write_text(source.replace(old, "below / total"))
+          PY
+          if (cd "$mutant" && CARGO_TARGET_DIR="$root/mutant-target" cargo test --locked -p tyche-core --test main bca_reference::exhaustive_bernoulli_bca_coverage_and_refusals -- --exact) >"$root/tie.log" 2>&1; then
+            echo "Strict-less-than bias mutant unexpectedly passed" >&2
+            exit 1
+          fi
+          cat "$root/tie.log"
+          grep -F 'test bca_reference::exhaustive_bernoulli_bca_coverage_and_refusals ... FAILED' "$root/tie.log"
+          git -C "$mutant" restore crates/tyche-core/src/uncertainty/bca.rs
+          (cd "$mutant" && CARGO_TARGET_DIR="$root/mutant-target" cargo test --locked -p tyche-core --test main bca_reference::exhaustive_bernoulli_bca_coverage_and_refusals -- --exact)
+      - name: Native predecessor comparison
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$(mktemp -d)"
+          baseline="$root/baseline"
+          git worktree add --detach "$baseline" bd52a98c83e4ae5cf3e0b09e1ba2d7b6202c1f6f
+          trap 'git worktree remove --force "$baseline"; rm -rf "$root"' EXIT
+          cp crates/tyche-core/examples/bca_throughput.rs "$baseline/crates/tyche-core/examples/"
+          rustc --version --verbose
+          (cd "$baseline" && CARGO_TARGET_DIR="$root/target" cargo run --release --locked -p tyche-core --example bca_throughput) | tee "$root/baseline.log"
+          CARGO_TARGET_DIR="$root/target" cargo run --release --locked -p tyche-core --example bca_throughput | tee "$root/candidate.log"
+          diff <(grep -E '^(reference_bits|replicate_bytes)=' "$root/baseline.log") <(grep -E '^(reference_bits|replicate_bytes)=' "$root/candidate.log")

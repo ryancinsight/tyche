@@ -21,6 +21,7 @@ fn main() -> Result<(), BootstrapIntervalError> {
     );
     moving_block_reference();
     stratified_reference();
+    bca_reference()?;
     Ok(())
 }
 
@@ -50,4 +51,18 @@ fn stratified_reference() {
         .expect("valid");
     assert_eq!(indices, [0, 1, 3, 2, 2, 5]);
     println!("stratified indices={indices:?}");
+}
+
+fn bca_reference() -> Result<(), BootstrapIntervalError> {
+    let policy = BootstrapIntervalPolicy::new(1, NonZeroU64::new(10).expect("positive"))?;
+    let reps = [0.0_f64, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0];
+    let result = policy.bca(4.5, &reps, &[-1.0, 0.0, 1.0])?;
+    assert_eq!(result.interval.lower().to_bits(), 0.0_f64.to_bits());
+    assert_eq!(result.interval.upper().to_bits(), 8.0_f64.to_bits());
+    println!(
+        "BCa exact zero-adjustment interval=[{}, {}]",
+        result.interval.lower(),
+        result.interval.upper()
+    );
+    Ok(())
 }

@@ -23,6 +23,10 @@
 ## Unreleased
 
 - [minor] Private Consus adapter: add borrowed versioned study provenance codec for model, estimator and input-source identities/revisions, strict framing and exact buffer validation (three-platform native qualification and Linux predecessor/framing mutation passed at `9abde34`; units, distributions and covariance remain separate).
+- [security] Candidate lock updates serde_json to 1.0.157 for RUSTSEC-2026-0649 and -0650; exact-head audit pending.
+
+- [minor] Add binary64 BCa interval with midrank ties, shared jackknife shape, exact rational ranks for zero adjustment and explicit degenerate-adjustment rejection (qualification pending).
+- [verification/performance] Exhaust finite Bernoulli BCa coverage and refusals; terminate converged normal inversion without changing predecessor bits (native qualification pending).
 
 - [verification] Add independent seeded finite-bootstrap percentile/basic coverage and reflected-endpoint mutation witnesses (native qualification pending).
 

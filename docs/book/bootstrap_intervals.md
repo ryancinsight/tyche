@@ -66,3 +66,15 @@ The release-mode `stratified_throughput` example compares identical indices
 with explicit grouped `Bootstrap::at` calls, preallocates output outside the
 timed loops, and prints native state sizes and nine elapsed-time samples.
 Hosted timings are descriptive, not isolated-core confidence intervals.
+
+## Bias-corrected and accelerated interval (binary64)
+
+BCa takes sorted bootstrap statistics, the original estimate and leave-one-out jackknife estimates. The bias probability is (number below + half the number tied)/B. With population skewness g of the jackknife values, acceleration a = -g/(6 sqrt(n)); z0 is the standard-normal inverse CDF of the bias probability. Each nominal z is adjusted through Phi(z0 + (z0+z)/(1-a(z0+z))). Tyche reuses Eunomia erfc, shared sample shape, and exact type-1 rank selection of the rounded binary64 probability. It refuses degenerate bias, constant jackknife, pole crossings and saturated tail probabilities; no arbitrary clipping or guaranteed coverage. This first slice is f64 only. Independent SciPy 1.17 oracle enumerates 256 ordered means of [1,2,4,8], giving z0=0.0784124127331122, a=0.054733977874974894, adjusted probabilities [0.05181969691729895,0.9911722849290548], ranks 14/254 and interval [1.75,7].
+
+When bias correction and acceleration are both exactly zero, use the original rational percentile ranks. This preserves the identity at discontinuous empirical ranks (for ten replicates and tails 1/10 and 9/10, ranks 1 and 9, not the rounded binary64 ranks 2 and 10). Nonzero adjustments still use the rounded binary64 adjusted probabilities. Saturated endpoints remain rejected.
+
+### Finite-sample coverage and inversion qualification
+
+Exhaustive Bernoulli BCa candidate: all 16 ordered four-observation samples and 256 ordered resamples each, nominal 75% interval. Independent binomial counts and normal adjustment give nonconstant endpoint pairs [0,1/2], [1/4,3/4], [1/2,1]. At p=1/4 the exact unconditional coverage/refusal/miss probabilities are 162/256, 82/256, 12/256; at p=1/2 they are 14/16, 2/16, 0/16. Refusals are not counted as intervals. Native zero-allocation, strict-less-than tie mutation and restored test pending. Normal-tail inversion now stops when the rounded midpoint equals a bound (remaining fixed iterations cannot change the final midpoint). Bitwise predecessor comparison over exponent/mantissa fixtures and nine-sample native throughput comparison against `bd52a98` are required. No speedup or general coverage claim before evidence.
+
+The coverage denominator includes all original samples; conditional coverage among returned intervals is 162/174 or 14/14 respectively. These are exact discrete enumeration results, not Monte Carlo confidence limits or a general claim of nominal coverage. Run `cargo test --locked -p tyche-core --test main bca_reference::exhaustive_bernoulli_bca_coverage_and_refusals` and `cargo run --release --locked -p tyche-core --example bca_throughput`. The benchmark compares identical inputs and output bits against the fixed-iteration predecessor; hosted timings are descriptive only.
