@@ -17,6 +17,8 @@ permissions:
 
 jobs:
   external-replay:
+    env:
+      RUSTUP_TOOLCHAIN: "1.95.0"
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

@@ -4,7 +4,7 @@ Atlas audited [`bd2354c2`](https://github.com/ryancinsight/tyche/commit/bd2354c2
 
 [Atlas provider and consumer contracts](https://github.com/ryancinsight/atlas/blob/a126c0e81cb5838f98be61808035f0dcd23b8423/docs/coordination/v1-release/README.md#provider-changes-and-consumer-acceptance) · [Atlas patch sprint checklist](https://github.com/ryancinsight/atlas/blob/a126c0e81cb5838f98be61808035f0dcd23b8423/docs/coordination/v1-release/sprints.md) · [Full crate dependency inventory](https://github.com/ryancinsight/atlas/blob/a126c0e81cb5838f98be61808035f0dcd23b8423/docs/coordination/v1-release/dependencies.tsv)
 
-[Expanded statistics/UQ release ladder](statistics-uq-v1.md) · [Tyche release checklist](../checklist.md)
+[Expanded statistics/UQ release ladder](statistics-uq-v1.md) · [Tyche release checklist](checklist.md)
 
 ## Dependency backlog
 
