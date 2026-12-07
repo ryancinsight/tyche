@@ -69,8 +69,8 @@ fn filesystem_reopen_preserves_replay_payload_and_missing_key_error() {
 
 #[test]
 fn study_schema_roundtrip_and_corruption() {
-    use core::num::NonZeroU64;
     use consus_zarr::Store;
+    use core::num::NonZeroU64;
     use tyche_consus::{StudyArchiveError, StudyHeader, StudyPayload};
     use tyche_core::{Seed, SplitMix64};
 
@@ -92,7 +92,9 @@ fn study_schema_roundtrip_and_corruption() {
     let mut store = InMemoryStore::new();
     {
         let mut archive = ConsusArchive::new(&mut store);
-        archive.write_study(&prefix, header, payload).expect("write");
+        archive
+            .write_study(&prefix, header, payload)
+            .expect("write");
         let record = archive.read_study(&prefix).expect("read");
         assert_eq!(record.header, header);
         assert_eq!(record.metadata.as_slice(), payload.metadata);
@@ -107,11 +109,9 @@ fn study_schema_roundtrip_and_corruption() {
     // Independent Python struct.pack and zlib.crc32 reference, not the
     // production manifest encoder or Consus checksum implementation.
     let expected = [
-        84, 89, 67, 72, 83, 84, 68, 89, 1, 0, 0, 0, 2, 0, 0, 0,
-        42, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0,
-        1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0,
-        17, 0, 0, 0, 0, 0, 0, 0, 12, 32, 5, 66, 95, 137, 163, 123,
-        111, 209, 57, 213, 201, 252, 114, 177,
+        84, 89, 67, 72, 83, 84, 68, 89, 1, 0, 0, 0, 2, 0, 0, 0, 42, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0,
+        0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 17, 0, 0, 0, 0, 0, 0, 0, 12,
+        32, 5, 66, 95, 137, 163, 123, 111, 209, 57, 213, 201, 252, 114, 177,
     ];
     assert_eq!(manifest.as_slice(), expected.as_slice());
     assert_eq!(manifest.len(), 72);
@@ -131,48 +131,71 @@ fn study_schema_roundtrip_and_corruption() {
     store.set("study/schema/inputs", &input).expect("restore");
     let mut corrupted = response.clone();
     corrupted[0] ^= 1;
-    store.set("study/schema/responses", &corrupted).expect("corrupt");
+    store
+        .set("study/schema/responses", &corrupted)
+        .expect("corrupt");
     assert!(matches!(
         ConsusArchive::new(&mut store).read_study(&prefix),
-        Err(StudyArchiveError::ChecksumMismatch { artifact: "responses" })
+        Err(StudyArchiveError::ChecksumMismatch {
+            artifact: "responses"
+        })
     ));
-    store.set("study/schema/responses", &response).expect("restore");
+    store
+        .set("study/schema/responses", &response)
+        .expect("restore");
     let mut unknown = manifest.clone();
     unknown[8] = 99;
-    store.set("study/schema/manifest", &unknown).expect("version");
+    store
+        .set("study/schema/manifest", &unknown)
+        .expect("version");
     assert!(matches!(
         ConsusArchive::new(&mut store).read_study(&prefix),
         Err(StudyArchiveError::UnsupportedVersion(99))
     ));
     let mut malformed = manifest.clone();
     malformed[16] ^= 1;
-    store.set("study/schema/manifest", &malformed).expect("corrupt header");
+    store
+        .set("study/schema/manifest", &malformed)
+        .expect("corrupt header");
     assert!(matches!(
         ConsusArchive::new(&mut store).read_study(&prefix),
-        Err(StudyArchiveError::ChecksumMismatch { artifact: "manifest" })
+        Err(StudyArchiveError::ChecksumMismatch {
+            artifact: "manifest"
+        })
     ));
 
     let mut partial = InMemoryStore::new();
     partial.set("study/schema/inputs", &input).expect("partial");
     assert!(matches!(
         ConsusArchive::new(&mut partial).read_study(&prefix),
-        Err(StudyArchiveError::Provider(consus_core::Error::NotFound { .. }))
+        Err(StudyArchiveError::Provider(
+            consus_core::Error::NotFound { .. }
+        ))
     ));
     assert!(matches!(
         ConsusArchive::new(&mut partial).write_study(&prefix, header, payload),
         Err(StudyArchiveError::NamespaceOccupied)
     ));
-    partial.set("study/schema/manifest", &manifest).expect("manifest");
+    partial
+        .set("study/schema/manifest", &manifest)
+        .expect("manifest");
     assert!(matches!(
         ConsusArchive::new(&mut partial).read_study(&prefix),
-        Err(StudyArchiveError::Provider(consus_core::Error::NotFound { .. }))
+        Err(StudyArchiveError::Provider(
+            consus_core::Error::NotFound { .. }
+        ))
     ));
     let mut fresh = InMemoryStore::new();
-    let wrong = StudyPayload { inputs: &input[..8], ..payload };
+    let wrong = StudyPayload {
+        inputs: &input[..8],
+        ..payload
+    };
     assert!(matches!(
         ConsusArchive::new(&mut fresh).write_study(&prefix, header, wrong),
         Err(StudyArchiveError::InvalidLength { artifact: "inputs" })
     ));
     // A subsequent valid write proves that validation left no artifacts.
-    ConsusArchive::new(&mut fresh).write_study(&prefix, header, payload).expect("fresh");
+    ConsusArchive::new(&mut fresh)
+        .write_study(&prefix, header, payload)
+        .expect("fresh");
 }
