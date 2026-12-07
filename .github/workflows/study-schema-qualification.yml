@@ -29,6 +29,7 @@ jobs:
       - run: cargo test --locked -p tyche-consus --all-features --test study_covariance
       - run: cargo test --locked -p tyche-consus --all-features --test study_marginals
       - run: cargo test --locked -p tyche-consus --all-features --test study_statistics
+      - run: cargo test --locked -p tyche-consus --all-features --test study_metadata
       - run: cargo run --locked -p tyche-uncertainty --example study_schema
       - name: Declared byte budget predecessor and boundary mutation
         if: runner.os == 'Linux'
@@ -236,9 +237,13 @@ jobs:
           import pathlib, sys
           path = pathlib.Path(sys.argv[1]) / "crates/tyche-consus/src/schema.rs"
           source = path.read_text()
-          old = "self.read_study_impl(prefix, max_payload_bytes, true)"
+          old = """self.read_study_impl(prefix, max_payload_bytes, |metadata, header| {
+                      StudyStatisticsMetadata::decode(metadata, header.input_columns)
+                          .map(|_| ())
+                          .map_err(StudyArchiveError::StatisticsMetadata)
+                  })"""
           assert source.count(old) == 1
-          path.write_text(source.replace(old, "self.read_study_impl(prefix, max_payload_bytes, false)"))
+          path.write_text(source.replace(old, "self.read_study_with_limit(prefix, max_payload_bytes)"))
           PY
           if (cd "$mutant" && CARGO_TARGET_DIR="$root/mutant-target" cargo test --locked -p tyche-consus --test study_statistics structured_read_validates_metadata_before_arrays) >"$root/mutant.log" 2>&1; then
             echo "Structured read bypass unexpectedly passed" >&2

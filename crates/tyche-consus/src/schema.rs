@@ -6,8 +6,8 @@ use core::{fmt, num::NonZeroU64};
 use tyche_core::{Seed, StreamVersion};
 
 use crate::{
-    ArtifactKey, ArtifactKeyError, ArtifactRead, ArtifactWrite, ConsusArchive,
-    StudyStatisticsError, StudyStatisticsMetadata,
+    ArtifactKey, ArtifactKeyError, ArtifactRead, ArtifactWrite, ConsusArchive, StudyCoordinates,
+    StudyMetadata, StudyMetadataError, StudyStatisticsError, StudyStatisticsMetadata,
 };
 
 const MAGIC: &[u8; 8] = b"TYCHSTDY";
@@ -78,6 +78,8 @@ pub enum StudyArchiveError {
     },
     /// Statistical metadata failed validation during a structured read or write.
     StatisticsMetadata(StudyStatisticsError),
+    /// Complete study metadata failed its statistical or physical validation.
+    Metadata(StudyMetadataError),
     /// A stored checksum does not match the recovered bytes.
     ChecksumMismatch {
         /// Artifact whose checksum failed.
@@ -100,6 +102,7 @@ impl fmt::Display for StudyArchiveError {
                 write!(formatter, "declared study payload exceeds {limit} bytes")
             }
             Self::StatisticsMetadata(error) => fmt::Display::fmt(error, formatter),
+            Self::Metadata(error) => fmt::Display::fmt(error, formatter),
             Self::ChecksumMismatch { artifact } => {
                 write!(formatter, "checksum mismatch for {artifact}")
             }
@@ -306,7 +309,7 @@ impl<S: Store> ConsusArchive<'_, S> {
         prefix: &ArtifactKey<'_>,
         max_payload_bytes: usize,
     ) -> Result<StudyRecord, StudyArchiveError> {
-        self.read_study_impl(prefix, max_payload_bytes, false)
+        self.read_study_impl(prefix, max_payload_bytes, |_, _| Ok(()))
     }
 
     /// Recover a statistical study, rejecting invalid metadata before reading arrays.
@@ -325,14 +328,39 @@ impl<S: Store> ConsusArchive<'_, S> {
         prefix: &ArtifactKey<'_>,
         max_payload_bytes: usize,
     ) -> Result<StudyRecord, StudyArchiveError> {
-        self.read_study_impl(prefix, max_payload_bytes, true)
+        self.read_study_impl(prefix, max_payload_bytes, |metadata, header| {
+            StudyStatisticsMetadata::decode(metadata, header.input_columns)
+                .map(|_| ())
+                .map_err(StudyArchiveError::StatisticsMetadata)
+        })
+    }
+
+    /// Recover a study after validating the expected physical schema and statistics.
+    ///
+    /// Aequitas checks each column after metadata length and CRC validation.
+    /// This occurs before either numeric payload is requested.
+    ///
+    /// # Errors
+    /// Returns archive or metadata errors, including a different provider revision
+    /// or a descriptor that does not match its expected column.
+    pub fn read_study_with_metadata(
+        &self,
+        prefix: &ArtifactKey<'_>,
+        max_payload_bytes: usize,
+        expected: StudyCoordinates<'_>,
+    ) -> Result<StudyRecord, StudyArchiveError> {
+        self.read_study_impl(prefix, max_payload_bytes, |metadata, header| {
+            StudyMetadata::decode(metadata, header, expected)
+                .map(|_| ())
+                .map_err(StudyArchiveError::Metadata)
+        })
     }
 
     fn read_study_impl(
         &self,
         prefix: &ArtifactKey<'_>,
         max_payload_bytes: usize,
-        require_statistics: bool,
+        validate_metadata: impl FnOnce(&[u8], StudyHeader) -> Result<(), StudyArchiveError>,
     ) -> Result<StudyRecord, StudyArchiveError> {
         let [metadata_key, input_key, response_key, manifest_key] = keys(prefix)?;
         let manifest = self.read(&manifest_key)?;
@@ -378,10 +406,7 @@ impl<S: Store> ConsusArchive<'_, S> {
         let metadata = self.read(&metadata_key)?;
         check_length(metadata.len(), metadata_len, "metadata")?;
         verify_crc(&metadata, u32_at(bytes, 56), "metadata")?;
-        if require_statistics {
-            StudyStatisticsMetadata::decode(&metadata, header.input_columns)
-                .map_err(StudyArchiveError::StatisticsMetadata)?;
-        }
+        validate_metadata(&metadata, header)?;
         let inputs = self.read(&input_key)?;
         check_length(inputs.len(), input_len, "inputs")?;
         verify_crc(&inputs, u32_at(bytes, 60), "inputs")?;

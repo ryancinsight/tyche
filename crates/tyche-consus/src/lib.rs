@@ -11,6 +11,9 @@ mod marginals;
 mod provenance;
 mod schema;
 mod statistics_metadata;
+mod study_metadata;
+
+pub use aequitas::unit::CoordinateDescriptor;
 
 pub use archive::ConsusArchive;
 pub use contract::{ArtifactRead, ArtifactWrite};
@@ -23,3 +26,4 @@ pub use schema::{StudyArchiveError, StudyHeader, StudyPayload, StudyRecord};
 pub use statistics_metadata::{
     StudyStatisticsError, StudyStatisticsMetadata, StudyStatisticsSections,
 };
+pub use study_metadata::{StudyCoordinates, StudyMetadata, StudyMetadataError};
