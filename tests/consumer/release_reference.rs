@@ -1,4 +1,9 @@
-use tyche_core::{CheckedMean, Covariance, SampleVariance, SplitMix64};
+use core::convert::Infallible;
+use core::num::{NonZeroU64, NonZeroUsize};
+use tyche_core::sampling::{MovingBlockBootstrap, StratifiedBootstrap};
+use tyche_core::uncertainty::BootstrapIntervalPolicy;
+use tyche_core::{Bootstrap, CheckedMean, Covariance, SampleVariance, Seed, SplitMix64};
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     assert_eq!(SplitMix64::VERSION.get(), 2);
     let mut mean = CheckedMean::<f64>::new();
@@ -9,15 +14,62 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     for row in [[1.0, 5.0], [1.0, 5.0], [1.0, 5.0], [5.0, -3.0]] {
         stats.update(&row)?;
     }
-    assert_eq!(stats.covariance::<SampleVariance>()?.map(|r| r.map(f64::to_bits)),
-               [[4.0_f64, -8.0], [-8.0, 16.0]].map(|r| r.map(f64::to_bits)));
-    use core::num::NonZeroU64;
-    use tyche_core::uncertainty::BootstrapIntervalPolicy;
+    assert_eq!(
+        stats.covariance::<SampleVariance>()?.map(|r| r.map(f64::to_bits)),
+        [[4.0_f64, -8.0], [-8.0, 16.0]].map(|r| r.map(f64::to_bits))
+    );
     let policy = BootstrapIntervalPolicy::new(1, NonZeroU64::new(4).expect("positive"))?;
     let values = [0.0_f64, 1.0, 1.0, 2.0];
     let percentile = policy.percentile(&values)?;
     let basic = policy.basic(1.0, &values)?;
-    assert_eq!([percentile.lower(), percentile.upper()].map(f64::to_bits), [0.0_f64, 1.0].map(f64::to_bits));
-    assert_eq!([basic.lower(), basic.upper()].map(f64::to_bits), [1.0_f64, 2.0].map(f64::to_bits));
+    assert_eq!(
+        [percentile.lower(), percentile.upper()].map(f64::to_bits),
+        [0.0_f64, 1.0].map(f64::to_bits)
+    );
+    assert_eq!(
+        [basic.lower(), basic.upper()].map(f64::to_bits),
+        [1.0_f64, 2.0].map(f64::to_bits)
+    );
+    dependence_and_bca();
+    println!("Core release consumer: moments, covariance, paired replay, block, strata and BCa passed");
     Ok(())
+}
+
+fn dependence_and_bca() {
+    let seed = Seed::new(17);
+    // Independent integer Mix13/multiply-high vectors, frozen in the
+    // reference suite. Preserve whole paired rows and replicate ordering.
+    let design = Bootstrap::<SplitMix64>::new(4, 3).expect("valid");
+    let rows = [(1.0_f64, 10.0_f64), (2.0, 20.0), (3.0, 30.0), (4.0, 40.0)];
+    let mut scratch = [0; 3];
+    let mut output = [0.0_f64; 3];
+    design.evaluate_into(seed, 0, &rows, &mut scratch, &mut output, |rows, indices| {
+        Ok::<f64, Infallible>(indices.iter().map(|&i| rows[i].0 + rows[i].1).sum())
+    }).expect("valid paired evaluation");
+    assert_eq!(output.map(f64::to_bits), [77.0_f64, 88.0, 99.0].map(f64::to_bits));
+    let block = MovingBlockBootstrap::<SplitMix64>::new(5, 2, 3).expect("valid");
+    let sizes = [2, 3, 1].map(|n| NonZeroUsize::new(n).expect("positive"));
+    let strata = StratifiedBootstrap::<SplitMix64>::new(&sizes).expect("valid");
+    let mut indices = [usize::MAX; 6];
+    block.fill_into(seed, 2, &mut indices).expect("valid block");
+    assert_eq!(indices, [3, 4, 3, 4, 0, 1]);
+    strata.fill_into(seed, u64::MAX, &mut indices).expect("valid strata");
+    assert_eq!(indices, [0, 0, 4, 3, 2, 5]);
+
+    // Enumerate all 4^4 ordered bootstrap resamples. Independent SciPy
+    // normal adjustment fixes the one-based type-1 ranks at 14 and 254.
+    let data = [1.0_f64, 2.0, 4.0, 8.0];
+    let mut reps: [f64; 256] = core::array::from_fn(|i| {
+        (data[i / 64] + data[i / 16 % 4] + data[i / 4 % 4] + data[i % 4]) * 0.25
+    });
+    reps.sort_unstable_by(f64::total_cmp);
+    assert_eq!(reps[13].to_bits(), 1.75_f64.to_bits());
+    assert_eq!(reps[253].to_bits(), 7.0_f64.to_bits());
+    let policy = BootstrapIntervalPolicy::new(1, NonZeroU64::new(40).expect("positive"))
+        .expect("valid tail");
+    let jackknife = [14.0 / 3.0, 13.0 / 3.0, 11.0 / 3.0, 7.0 / 3.0];
+    let result = policy.bca(3.75, &reps, &jackknife).expect("defined BCa");
+    assert_eq!(result.interval.lower().to_bits(), reps[13].to_bits());
+    assert_eq!(result.interval.upper().to_bits(), reps[253].to_bits());
+    assert!(policy.bca(3.75, &reps, &[1.0; 4]).is_err());
 }

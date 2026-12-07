@@ -94,3 +94,8 @@ Retire six completed open-board items (original acceptance text retained at [rev
 - Board ordering: previous candidate moved the complete retry block byte-for-byte to the first position; checked the old/new block equality and priority sequence before retiring the solved correctness item. There is no longer an open correctness block on this reviewed board; the ordering predicate was defined only while one exists.
 
 Keep mutation workflow item open until its remaining default-branch and scratch-directory evidence is satisfied. Keep statistical milestone, ladder review, ADR owner acceptance, isolated benchmark and installed-state gates open. Final source-to-registry consumer adoption and Atlas pin remain unqualified. No additional performance claim; native Rust ran on hosted CI, not the Atlas workstation.
+
+
+### 0.7.0 external Core consumer acceptance (candidate)
+
+The existing `tests/consumer/release_reference.rs` is used by both the clean extracted archive workflow and post-publication registry workflow with default features disabled. The candidate extends it with whole-row paired evaluation, block and stratum replay, and independent BCa ranks; this establishes a public package contract only after the fresh native Rust-floor run. It does not replace product-specific F22 handoffs or the physical schema provider boundary. Do not repin products before qualified publication.
