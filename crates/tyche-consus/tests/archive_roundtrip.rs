@@ -282,7 +282,9 @@ fn interrupted_study_writes_never_expose_a_complete_manifest() {
             assert!(!store.contains(order[3]).expect("lookup"));
             assert!(matches!(
                 ConsusArchive::new(&mut store).read_study(&prefix),
-                Err(StudyArchiveError::Provider(consus_core::Error::NotFound { .. }))
+                Err(StudyArchiveError::Provider(
+                    consus_core::Error::NotFound { .. }
+                ))
             ));
             if successful > 0 {
                 store.remaining = 4;
@@ -300,11 +302,17 @@ fn interrupted_study_writes_never_expose_a_complete_manifest() {
 fn independent_reader_rejects_inconsistent_archive() {
     use consus_zarr::FsStore;
     use core::num::NonZeroU64;
-    use std::{fs, time::{SystemTime, UNIX_EPOCH}};
+    use std::{
+        fs,
+        time::{SystemTime, UNIX_EPOCH},
+    };
     use tyche_consus::{StudyArchiveError, StudyHeader, StudyPayload};
     use tyche_core::{Seed, SplitMix64};
 
-    let nonce = SystemTime::now().duration_since(UNIX_EPOCH).expect("clock").as_nanos();
+    let nonce = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .expect("clock")
+        .as_nanos();
     let root = std::env::temp_dir().join(format!("tyche-schema-{}-{nonce}", std::process::id()));
     fs::create_dir(&root).expect("unique directory");
     let prefix = ArtifactKey::borrowed("study/schema").expect("valid");
@@ -319,11 +327,17 @@ fn independent_reader_rejects_inconsistent_archive() {
     let responses = [3.0_f64.to_le_bytes(), 6.0_f64.to_le_bytes()].concat();
     {
         let mut store = FsStore::open(&root).expect("open writer");
-        ConsusArchive::new(&mut store).write_study(&prefix, header, StudyPayload {
-            metadata: b"model=x*3;unit=Pa",
-            inputs: &input,
-            responses: &responses,
-        }).expect("write");
+        ConsusArchive::new(&mut store)
+            .write_study(
+                &prefix,
+                header,
+                StudyPayload {
+                    metadata: b"model=x*3;unit=Pa",
+                    inputs: &input,
+                    responses: &responses,
+                },
+            )
+            .expect("write");
     }
     // Read the physical files without the ConsusArchive parser.
     let dir = root.join("study").join("schema");
@@ -332,12 +346,20 @@ fn independent_reader_rejects_inconsistent_archive() {
     assert_eq!(manifest.len(), 72);
     assert_eq!(&manifest[8..16], &[1, 0, 0, 0, 2, 0, 0, 0]);
     assert_eq!(&manifest[68..72], &0xb172_fcc9_u32.to_le_bytes());
-    assert_eq!(fs::read(dir.join("metadata")).expect("metadata"), b"model=x*3;unit=Pa");
+    assert_eq!(
+        fs::read(dir.join("metadata")).expect("metadata"),
+        b"model=x*3;unit=Pa"
+    );
     assert_eq!(fs::read(dir.join("inputs")).expect("inputs"), input);
-    assert_eq!(fs::read(dir.join("responses")).expect("responses"), responses);
+    assert_eq!(
+        fs::read(dir.join("responses")).expect("responses"),
+        responses
+    );
     {
         let mut store = FsStore::open(&root).expect("reopen");
-        let record = ConsusArchive::new(&mut store).read_study(&prefix).expect("recover");
+        let record = ConsusArchive::new(&mut store)
+            .read_study(&prefix)
+            .expect("recover");
         assert_eq!(record.header, header);
         assert_eq!(record.responses, responses);
     }
@@ -346,7 +368,9 @@ fn independent_reader_rejects_inconsistent_archive() {
         let mut store = FsStore::open(&root).expect("reopen corrupted archive");
         assert!(matches!(
             ConsusArchive::new(&mut store).read_study(&prefix),
-            Err(StudyArchiveError::ChecksumMismatch { artifact: "responses" })
+            Err(StudyArchiveError::ChecksumMismatch {
+                artifact: "responses"
+            })
         ));
     }
     fs::remove_dir_all(&root).expect("cleanup");
