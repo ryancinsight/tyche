@@ -6,6 +6,7 @@ mod design;
 mod distribution;
 mod moving_block;
 mod resampling;
+mod stratified;
 
 pub use contract::{Design, SampleIndexError};
 pub use counter::{
@@ -23,3 +24,4 @@ pub use distribution::{
 };
 pub use moving_block::{MovingBlockBootstrap, MovingBlockError};
 pub use resampling::{Bootstrap, BootstrapError, BootstrapEvaluationError};
+pub use stratified::{StratifiedBootstrap, StratifiedError};

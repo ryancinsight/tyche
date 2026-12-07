@@ -347,10 +347,78 @@ fn moving_block_bootstrap_boundary_and_shape_contracts() {
     let blocks = Blocks::new(5, 1, 6).expect("valid");
     let mut reference = [usize::MAX; 6];
     for replicate in [0, 17, u64::MAX] {
-        iid.fill_into(seed, replicate, &mut reference).expect("valid");
+        iid.fill_into(seed, replicate, &mut reference)
+            .expect("valid");
         blocks
             .fill_into(seed, replicate, &mut output)
             .expect("valid");
         assert_eq!(output, reference);
+    }
+}
+
+#[test]
+fn stratified_bootstrap_preserves_counts_and_global_draws() {
+    use core::num::NonZeroUsize;
+    use tyche_core::sampling::StratifiedBootstrap;
+    use tyche_core::{Seed, SplitMix64};
+
+    let sizes = [2, 3, 1].map(|n| NonZeroUsize::new(n).expect("positive"));
+    let ((), allocations) = measure(|| {
+        let design = StratifiedBootstrap::<SplitMix64>::new(&sizes).expect("valid");
+        assert_eq!(design.population_size(), 6);
+        assert_eq!(design.stratum_sizes(), &sizes);
+        let mut output = [usize::MAX; 6];
+        // Independent integer Mix13 and multiply-high oracle, using global
+        // draw ordinals 0..6 and stratum-local bounds.
+        for (replicate, expected) in [
+            (2, [1, 1, 2, 4, 4, 5]),
+            (0, [0, 1, 3, 2, 2, 5]),
+            (1, [0, 0, 4, 4, 2, 5]),
+            (u64::MAX, [0, 0, 4, 3, 2, 5]),
+        ] {
+            design
+                .fill_into(Seed::new(17), replicate, &mut output)
+                .expect("valid");
+            assert_eq!(output, expected);
+            assert!(output[..2].iter().all(|&i| i < 2));
+            assert!(output[2..5].iter().all(|&i| (2..5).contains(&i)));
+            assert_eq!(output[5], 5);
+        }
+    });
+    assert_eq!(allocations, AllocationDelta::default());
+}
+
+#[test]
+fn stratified_bootstrap_preflight_and_single_stratum_replay() {
+    use core::num::NonZeroUsize;
+    use tyche_core::sampling::{StratifiedBootstrap, StratifiedError};
+    use tyche_core::{Bootstrap, Seed, SplitMix64};
+
+    type Stratified<'a> = StratifiedBootstrap<'a, SplitMix64>;
+    assert_eq!(Stratified::new(&[]), Err(StratifiedError::EmptyStrata));
+    let overflow = [NonZeroUsize::MAX, NonZeroUsize::MIN];
+    assert_eq!(Stratified::new(&overflow), Err(StratifiedError::SizeOverflow));
+
+    let sizes = [NonZeroUsize::new(6).expect("positive")];
+    let design = Stratified::new(&sizes).expect("valid");
+    let mut wrong = [usize::MAX; 5];
+    assert_eq!(
+        design.fill_into(Seed::new(17), 0, &mut wrong),
+        Err(StratifiedError::OutputLength {
+            expected: 6,
+            actual: 5,
+        })
+    );
+    assert_eq!(wrong, [usize::MAX; 5]);
+    let iid = Bootstrap::<SplitMix64>::new(6, 6).expect("valid");
+    let mut expected = [0; 6];
+    let mut output = [0; 6];
+    for replicate in [0, 17, u64::MAX] {
+        iid.fill_into(Seed::new(17), replicate, &mut expected)
+            .expect("valid");
+        design
+            .fill_into(Seed::new(17), replicate, &mut output)
+            .expect("valid");
+        assert_eq!(output, expected);
     }
 }

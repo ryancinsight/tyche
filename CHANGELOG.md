@@ -20,7 +20,9 @@
   Public APIs, accumulator layout, observation order and the ordinary-range
   arithmetic are unchanged.
 
-## Unreleased (0.7.0 integration candidate; publication pending)
+## Unreleased
+
+- [minor] Add count-preserving stratified bootstrap over borrowed positive stratum sizes, using global draw ordinals and the existing bounded sampler. (0.7.0 integration candidate; publication pending)
 
 - [minor] Add fixed-length non-circular moving-block bootstrap index fills, sharing the existing bootstrap counter, with explicit replay parameters and transactional shape validation. Independent reference and mutation qualification pending.
 

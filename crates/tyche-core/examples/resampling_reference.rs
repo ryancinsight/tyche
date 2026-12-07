@@ -20,6 +20,7 @@ fn main() -> Result<(), BootstrapIntervalError> {
         basic.upper()
     );
     moving_block_reference();
+    stratified_reference();
     Ok(())
 }
 
@@ -34,4 +35,19 @@ fn moving_block_reference() {
         .expect("valid");
     assert_eq!(indices, [0, 1, 2, 3, 2, 3]);
     println!("moving-block indices={indices:?}");
+}
+
+fn stratified_reference() {
+    use core::num::NonZeroUsize;
+    use tyche_core::sampling::StratifiedBootstrap;
+    use tyche_core::{Seed, SplitMix64};
+
+    let sizes = [2, 3, 1].map(|n| NonZeroUsize::new(n).expect("positive"));
+    let design = StratifiedBootstrap::<SplitMix64>::new(&sizes).expect("valid");
+    let mut indices = [0; 6];
+    design
+        .fill_into(Seed::new(17), 0, &mut indices)
+        .expect("valid");
+    assert_eq!(indices, [0, 1, 3, 2, 2, 5]);
+    println!("stratified indices={indices:?}");
 }

@@ -73,3 +73,20 @@ jobs:
           fi
           cat "$root/block-mutant.log"
           grep -F 'test resampling_reference::moving_block_bootstrap_preserves_contiguous_rows ... FAILED' "$root/block-mutant.log"
+          git -C "$mutant" restore crates/tyche-core/src/sampling/moving_block.rs
+          python3 - "$mutant" <<'PY'
+          import pathlib, sys
+          path = pathlib.Path(sys.argv[1]) / "crates/tyche-core/src/sampling/stratified.rs"
+          source = path.read_text()
+          old = "seed, replicate, draw, size"
+          assert source.count(old) == 1
+          path.write_text(source.replace(old, "seed, replicate, draw - u64::try_from(offset).expect(\"validated\"), size"))
+          PY
+          if (cd "$mutant" && CARGO_TARGET_DIR="$root/mutant-target" cargo test --locked -p tyche-core --test main resampling_reference::stratified_bootstrap_preserves_counts_and_global_draws -- --exact) >"$root/stratified-mutant.log" 2>&1; then
+            echo "Stratum draw-reset mutant unexpectedly passed" >&2
+            exit 1
+          fi
+          cat "$root/stratified-mutant.log"
+          grep -F 'test resampling_reference::stratified_bootstrap_preserves_counts_and_global_draws ... FAILED' "$root/stratified-mutant.log"
+          git -C "$mutant" restore crates/tyche-core/src/sampling/stratified.rs
+          (cd "$mutant" && CARGO_TARGET_DIR="$root/mutant-target" cargo test --locked -p tyche-core --test main resampling_reference::stratified_bootstrap_preserves_counts_and_global_draws -- --exact)

@@ -11,7 +11,7 @@ is [Q(p), Q(1-p)] and the basic interval is
 samples. Both are approximate confidence intervals, not conformal
 prediction intervals or guaranteed finite-sample coverage. A constant
 replicate distribution is reported as a point percentile interval, not
-interpreted as certainty. Stratified sampling, BCa, studentization, and broader coverage
+interpreted as certainty. BCa, studentization, and broader coverage
 qualification are still separate work.
 
 Example: enumerate the four ordered size-two samples from {0,2}.
@@ -46,3 +46,18 @@ do not assume independence between designs using the same seed.
 The fill requires one bounded draw per block, O(count * L) writes, constant
 design state and no internal scratch. Native allocation qualification is
 required; throughput measurements remain open.
+
+## Grouped observations: stratified bootstrap
+
+`sampling::StratifiedBootstrap` borrows positive contiguous stratum sizes
+and emits the original count from each stratum, with replacement. It
+resamples complete rows. The caller groups observations and establishes
+exchangeability within each stratum; this is not a survey-weighted or
+cluster bootstrap. It uses the existing bounded-index kernel and global
+draw ordinals, so separate strata do not reuse the same logical draw
+addresses. A single stratum exactly replays ordinary IID bootstrap.
+For sizes [2,3,1], seed 17 and replicate zero, the independent integer
+oracle gives [0,1,3,2,2,5]. State is a borrowed slice and total size;
+validation is O(strata), fill is O(total rows), no internal allocation.
+Record stratum order, sizes, seed and stream version; neither guaranteed
+coverage nor independence of distinct designs with identical seeds is claimed.
