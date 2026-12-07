@@ -219,7 +219,10 @@ fn physical_archive_verifies_metadata_before_requesting_arrays() {
         inputs: &[0; 16],
         responses: &[0; 16],
     };
-    let limit = valid.len() + 32;
+    // 40-byte header, 186-byte statistics, four length-prefixed
+    // descriptors of 53, 37, 44 and 46 bytes, then two 16-byte arrays.
+    assert_eq!(valid.len(), 414);
+    let limit = 446;
     {
         let mut archive = ConsusArchive::new(&mut store);
         assert!(matches!(
@@ -239,6 +242,10 @@ fn physical_archive_verifies_metadata_before_requesting_arrays() {
         archive
             .write_study_with_metadata(&prefix, header(), payload, EXPECTED)
             .expect("valid write after rejected preflight");
+        assert!(matches!(
+            archive.read_study_with_metadata(&prefix, limit - 1, EXPECTED),
+            Err(StudyArchiveError::PayloadLimitExceeded { limit: 445 })
+        ));
         let record = archive
             .read_study_with_metadata(&prefix, limit, EXPECTED)
             .expect("read");
@@ -257,6 +264,10 @@ fn physical_archive_verifies_metadata_before_requesting_arrays() {
         .delete("study/physical/inputs")
         .expect("remove numeric data");
     let archive = ConsusArchive::new(&mut store);
+    assert!(matches!(
+        archive.read_study_with_metadata(&prefix, limit - 1, EXPECTED),
+        Err(StudyArchiveError::PayloadLimitExceeded { limit: 445 })
+    ));
     let wrong_revision = StudyCoordinates {
         provider_revision: [1; 20],
         ..EXPECTED
