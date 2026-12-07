@@ -11,8 +11,8 @@ use tyche_core::{Seed, SplitMix64};
 // Python struct.pack("<8sIQIddIddIddIdd", b"TYCHDIST", 1, 4,
 //                    0, 0., 0., 1, -2., 0., 2, 1., 5., 3, 3., 2.)
 const WIRE: [u8; 100] = [
-    84, 89, 67, 72, 68, 73, 83, 84, 1, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 192, 0, 0, 0, 0, 0, 0, 0, 0,
+    84, 89, 67, 72, 68, 73, 83, 84, 1, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 192, 0, 0, 0, 0, 0, 0, 0, 0,
     2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 240, 63, 0, 0, 0, 0, 0, 0, 20, 64, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     8, 64, 0, 0, 0, 0, 0, 0, 0, 64,
 ];
@@ -131,8 +131,8 @@ fn marginals_roundtrip_through_consus() {
         )
         .expect("write");
     let record = archive.read_study_with_limit(&prefix, 140).expect("read");
-    let view = StudyMarginals::decode(&record.metadata, record.header.input_columns)
-        .expect("decode");
+    let view =
+        StudyMarginals::decode(&record.metadata, record.header.input_columns).expect("decode");
     assert_eq!(record.metadata, WIRE);
     assert_eq!(view.entry(3), Some(MARGINALS[3]));
     assert_eq!(record.inputs, inputs);
