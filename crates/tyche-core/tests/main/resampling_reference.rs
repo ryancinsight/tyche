@@ -279,7 +279,9 @@ fn bootstrap_evaluation_includes_last_counter_address() {
             .expect("valid");
         assert_eq!(
             actual.to_bits(),
-            statistic(&observations, &scratch).expect("finite").to_bits()
+            statistic(&observations, &scratch)
+                .expect("finite")
+                .to_bits()
         );
     }
 }
