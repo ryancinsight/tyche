@@ -10,7 +10,7 @@ importance ratios, index-addressed ensemble execution, online moments,
 correlation screening, finite-sample split-conformal calibration, and provider
 adapters for Moirai and Consus.
 
-**Planned expansion:** [statistics, inference and uncertainty propagation to v1.0.0](docs/statistics-uq-v1.md) · [release checklist](checklist.md). The roadmap describes proposed capabilities, not the currently exported API.
+**Planned expansion:** [statistics, inference and uncertainty propagation to v1.0.0](docs/statistics-uq-v1.md) · [release checklist](docs/checklist.md). The roadmap describes proposed capabilities, not the currently exported API.
 
 ## Boundary
 

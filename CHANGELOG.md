@@ -1,5 +1,7 @@
 # Changelog
 
+- [verification] Integrate the qualified main test-module split, relocated release checklist and explicit Rust 1.95 registry/replay verification into the 0.7.0 draft. New exact-head verification pending; no production arithmetic or version change.
+
 ## 0.5.0
 
 ### Breaking

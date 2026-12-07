@@ -6,7 +6,7 @@ on:
       - Cargo.lock
       - Cargo.toml
       - crates/tyche-core/Cargo.toml
-      - scripts/qualification/eunomia_scalar_reference.rs
+      - scripts/qualification/bin/eunomia_scalar_reference.rs
       - .github/workflows/incoming-provider-qualification.yml
   workflow_dispatch:
 
@@ -28,7 +28,7 @@ jobs:
           root="$PWD"
           scratch="$(mktemp -d)"
           mkdir -p "$scratch/src"
-          cp scripts/qualification/eunomia_scalar_reference.rs "$scratch/src/main.rs"
+          cp scripts/qualification/bin/eunomia_scalar_reference.rs "$scratch/src/main.rs"
           cd "$scratch"
           cat > Cargo.toml <<'TOML'
           [package]
