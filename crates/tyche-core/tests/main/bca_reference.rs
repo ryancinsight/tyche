@@ -78,3 +78,57 @@ fn zero_adjustment_retains_exact_rational_ranks() {
     assert_eq!(result.interval.upper().to_bits(), 8.0_f64.to_bits());
     assert_eq!(result.interval, policy.percentile(&reps).expect("defined"));
 }
+
+#[test]
+fn exhaustive_bernoulli_bca_coverage_and_refusals() {
+    // Enumerate all 16 ordered original samples and 256 ordered resamples
+    // per sample. Independent binomial counts and normal adjustment give
+    // endpoint pairs [0, 1/2], [1/4, 3/4], [1/2, 1] for k=1,2,3.
+    // Constant original samples must be refused, not counted as intervals.
+    let policy =
+        BootstrapIntervalPolicy::new(1, NonZeroU64::new(8).expect("positive")).expect("valid");
+    let mut covered = [0_u32; 2];
+    let mut refused = [0_u32; 2];
+    let mut missed = [0_u32; 2];
+    let weights = [81, 27, 9, 3, 1];
+    let endpoints: [[f64; 2]; 3] = [[0.0, 0.5], [0.25, 0.75], [0.5, 1.0]];
+    for mask in 0_usize..16 {
+        let k = usize::try_from(mask.count_ones()).expect("four bits");
+        let data: [f64; 4] = core::array::from_fn(|i| if mask & (1 << i) == 0 { 0.0 } else { 1.0 });
+        let sum = data.iter().sum::<f64>();
+        let jackknife: [f64; 4] = core::array::from_fn(|i| (sum - data[i]) / 3.0);
+        let mut reps: [f64; 256] = core::array::from_fn(|i| {
+            (data[i / 64] + data[i / 16 % 4] + data[i / 4 % 4] + data[i % 4]) * 0.25
+        });
+        reps.sort_unstable_by(f64::total_cmp);
+        let (result, allocations) = measure(|| policy.bca(sum * 0.25, &reps, &jackknife));
+        assert_eq!(allocations, AllocationDelta::default());
+        let sample_weights = [weights[k], 1];
+        if k == 0 || k == 4 {
+            assert_eq!(
+                result,
+                Err(BootstrapIntervalError::Jackknife(ShapeError::Constant))
+            );
+            for (total, weight) in refused.iter_mut().zip(sample_weights) {
+                *total += weight;
+            }
+            continue;
+        }
+        let interval = result.expect("nonconstant sample").interval;
+        let expected = endpoints[k - 1];
+        assert_eq!(interval.lower().to_bits(), expected[0].to_bits());
+        assert_eq!(interval.upper().to_bits(), expected[1].to_bits());
+        for (i, probability) in [0.25, 0.5].into_iter().enumerate() {
+            if interval.lower() <= probability && probability <= interval.upper() {
+                covered[i] += sample_weights[i];
+            } else {
+                missed[i] += sample_weights[i];
+            }
+        }
+    }
+    // For p=1/4, ordered sample weights are 3^(4-k) / 256.
+    // For p=1/2, each ordered sample has probability 1/16.
+    assert_eq!(covered, [162, 14]);
+    assert_eq!(refused, [82, 2]);
+    assert_eq!(missed, [12, 0]);
+}
