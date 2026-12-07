@@ -5,9 +5,11 @@ on:
     paths:
       - crates/tyche-core/src/uncertainty/**
       - crates/tyche-core/src/sampling/**
+      - crates/tyche-core/src/statistics/checked_moments.rs
       - crates/tyche-core/tests/main/resampling_reference.rs
       - crates/tyche-core/examples/resampling_reference.rs
       - crates/tyche-core/examples/stratified_throughput.rs
+      - crates/tyche-core/examples/mean_error_throughput.rs
       - .github/workflows/bootstrap-interval-qualification.yml
 
 permissions:
@@ -34,6 +36,7 @@ jobs:
           rustc -Vv
           lscpu
           cargo run --locked --release -p tyche-core --example stratified_throughput
+          cargo run --locked --release -p tyche-core --example mean_error_throughput
           root="$(mktemp -d)"
           red="$root/red"
           mutant="$root/mutant"
@@ -101,3 +104,31 @@ jobs:
           grep -F 'test resampling_reference::stratified_bootstrap_preserves_counts_and_global_draws ... FAILED' "$root/stratified-mutant.log"
           git -C "$mutant" restore crates/tyche-core/src/sampling/stratified.rs
           (cd "$mutant" && CARGO_TARGET_DIR="$root/mutant-target" cargo test --locked -p tyche-core --test main resampling_reference::stratified_bootstrap_preserves_counts_and_global_draws -- --exact)
+
+          git -C "$red" restore crates/tyche-core/tests/main/main.rs
+          rm "$red/crates/tyche-core/tests/main/resampling_reference.rs"
+          git -C "$red" checkout --detach 5fd699903977f54aa97fcaab87b8b5f42db26cb7
+          cp crates/tyche-core/tests/main/resampling_reference.rs "$red/crates/tyche-core/tests/main/"
+          if (cd "$red" && CARGO_TARGET_DIR="$root/red-target" cargo test --locked -p tyche-core --test main resampling_reference::iid_mean_standard_error_matches_analytic_reference -- --exact) >"$root/mean-red.log" 2>&1; then
+            echo "Mean error predecessor unexpectedly passed" >&2
+            exit 1
+          fi
+          cat "$root/mean-red.log"
+          grep -F 'error[E0599]' "$root/mean-red.log"
+          grep -F 'iid_mean_standard_error' "$root/mean-red.log"
+          python3 - "$mutant" <<'PY'
+          import pathlib, sys
+          path = pathlib.Path(sys.argv[1]) / "crates/tyche-core/src/statistics/checked_moments.rs"
+          source = path.read_text()
+          old = "deviation / count_as::<T>(self.count()).sqrt()"
+          assert source.count(old) == 1
+          path.write_text(source.replace(old, "deviation / count_as::<T>(1).sqrt()"))
+          PY
+          if (cd "$mutant" && CARGO_TARGET_DIR="$root/mutant-target" cargo test --locked -p tyche-core --test main resampling_reference::iid_mean_standard_error_matches_analytic_reference -- --exact) >"$root/mean-mutant.log" 2>&1; then
+            echo "Mean error count mutant unexpectedly passed" >&2
+            exit 1
+          fi
+          cat "$root/mean-mutant.log"
+          grep -F 'test resampling_reference::iid_mean_standard_error_matches_analytic_reference ... FAILED' "$root/mean-mutant.log"
+          git -C "$mutant" restore crates/tyche-core/src/statistics/checked_moments.rs
+          (cd "$mutant" && CARGO_TARGET_DIR="$root/mutant-target" cargo test --locked -p tyche-core --test main resampling_reference::iid_mean_standard_error_matches_analytic_reference -- --exact)

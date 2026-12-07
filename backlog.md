@@ -46,6 +46,8 @@
 
 - Seeded finite-bootstrap coverage candidate: 1,024 external Python MT19937 four-observation Bernoulli(1/2) studies, 64 Tyche iid bootstrap replicates each, nominal 50% type-1 intervals. Conditional binomial rank oracle gives coverage probabilities 0.6626059856740729 and 0.8111883975102349 and central 99.9% hit-count bands [628,728] and [788,871]. Independent integer Mix13 replay predicts 681 and 840 hits; wrong reflected endpoint predicts 292 basic hits. Native candidate `33bbf8c` passed all 12 resampling tests, exact hit counts 681/840, zero allocations, wrong-endpoint mutation rejection and restored test ([logs](https://github.com/ryancinsight/tyche/actions/runs/47774752820/job/146479251616)); strict CI stopped at rustfmt (corrected in combined candidate). No universal coverage or RNG-independence claim; BCa and other models remain separately qualified.
 
+- IID mean standard error candidate: use the existing checked root and count. Exact [0,0,0,4] sample (M2=12, SD=2, SE=1), four scalar types, count/frequency/merge and allocation witnesses, executable reference and predecessor/count mutation lane. Native execution and comparative timings pending. No dependence or weighted-mean SE claim.
+
 <a id="tyche-prop-001"></a>
 ## TYCHE-PROP-001 — Dimension-aware covariance and Jacobian propagation [minor] — todo
 - priority: feature; milestone: M-propagation; target: 0.8.0; basis: `fa50fbdfcb90e479c16cc9c594ee89dca2d290f7`.
@@ -115,6 +117,7 @@
   envelope and 446/445-byte total-budget witness, and provider revision
   and physical preflight production mutants. Exact corrected head
   qualification pending; provider publication and standing gates remain open.
+- Reviewed exact head `5fd699903977f54aa97fcaab87b8b5f42db26cb7`: [supply-chain](https://github.com/ryancinsight/tyche/actions/runs/47917498065/job/146971294439) passed, [native verify](https://github.com/ryancinsight/tyche/actions/runs/47917498065/job/146971293943) 167/167 and 22 doctests; [schema](https://github.com/ryancinsight/tyche/actions/runs/47917497741/job/146971292290) both physical mutants failed intended assertions, restored 3/3, three OS jobs successful. [Package/SemVer](https://github.com/ryancinsight/tyche/actions/runs/47917498156) passed. Aggregate refuses draft only. Provider and standing acceptance remain open.
 
 <a id="tyche-ladder-001"></a>
 ## TYCHE-LADDER-001 — Qualify expanded milestone ladder [patch] — todo

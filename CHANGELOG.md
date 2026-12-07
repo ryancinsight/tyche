@@ -24,6 +24,8 @@
 
 ## Unreleased
 
+- [minor] Explicit IID arithmetic-mean standard error via checked sample moments and count. Independent analytic reference, predecessor/count mutation and native query timing pending. Prior physical schema and supply-chain exact-head checks passed; no release or standing-gate closure.
+
 - [verification] Correct the private Aequitas dependency's implicit wildcard by
   requiring its exact 0.6.0 version at the already pinned revision; retain
   cargo-deny policy. Add exact physical archive budget and revision/preflight

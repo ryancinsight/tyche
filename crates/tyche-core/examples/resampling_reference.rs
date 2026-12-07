@@ -22,6 +22,7 @@ fn main() -> Result<(), BootstrapIntervalError> {
     moving_block_reference();
     stratified_reference();
     bca_reference()?;
+    iid_mean_error_reference();
     Ok(())
 }
 
@@ -65,4 +66,20 @@ fn bca_reference() -> Result<(), BootstrapIntervalError> {
         result.interval.upper()
     );
     Ok(())
+}
+
+fn iid_mean_error_reference() {
+    use tyche_core::{CheckedMoments, SampleVariance};
+
+    let mut moments = CheckedMoments::<f64>::new();
+    for value in [0.0, 0.0, 0.0, 4.0] {
+        moments.update(value).expect("finite");
+    }
+    let deviation = moments
+        .standard_deviation::<SampleVariance>()
+        .expect("finite");
+    let error = moments.iid_mean_standard_error().expect("finite");
+    assert_eq!(deviation.to_bits(), 2.0_f64.to_bits());
+    assert_eq!(error.to_bits(), 1.0_f64.to_bits());
+    println!("IID sample standard deviation={deviation}, mean standard error={error}");
 }

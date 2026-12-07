@@ -35,6 +35,9 @@ All boxes are intentionally open until evidence on an exact reviewed revision ex
   [fresh registry receipt](https://github.com/ryancinsight/tyche/actions/runs/47902080841/job/146919007621)
   remains Core 0.6.0. No release acceptance or provider publication claimed.
 
+- Reviewed 0.7.0 head `5fd699903977f54aa97fcaab87b8b5f42db26cb7`: [native](https://github.com/ryancinsight/tyche/actions/runs/47917498065/job/146971293943) 167/167, 22 doctests; [supply-chain](https://github.com/ryancinsight/tyche/actions/runs/47917498065/job/146971294439), [schema](https://github.com/ryancinsight/tyche/actions/runs/47917497741) and [registry candidate](https://github.com/ryancinsight/tyche/actions/runs/47917498156) passed. Both physical mutants failed intended assertions; restored 3/3. Aggregate draft rejection only. No provider publication or standing gate closure.
+- IID mean standard error: pending four-scalar analytic, predecessor, count-discard, zero-allocation and comparative timing evidence. No extra state or universal independence assumption.
+
 ## Capability gates
 
 - [ ] TYCHE-STAT-001: descriptive, weighted and covariance contracts and NIST StRD oracles; native precision and allocation evidence.

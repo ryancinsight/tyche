@@ -564,3 +564,54 @@ fn seeded_finite_bootstrap_coverage_matches_binomial_reference() {
         hits[0], hits[1]
     );
 }
+
+fn iid_mean_error_reference<T: RealField>() {
+    use tyche_core::{CheckedMoments, CovarianceError, SampleVariance};
+
+    // Independent centered-square oracle: [0,0,0,4], mean 1, M2=12,
+    // sample variance 4, standard deviation 2, mean standard error 1.
+    let mut moments = CheckedMoments::<T>::new();
+    assert!(matches!(
+        moments.iid_mean_standard_error(),
+        Err(CovarianceError::InsufficientSamples(_))
+    ));
+    moments.update(T::ZERO).expect("finite");
+    assert!(matches!(
+        moments.iid_mean_standard_error(),
+        Err(CovarianceError::InsufficientSamples(_))
+    ));
+    moments
+        .update_frequency(T::ZERO, NonZeroU64::new(2).expect("positive"))
+        .expect("frequency");
+    assert_eq!(
+        moments.iid_mean_standard_error().expect("constant"),
+        T::ZERO
+    );
+    moments.update(T::from_f64(4.0)).expect("finite");
+    assert_eq!(moments.centered_sum(), T::from_f64(12.0));
+    assert_eq!(
+        moments
+            .standard_deviation::<SampleVariance>()
+            .expect("finite"),
+        T::from_f64(2.0)
+    );
+    let (error, allocations) = measure(|| moments.iid_mean_standard_error().expect("finite"));
+    assert_eq!(error, T::ONE);
+    assert_eq!(allocations, AllocationDelta::default());
+
+    let mut left = CheckedMoments::<T>::new();
+    left.update_frequency(T::ZERO, NonZeroU64::new(3).expect("positive"))
+        .expect("frequency");
+    let mut right = CheckedMoments::<T>::new();
+    right.update(T::from_f64(4.0)).expect("finite");
+    left.merge(right).expect("merge");
+    assert_eq!(left.iid_mean_standard_error().expect("finite"), T::ONE);
+}
+
+#[test]
+fn iid_mean_standard_error_matches_analytic_reference() {
+    iid_mean_error_reference::<f32>();
+    iid_mean_error_reference::<f64>();
+    iid_mean_error_reference::<F32>();
+    iid_mean_error_reference::<F64>();
+}
