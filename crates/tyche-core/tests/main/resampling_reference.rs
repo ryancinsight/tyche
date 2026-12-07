@@ -17,7 +17,7 @@ fn enumerated<T: RealField>() {
     let mut means = [0.0; 4];
     for (i, a) in population.into_iter().enumerate() {
         for (j, b) in population.into_iter().enumerate() {
-            means[2 * i + j] = (a + b) / 2.0;
+            means[2 * i + j] = f64::midpoint(a, b);
         }
     }
     let values = means.map(T::from_f64);
