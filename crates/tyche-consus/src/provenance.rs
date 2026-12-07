@@ -160,8 +160,8 @@ fn take_u32(rest: &mut &[u8]) -> Result<u32, StudyProvenanceError> {
 }
 
 fn take_field<'a>(rest: &mut &'a [u8]) -> Result<&'a str, StudyProvenanceError> {
-    let length = usize::try_from(take_u32(rest)?)
-        .map_err(|_| StudyProvenanceError::LengthOverflow)?;
+    let length =
+        usize::try_from(take_u32(rest)?).map_err(|_| StudyProvenanceError::LengthOverflow)?;
     if length == 0 {
         return Err(StudyProvenanceError::EmptyField);
     }

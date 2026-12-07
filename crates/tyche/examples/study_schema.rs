@@ -2,7 +2,9 @@
 
 use consus_zarr::InMemoryStore;
 use core::num::NonZeroU64;
-use tyche::{ArtifactKey, ConsusArchive, Seed, SplitMix64, StudyHeader, StudyPayload, StudyProvenance};
+use tyche::{
+    ArtifactKey, ConsusArchive, Seed, SplitMix64, StudyHeader, StudyPayload, StudyProvenance,
+};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let prefix = ArtifactKey::borrowed("studies/example")?;

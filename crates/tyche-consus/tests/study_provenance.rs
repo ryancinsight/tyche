@@ -3,8 +3,7 @@
 use consus_zarr::InMemoryStore;
 use core::num::NonZeroU64;
 use tyche_consus::{
-    ArtifactKey, ConsusArchive, StudyHeader, StudyPayload, StudyProvenance,
-    StudyProvenanceError,
+    ArtifactKey, ConsusArchive, StudyHeader, StudyPayload, StudyProvenance, StudyProvenanceError,
 };
 use tyche_core::{Seed, SplitMix64};
 
@@ -110,10 +109,7 @@ fn provenance_round_trips_through_consus_archive() {
         .expect("write");
     let record = archive.read_study_with_limit(&prefix, 75).expect("read");
     assert_eq!(record.metadata, WIRE);
-    assert_eq!(
-        StudyProvenance::decode(&record.metadata),
-        Ok(PROVENANCE)
-    );
+    assert_eq!(StudyProvenance::decode(&record.metadata), Ok(PROVENANCE));
     assert_eq!(record.inputs, inputs);
     assert_eq!(record.responses, responses);
 }
