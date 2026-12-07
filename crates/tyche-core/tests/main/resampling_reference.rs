@@ -559,5 +559,8 @@ fn seeded_finite_bootstrap_coverage_matches_binomial_reference() {
     // Independent Python integer Mix13/multiply-high replay and exact quarter
     // ranks give these hit counts at the specified stream version and seed.
     assert_eq!(hits, [681, 840]);
-    println!("seeded coverage: percentile={}, basic={}, n=1024", hits[0], hits[1]);
+    println!(
+        "seeded coverage: percentile={}, basic={}, n=1024",
+        hits[0], hits[1]
+    );
 }
