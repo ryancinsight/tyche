@@ -19,6 +19,11 @@ const RESAMPLE_SIZE: usize = 8;
 const RESAMPLE_DIVISOR: f64 = 8.0;
 const SEED: Seed = Seed::new(0x5459_4348_455F_4247);
 
+// Independent integer reference: ADR 0003 modular key and Mix13, followed
+// by multiply-high with population 8 (no rejection), then integer sums.
+// The first two sums give 53/16; all eight give 240/64 = 15/4.
+const EXPECTED_SUMS: [i32; 8] = [31, 22, 33, 20, 44, 23, 21, 46];
+
 /// Fits the mean of the resampled observations and counts its fits.
 struct ResampleMean {
     fits: Cell<u32>,
@@ -63,11 +68,21 @@ fn bag(members: u32) -> (f64, f64) {
     let sums: Vec<i32> = (0..u64::from(members))
         .map(|replicate| resample_sum(design, replicate))
         .collect();
+    assert_eq!(sums.as_slice(), &EXPECTED_SUMS[..sums.len()]);
     let states: Vec<f64> = sums
         .iter()
         .map(|&sum| f64::from(sum) / RESAMPLE_DIVISOR)
         .collect();
     assert_eq!(bagged.fitted_members(), states.as_slice());
+    assert!(
+        bagged
+            .member_predictions(&())
+            .zip(&states)
+            .all(|(actual, expected)| {
+                actual.expect("infallible model").to_bits() == expected.to_bits()
+            })
+    );
+    assert_eq!(bagged.member_predictions(&()).len(), states.len());
 
     let predicted = bagged.predict(&()).expect("infallible model");
     assert_eq!(model.fits.get(), members, "prediction never refits");
@@ -91,6 +106,7 @@ fn main() {
     design
         .fill_into(SEED, 0, &mut resample)
         .expect("buffer length equals the resample size");
+    assert_eq!(resample, [0, 5, 1, 2, 0, 3, 1, 5]);
     for (draw, &index) in (0_u64..).zip(&resample) {
         assert_eq!(index, design.at(SEED, 0, draw));
     }

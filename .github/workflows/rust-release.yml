@@ -26,6 +26,15 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Run the same pinned mutation qualification on the publishing revision.
+  # A main push can otherwise start publication before its standalone mutation
+  # workflow completes; do not rely on the PR head or a previous main run.
+  release-mutation:
+    name: Qualify bagging before publication
+    uses: ./.github/workflows/mutants.yml
+    permissions:
+      contents: read
+
   # A public-surface break the manifest version does not cover
   # stops the release here. The baseline is the latest published
   # version, so the list is the crates the registry carries.
@@ -45,7 +54,7 @@ jobs:
       contents: read
 
   publish:
-    needs: semver
+    needs: [semver, release-mutation]
     # Gate stays here: the shared validate job has no prefix check and fails
     # closed, so a legacy tag would go from a silent skip to a red run.
     if: >-
@@ -66,6 +75,7 @@ jobs:
   # dependency version from another repository.
   publish-pending:
     name: Publish pending versions
+    needs: release-mutation
     if: github.event_name == 'push' || github.event_name == 'schedule'
     uses: ryancinsight/atlas/.github/workflows/crates-publish-pending.yml@1bf5e7456114e89c4f53eee3d26bb11cb045e6df
     permissions:
@@ -74,4 +84,69 @@ jobs:
     with:
       rust-toolchain: "1.97.0"
       semver-baseline-source: locked-registry
-      cohort-json: '{"tyche-core":"0.5.0"}'
+      cohort-json: '{"tyche-core":"0.6.0"}'
+
+  # Separate clean runner: the publishing job's successful result alone does
+  # not demonstrate an independently installable artifact.
+  verify-registry:
+    env:
+      RUSTUP_TOOLCHAIN: "1.95.0"
+    name: Verify published Core in a fresh consumer
+    needs: publish-pending
+    if: needs.publish-pending.result == 'success' && (github.event_name == 'push' || github.event_name == 'schedule')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@a5f673d0ba8626c3977bb416a1612774bc82181b
+        with:
+          toolchain: "1.95.0"
+      - name: Resolve and execute the exact registry version
+        shell: bash
+        run: |
+          set -euo pipefail
+          checkout="$PWD"
+          version="$(python3 -c 'import tomllib; print(tomllib.load(open("crates/tyche-core/Cargo.toml", "rb"))["package"]["version"])')"
+          scratch="$(mktemp -d)"
+          trap 'rm -rf "$scratch"' EXIT
+          mkdir -p "$scratch/src/bin"
+          cp tests/consumer/release_reference.rs "$scratch/src/bin/release-reference.rs"
+          cp tests/consumer/replay_migration.rs "$scratch/src/bin/replay-migration.rs"
+          cd "$scratch"
+          cat > Cargo.toml <<EOF
+          [package]
+          name = "tyche-registry-receipt"
+          version = "0.0.0"
+          edition = "2024"
+          [dependencies]
+          tyche-core = { version = "=$version", default-features = false }
+          EOF
+          export CARGO_HOME="$scratch/cargo-home"
+          export CARGO_TARGET_DIR="$scratch/target"
+          rustc -Vv
+          cargo generate-lockfile
+          cargo metadata --locked --format-version 1 > metadata.json
+          source_revision="$(python3 "$checkout/scripts/qualification/registry_receipt.py" "$version" "$CARGO_HOME")"
+          # A scheduled check may observe a previously published ancestor.
+          git -C "$checkout" merge-base --is-ancestor "$source_revision" HEAD
+          git -C "$checkout" show "$source_revision:crates/tyche-core/Cargo.toml" > published-manifest.toml
+          python3 - "$version" <<'PY'
+          import sys, tomllib
+          with open("published-manifest.toml", "rb") as manifest:
+              assert tomllib.load(manifest)["package"]["version"] == sys.argv[1]
+          PY
+          cargo tree --locked
+          cargo run --locked --bin release-reference
+          cargo run --locked --bin replay-migration -- 2
+          if cargo run --locked --bin replay-migration -- 1 > mismatch.log 2>&1; then
+            echo "mismatched stream version unexpectedly accepted" >&2
+            exit 1
+          fi
+          grep -F 'replay version mismatch' mismatch.log
+          sha256sum Cargo.lock
+          echo "Qualified registry Core $version from $source_revision"

@@ -1,6 +1,6 @@
 # Tyche statistics and uncertainty roadmap to 1.0
 
-Planning baseline: Tyche default `fa50fbdfcb90e479c16cc9c594ee89dca2d290f7`; published core 0.5.0 receipt in [gap audit](../gap_audit.md); private adapters/facade 0.4.0. These are planned targets, not releases or passed tests. [Milestones](../backlog/milestones.md) · [Backlog](../backlog.md) · [Checklist](../checklist.md).
+Planning baseline: Tyche default `fa50fbdfcb90e479c16cc9c594ee89dca2d290f7`; published core 0.5.0 receipt in [gap audit](../gap_audit.md); private adapters/facade 0.4.0. These are planned targets, not releases or passed tests. [Milestones](../backlog/milestones.md) · [Backlog](../backlog.md) · [Checklist](checklist.md).
 
 ## Scope and ownership
 

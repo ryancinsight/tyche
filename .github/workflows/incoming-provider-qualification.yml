@@ -1,0 +1,113 @@
+name: Incoming provider qualification
+
+on:
+  pull_request:
+    paths:
+      - Cargo.lock
+      - Cargo.toml
+      - crates/tyche-core/Cargo.toml
+      - scripts/qualification/bin/eunomia_scalar_reference.rs
+      - .github/workflows/incoming-provider-qualification.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  eunomia-registry:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: dtolnay/rust-toolchain@a5f673d0ba8626c3977bb416a1612774bc82181b
+      - name: Isolated locked registry scalar probe at declared Rust floor
+        shell: bash
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD
+          root="$PWD"
+          scratch="$(mktemp -d)"
+          mkdir -p "$scratch/src"
+          cp scripts/qualification/bin/eunomia_scalar_reference.rs "$scratch/src/main.rs"
+          cd "$scratch"
+          cat > Cargo.toml <<'TOML'
+          [package]
+          name = "tyche-eunomia-provider-probe"
+          version = "0.0.0"
+          edition = "2024"
+          rust-version = "1.95"
+          [dependencies]
+          eunomia = { version = "=0.12.1", default-features = false }
+          TOML
+          export CARGO_HOME="$scratch/cargo-home"
+          export CARGO_TARGET_DIR="$scratch/target"
+          rustup toolchain install 1.95.0 --profile minimal
+          cargo +1.95.0 generate-lockfile
+          python3 - "$root/Cargo.lock" Cargo.lock <<'PY'
+          import sys, tomllib
+          def identity(path):
+              with open(path, "rb") as stream:
+                  packages = tomllib.load(stream)["package"]
+              return [(p["version"], p["source"], p["checksum"]) for p in packages if p["name"] == "eunomia"]
+          expected = identity(sys.argv[1])
+          assert expected == identity(sys.argv[2]), (expected, identity(sys.argv[2]))
+          assert expected == [("0.12.1", "registry+https://github.com/rust-lang/crates.io-index", "3555339ae7116eb610fafe44da23aedf0389b58d725d75a959fed659d010f0a7")]
+          print("F01 registry identity:", expected)
+          PY
+          rustc +1.95.0 -Vv
+          cargo +1.95.0 tree --locked -e features
+          cargo +1.95.0 run --locked
+          sha256sum Cargo.lock
+  moirai-execution:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: ryancinsight/Moirai
+          ref: 5a38c1bac7e857a4bd4de356a8a8f752be13ebe3
+          path: provider
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@a5f673d0ba8626c3977bb416a1612774bc82181b
+      - name: Locked executor lifecycle, cancellation and shutdown tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD
+          grep -F 'git+https://github.com/ryancinsight/Moirai#5a38c1bac7e857a4bd4de356a8a8f752be13ebe3' Cargo.lock
+          cd provider
+          test "$(git rev-parse HEAD)" = 5a38c1bac7e857a4bd4de356a8a8f752be13ebe3
+          rustc -Vv
+          cargo tree --locked -p moirai-executor -e features
+          cargo test --locked -p moirai-executor --lib
+          sha256sum Cargo.lock
+  consus-format:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: ryancinsight/consus
+          ref: 1fdb74640922f91d5e4d09f64de138414bc3559c
+          path: provider
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@a5f673d0ba8626c3977bb416a1612774bc82181b
+      - name: Independent compressed bytes, malformed input and reverse filter order
+        shell: bash
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD
+          grep -F 'git+https://github.com/ryancinsight/consus.git#1fdb74640922f91d5e4d09f64de138414bc3559c' Cargo.lock
+          cd provider
+          test "$(git rev-parse HEAD)" = 1fdb74640922f91d5e4d09f64de138414bc3559c
+          rustc -Vv
+          cargo tree --locked -p consus-zarr --no-default-features --features std -e features
+          cargo test --locked -p consus-zarr --no-default-features --features std --test unit_zlib_codec
+          cargo test --locked -p consus-compression --no-default-features --features std,gzip,zstd,lz4 --lib pipeline::executor::tests::reverse_order_is_correct -- --exact
+          sha256sum Cargo.lock
