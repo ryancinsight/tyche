@@ -48,3 +48,5 @@ metadata, a filesystem reopen/independent reader, interrupted-write
 negative controls, resource bounds and cross-platform qualification.
 
 Independent byte oracle for the fixture (Python `struct.pack('<8sIIQQQQQIII', ...)` and `zlib.crc32`): metadata length 17, metadata CRC `4205200c`, inputs CRC `7ba3895f`, responses CRC `d539d16f`, manifest CRC `b172fcc9`. The regression compares all 72 bytes, so reader/writer agreement alone cannot satisfy it.
+
+The writer now checks key existence through Consus without reading or copying existing payloads. The fault-injection test fails the provider before each write, including the manifest write, and verifies exact write order, absence of the manifest and retry rejection for partial records. A filesystem test independently reads the physical bytes, reopens the archive and rejects swapped equal-length responses. This qualifies orderly persistence and failure ordering, not crash durability.
