@@ -20,7 +20,12 @@
   Public APIs, accumulator layout, observation order and the ordinary-range
   arithmetic are unchanged.
 
-## Unreleased (0.6.0 release candidate; publication pending)
+## Unreleased (0.7.0 integration candidate; publication pending)
+
+- [minor] Equal-tail percentile/basic bootstrap confidence intervals using exact rational empirical ranks.
+- [minor] Versioned binary64 study archive with manifest-last logical completeness and Consus checksums; interrupted-write and independent filesystem recovery witnesses.
+
+## 0.6.0 (preceding release candidate; verify publication before promotion)
 
 - [verification] Retire retained-member prediction acceptance after native doctest, numerical exits and mutation qualification. Require the existing pinned bagging mutation workflow to pass on the publishing revision before trusted publication; no gate waived.
 

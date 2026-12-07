@@ -1351,6 +1351,7 @@ dependencies = [
 name = "tyche-consus"
 version = "0.4.0"
 dependencies = [
+ "consus-compression",
  "consus-core",
  "consus-zarr",
  "tyche-core",
@@ -1358,7 +1359,7 @@ dependencies = [
 
 [[package]]
 name = "tyche-core"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "criterion",
  "eunomia",
@@ -1380,6 +1381,7 @@ dependencies = [
 name = "tyche-uncertainty"
 version = "0.4.0"
 dependencies = [
+ "consus-zarr",
  "tyche-consus",
  "tyche-core",
  "tyche-moirai",

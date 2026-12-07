@@ -84,7 +84,7 @@ jobs:
     with:
       rust-toolchain: "1.97.0"
       semver-baseline-source: locked-registry
-      cohort-json: '{"tyche-core":"0.6.0"}'
+      cohort-json: '{"tyche-core":"0.7.0"}'
 
   # Separate clean runner: the publishing job's successful result alone does
   # not demonstrate an independently installable artifact.

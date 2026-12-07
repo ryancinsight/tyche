@@ -11,5 +11,7 @@
 - [4. Sensitivity Screening](sensitivity.md)
 - [5. Bootstrap and Bagging](bootstrap_bagging.md)
   - [Example: Bagging](examples/bagging.md)
+  - [Bootstrap Confidence Intervals](bootstrap_intervals.md)
 # Part III -- The Atlas Stack
 - [6. Position in the Stack](stack_position.md)
+- [Study Archive Schema](study_schema.md)

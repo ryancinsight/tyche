@@ -36,6 +36,8 @@
 - Scope: crates/tyche-core/src/statistics/; crates/tyche-core/tests/main/resampling_reference.rs; crates/tyche-core/examples/resampling_reference.rs.
 - Next step: record estimator contract and independent oracle before implementation; add docs and regression together.
 
+- Integrated 0.7 candidate: #206 percentile/basic intervals, four-scalar exact-rank and reflection witnesses, native predecessor and mutation rejection; full source verify passed 132 tests and 21 doctests on its prior base. Dependence-aware statistic evaluation, BCa and coverage remain open. Do not merge before 0.6 registry verification.
+
 <a id="tyche-prop-001"></a>
 ## TYCHE-PROP-001 — Dimension-aware covariance and Jacobian propagation [minor] — todo
 - priority: feature; milestone: M-propagation; target: 0.8.0; basis: `fa50fbdfcb90e479c16cc9c594ee89dca2d290f7`.
@@ -88,6 +90,8 @@
 - Scope: `crates/tyche-consus/src/`, `crates/tyche-consus/tests/`, `crates/tyche/examples/`, `docs/adr/`.
 - Question: does Consus expose a flush or transaction contract yet? ADR 0001 records none. Method: read the Consus `Store` trait at the locked revision; a contract adds a durability item and leaves this one unchanged.
 - Next step: record the schema version header and the manifest-last write order in an ADR beside ADR 0001, then add the schema with the round-trip test.
+
+- Integrated 0.7 schema candidate: #207 fixed 72-byte manifest, independent CRC oracle, Consus-owned checksums, fresh exclusive namespace, ordered interruption tests and filesystem recovery. Structured metadata and resource qualification remain open.
 
 <a id="tyche-ladder-001"></a>
 ## TYCHE-LADDER-001 — Qualify expanded milestone ladder [patch] — todo

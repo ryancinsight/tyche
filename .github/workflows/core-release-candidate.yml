@@ -44,20 +44,21 @@ jobs:
           rustc -Vv
           cargo package --locked -p tyche-core
           cargo publish --dry-run --locked -p tyche-core
-          archive="$PWD/target/package/tyche-core-0.6.0.crate"
+          version="$(python3 -c 'import tomllib; print(tomllib.load(open("crates/tyche-core/Cargo.toml", "rb"))["package"]["version"])')"
+          archive="$PWD/target/package/tyche-core-$version.crate"
           sha256sum "$archive"
           checkout="$PWD"
           scratch="$(mktemp -d)"
           tar -xzf "$archive" -C "$scratch"
           cd "$scratch"
           mkdir -p consumer/src
-          cat > consumer/Cargo.toml <<'TOML'
+          cat > consumer/Cargo.toml <<TOML
           [package]
           name = "tyche-release-probe"
           version = "0.0.0"
           edition = "2024"
           [dependencies]
-          tyche-core = { path = "../tyche-core-0.6.0", version = "=0.6.0", default-features = false }
+          tyche-core = { path = "../tyche-core-$version", version = "=$version", default-features = false }
           TOML
           cp "$checkout/tests/consumer/release_reference.rs" consumer/src/main.rs
           cd consumer
