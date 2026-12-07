@@ -1,11 +1,22 @@
 name: Bagging mutation qualification
 
 on:
+  workflow_call:
   schedule:
     - cron: '17 8 * * 1'
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - crates/tyche-core/src/ensemble/bagging.rs
+      - crates/tyche-core/tests/main/bagging.rs
+      - crates/tyche-core/Cargo.toml
+      - .github/workflows/mutants.yml
   pull_request:
     paths:
+      - Cargo.toml
+      - crates/tyche-core/Cargo.toml
+      - crates/tyche-core/examples/book_bagging.rs
       - crates/tyche-core/src/ensemble/bagging.rs
       - crates/tyche-core/tests/main/bagging.rs
       - .github/workflows/mutants.yml
@@ -34,6 +45,40 @@ jobs:
           cargo nextest --version
       - name: Verify retained-state access without numeric bounds
         run: cargo nextest run -p tyche-core --locked --all-features --test main -E 'test(=bagging::fitted_members_are_readable_for_a_target_without_real_field)'
+      - name: Verify ordered lazy member prediction and first-error termination
+        run: |
+          source=crates/tyche-core/src/ensemble/bagging.rs
+          saved="$(mktemp)"
+          cp "$source" "$saved"
+          trap 'cp "$saved" "$source"; rm -f "$saved"' EXIT
+          test_name='bagging::prediction_failure_propagates_from_the_first_member'
+          cargo nextest run -p tyche-core --locked --all-features --test main -E "test(=$test_name)"
+          python - "$source" <<'PY'
+          import pathlib
+          import sys
+          path = pathlib.Path(sys.argv[1])
+          source = path.read_text()
+          before = "self.fitted\n            .iter()\n            .map"
+          after = "self.fitted\n            .iter()\n            .rev()\n            .map"
+          assert source.count(before) == 1
+          path.write_text(source.replace(before, after))
+          PY
+          red_log="$(mktemp)"
+          if cargo nextest run -p tyche-core --locked --all-features --test main -E "test(=$test_name)" >"$red_log" 2>&1; then
+            cat "$red_log"
+            echo "reversed member traversal unexpectedly passed" >&2
+            exit 1
+          fi
+          cat "$red_log"
+          grep -F 'assertion `left == right` failed' "$red_log"
+          grep -F "$test_name" "$red_log"
+          rm -f "$red_log"
+          cp "$saved" "$source"
+          cargo nextest run -p tyche-core --locked --all-features --test main -E "test(=$test_name)"
       - name: List bagging mutation candidates
         run: cargo mutants --list --package tyche-core --file crates/tyche-core/src/ensemble/bagging.rs
       - run: cargo mutants --in-place --test-tool=nextest --package tyche-core --file crates/tyche-core/src/ensemble/bagging.rs
+      - name: Independent scratch mutation receipt
+        run: |
+          cargo mutants --in-place --test-tool=nextest --package tyche-core --file crates/tyche-core/src/ensemble/bagging.rs --output "${RUNNER_TEMP}/tyche-bagging-mutation"
+          test ! -s "${RUNNER_TEMP}/tyche-bagging-mutation/mutants.out/missed.txt"

@@ -4,6 +4,8 @@
 //! Coordinates are small integers, so each slope is one correctly rounded
 //! quotient of exact integer sums and equals the oracle slope bitwise.
 
+mod errors;
+
 use core::cell::Cell;
 use core::error::Error;
 use core::fmt;
@@ -174,6 +176,42 @@ fn bagged_prediction_is_the_member_mean_and_reuses_fitted_state_for_every_scalar
 }
 
 #[test]
+fn member_predictions_equal_the_independent_products_for_every_scalar() {
+    fn reference<T: RealField>() {
+        use tyche_core::CheckedMean;
+        let design =
+            Bootstrap::<SplitMix64>::new(ORDINATES.len(), ORDINATES.len()).expect("positive sizes");
+        let model = OriginLine::default();
+        let bagged = Bagging::new(design, NonZeroU32::new(MEMBERS).expect("positive"))
+            .fit::<_, T>(&model, SEED, &observations::<T>())
+            .expect("valid fit");
+        for input in INPUTS.map(T::from_integer) {
+            let mut expected_mean = CheckedMean::new();
+            let ((), allocations) = mnemosyne::counting::measure(|| {
+                let mut members = bagged.member_predictions(&input);
+                assert_eq!(members.len(), usize::try_from(MEMBERS).expect("small"));
+                for replicate in 0..u64::from(MEMBERS) {
+                    let expected = oracle_slope::<T>(design, replicate) * input;
+                    assert_eq!(members.next(), Some(Ok(expected)));
+                    expected_mean.update(expected).expect("finite");
+                }
+                assert!(members.next().is_none());
+            });
+            assert_eq!(allocations, mnemosyne::counting::AllocationDelta::default());
+            assert_eq!(
+                bagged.predict(&input).expect("finite"),
+                expected_mean.mean().expect("defined")
+            );
+        }
+        assert_eq!(model.fits.get(), usize::try_from(MEMBERS).expect("small"));
+    }
+    reference::<f32>();
+    reference::<f64>();
+    reference::<F32>();
+    reference::<F64>();
+}
+
+#[test]
 fn aggregation_bound_rejects_a_previously_accepted_perturbation() {
     bagged_prediction_is_the_member_mean_and_reuses_fitted_state::<f32>(true);
     bagged_prediction_is_the_member_mean_and_reuses_fitted_state::<f64>(true);
@@ -207,178 +245,6 @@ fn bagging_failures_carry_their_typed_variants() {
 
 /// Fits one observation under a resample of `resample_size` indices and
 /// returns the failure with the number of fits the model performed.
-fn fit_one_observation<T: RealField>(
-    resample_size: usize,
-) -> (Option<BaggingError<LineError>>, usize) {
-    let model = OriginLine::default();
-    let design = Bootstrap::<SplitMix64>::new(1, resample_size).expect("positive sizes");
-    let outcome = Bagging::new(design, NonZeroU32::MIN)
-        .fit::<_, T>(&model, SEED, &[(T::ONE, T::ONE)])
-        .err();
-    (outcome, model.fits.get())
-}
-
-fn unallocatable_resamples_report_their_size<T: RealField>() {
-    assert_eq!(
-        fit_one_observation::<T>(1),
-        (None, 1),
-        "a resample that fits is fitted"
-    );
-    // `usize::MAX` overflows the capacity computation. The second size is the
-    // largest element count whose byte length is at most `isize::MAX`: the
-    // capacity check admits it and the allocator refuses it because no host
-    // address space holds 2^63 bytes.
-    let largest_layout = isize::MAX.cast_unsigned() / size_of::<usize>();
-    for resample_size in [usize::MAX, largest_layout] {
-        assert_eq!(
-            fit_one_observation::<T>(resample_size),
-            (Some(BaggingError::ResampleAllocation { resample_size }), 0),
-            "no member fits when the resample cannot be allocated"
-        );
-    }
-}
-
-#[test]
-fn fit_rejects_an_unallocatable_resample_with_a_typed_error() {
-    unallocatable_resamples_report_their_size::<f32>();
-    unallocatable_resamples_report_their_size::<f64>();
-    unallocatable_resamples_report_their_size::<F32>();
-    unallocatable_resamples_report_their_size::<F64>();
-}
-
-/// Trained state of `2^17` bytes. `u32::MAX` of them need `2^49` bytes, 512
-/// TiB: below `isize::MAX`, so the capacity check admits the request, and
-/// above the user address space of 64-bit x86-64 (128 TiB) and aarch64 (256
-/// TiB), so the allocator refuses it. A state is returned by value, so the
-/// size is bounded by the test thread's stack, which rules out a size whose
-/// product overflows `Layout`.
-struct Oversized([u8; 1 << 17]);
-
-/// Counts fits; never produces a state, as none could be stored.
-#[derive(Default)]
-struct RefusedFit {
-    fits: Cell<usize>,
-}
-
-impl<T: RealField> TrainableModel<T> for RefusedFit {
-    type Observation = ();
-    type Input = ();
-    type Fitted = Oversized;
-    type Error = LineError;
-
-    fn fit(&self, _: &[()], _: &[usize]) -> Result<Oversized, LineError> {
-        self.fits.set(self.fits.get() + 1);
-        Err(LineError::DegenerateDesign)
-    }
-
-    fn predict(&self, fitted: &Oversized, (): &()) -> Result<T, LineError> {
-        Ok(T::from_integer(i64::from(fitted.0[0])))
-    }
-}
-
-fn unallocatable_member_storage_reports_the_member_count<T: RealField>() {
-    let model = RefusedFit::default();
-    let design = Bootstrap::<SplitMix64>::new(1, 1).expect("positive sizes");
-    let members = NonZeroU32::MAX;
-    let outcome = Bagging::new(design, members)
-        .fit::<_, T>(&model, SEED, &[()])
-        .err();
-    assert_eq!(
-        outcome,
-        Some(BaggingError::MemberAllocation {
-            members: members.get()
-        })
-    );
-    assert_eq!(model.fits.get(), 0, "no member fits without storage");
-}
-
-#[test]
-fn fit_rejects_unallocatable_member_storage_with_a_typed_error() {
-    unallocatable_member_storage_reports_the_member_count::<f32>();
-    unallocatable_member_storage_reports_the_member_count::<f64>();
-    unallocatable_member_storage_reports_the_member_count::<F32>();
-    unallocatable_member_storage_reports_the_member_count::<F64>();
-}
-
-fn over_length_observations_report_the_population_length<T: RealField>() {
-    let model = OriginLine::default();
-    let design =
-        Bootstrap::<SplitMix64>::new(ORDINATES.len(), ORDINATES.len()).expect("positive sizes");
-    let mut data = observations::<T>();
-    data.push((T::ONE, T::ONE));
-    let outcome = Bagging::new(design, NonZeroU32::MIN)
-        .fit::<_, T>(&model, SEED, &data)
-        .err();
-    assert_eq!(
-        outcome,
-        Some(BaggingError::PopulationLength {
-            expected: ORDINATES.len(),
-            actual: ORDINATES.len() + 1
-        })
-    );
-    assert_eq!(model.fits.get(), 0, "no member fits a mismatched set");
-}
-
-#[test]
-fn over_length_observations_report_population_length() {
-    over_length_observations_report_the_population_length::<f32>();
-    over_length_observations_report_the_population_length::<f64>();
-    over_length_observations_report_the_population_length::<F32>();
-    over_length_observations_report_the_population_length::<F64>();
-}
-
-#[test]
-fn bagging_failures_display_their_context() {
-    let failures = [
-        (
-            BaggingError::<LineError>::PopulationLength {
-                expected: 9,
-                actual: 10,
-            },
-            "bagging received 10 observations for a population of 9",
-        ),
-        (
-            BaggingError::ResampleAllocation { resample_size: 5 },
-            "bagging cannot allocate a resample of 5 indices",
-        ),
-        (
-            BaggingError::MemberAllocation { members: 6 },
-            "bagging cannot allocate storage for 6 trained states",
-        ),
-        (
-            BaggingError::Model(LineError::DegenerateDesign),
-            "bagging member fit failed",
-        ),
-    ];
-    for (failure, text) in failures {
-        assert_eq!(failure.to_string(), text);
-    }
-}
-
-#[test]
-fn model_failure_exposes_its_source() {
-    let failure = BaggingError::Model(LineError::DegenerateDesign);
-    let source = failure.source().expect("a member failure is the source");
-    assert_eq!(
-        source.downcast_ref::<LineError>(),
-        Some(&LineError::DegenerateDesign)
-    );
-    let own_failures = [
-        BaggingError::<LineError>::PopulationLength {
-            expected: 9,
-            actual: 10,
-        },
-        BaggingError::ResampleAllocation { resample_size: 1 },
-        BaggingError::MemberAllocation { members: 1 },
-    ];
-    for failure in own_failures {
-        assert_eq!(
-            failure.source().map(ToString::to_string),
-            None,
-            "{failure} has no source"
-        );
-    }
-}
 
 #[derive(Debug, PartialEq, Eq)]
 struct Rejected {
@@ -390,6 +256,7 @@ struct Rejected {
 struct RejectingPredict {
     first_rejected: usize,
     fits: Cell<usize>,
+    predictions: Cell<usize>,
 }
 
 impl<T: RealField> TrainableModel<T> for RejectingPredict {
@@ -405,6 +272,7 @@ impl<T: RealField> TrainableModel<T> for RejectingPredict {
     }
 
     fn predict(&self, fitted: &usize, (): &()) -> Result<T, Rejected> {
+        self.predictions.set(self.predictions.get() + 1);
         if *fitted < self.first_rejected {
             Ok(T::ONE)
         } else {
@@ -420,11 +288,31 @@ fn prediction_failure_is_the_first_rejecting_member<T: RealField>() {
         let model = RejectingPredict {
             first_rejected,
             fits: Cell::new(0),
+            predictions: Cell::new(0),
         };
         let bagged = Bagging::new(design, NonZeroU32::new(MEMBERS).expect("positive"))
             .fit::<_, T>(&model, SEED, &[()])
             .expect("fitting never fails");
+        let predictions = bagged.member_predictions(&());
+        assert_eq!(model.predictions.get(), 0, "iterator construction is lazy");
+        assert_eq!(predictions.len(), members);
+        assert_eq!(model.predictions.get(), 0, "length does not predict");
+        for (member, prediction) in predictions.enumerate() {
+            assert_eq!(model.predictions.get(), member + 1);
+            if member < first_rejected {
+                assert_eq!(prediction, Ok(T::ONE));
+            } else {
+                assert_eq!(prediction, Err(Rejected { member }));
+            }
+        }
+        assert_eq!(model.predictions.get(), members);
         let outcome = bagged.predict(&());
+        assert_eq!(
+            model.predictions.get(),
+            members + (first_rejected + 1).min(members),
+            "aggregation stops immediately at the first model failure"
+        );
+        assert_eq!(model.fits.get(), members, "prediction does not refit");
         if first_rejected == members {
             // All accepted predictions equal one, so the translated offsets
             // remain exactly zero.
@@ -478,6 +366,10 @@ fn fitted_members_are_readable_for_a_target_without_real_field() {
         .map(|replicate| (0..4).map(|draw| design.at(SEED, replicate, draw)).sum())
         .collect();
     assert_eq!(bagged.fitted_members(), expected.as_slice());
+    let mut predictions = bagged.member_predictions(&());
+    assert_eq!(predictions.len(), expected.len());
+    assert!(matches!(predictions.next(), Some(Ok(Label))));
+    assert_eq!(predictions.count(), expected.len() - 1);
 }
 
 struct FixedPredictions<'a, T> {

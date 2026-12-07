@@ -20,11 +20,31 @@
   Public APIs, accumulator layout, observation order and the ordinary-range
   arithmetic are unchanged.
 
-## Unreleased
+## Unreleased (0.6.0 release candidate; publication pending)
 
 - [minor] Planned 0.7: versioned binary64 study archives through Consus with manifest-last logical completeness, shape/replay identity and provider CRC-32.
 
-- [minor] Expose the existing allocation-free `CheckedMean` for mean-only consumers, without a variance representability requirement. Qualification pending.
+- [verification] Retire retained-member prediction acceptance after native doctest, numerical exits and mutation qualification. Require the existing pinned bagging mutation workflow to pass on the publishing revision before trusted publication; no gate waived.
+
+- [verification] Add the explicitly required method-level retained-member prediction doctest with independently calculated integer predictions; previous native ordered-error mutation and both full mutation lanes passed. No production arithmetic or release change.
+
+- [verification] Qualify lazy retained-member iteration, exact model-call count and first-error termination; independently reverse traversal as a negative control. Scratch mutation receipt passed at preceding candidate; new native assertions pending.
+
+- [minor] Expose allocation-free retained member predictions and reuse the iterator for checked mean aggregation.
+
+- [verification] Named milestone exits, independent bagging example and full bagging mutation run passed at reviewed candidate (8 caught, 4 unviable, no missed); retire six completed correctness/verification board entries with exact receipts. Remaining release gates are explicitly open.
+
+- [verification] Execute both named milestone exits and counter parity explicitly; freeze independent integer replay witnesses in the bagging example and rerun the existing bagging mutation workflow on package version changes. No production algorithm change.
+
+- [verification] Run positive and negative synthetic receipt fixtures in the release candidate gate; actual registry installation remains separate.
+
+- Release qualification: reuse the independent archive numerical witness for a fresh registry install after trusted publication, with exact lock source, archive checksum, source revision and replay checks. No production API change.
+
+- [verification] Add pinned incoming scalar, executor and format qualification; archive/MSRV and registry SemVer rehearsal passed at prior candidate; Helios and CFDrs source CI green. Incoming native and final registry qualification remain pending.
+
+- [verification] Rehearse 0.6.0 package and publish dry run, compare against the locked published registry baseline, and test a fresh external archive consumer at the declared Rust floor. Initial archive and Kwavers source red/green passed; strengthened qualification and remaining handoffs pending.
+
+- [minor] Expose the existing allocation-free `CheckedMean` for mean-only consumers, without a variance representability requirement. Native mean-only qualification passed; product adoption pending.
 
 - [verification] Qualify F22 adapter seeded replay across worker counts and orderly filesystem reopen with exact bytes; native three-platform qualification passed.
 
