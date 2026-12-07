@@ -24,6 +24,8 @@
 
 ## Unreleased
 
+- [verification] Exact candidate b20c916 passed independent archive IID mean standard error at Rust 1.95 and the default toolchain; 168 native tests, 22 doctests. Reconciled upstream Aequitas coordinate draft with current main, awaiting provider CI. No production arithmetic, pin, version or release change.
+
 - [verification] Qualify IID mean standard error on exact candidate 9c8a626: 168 native tests, 22 doctests, predecessor and production count mutation rejected, restored pass. Add a shifted analytic IID witness to the independent archive/registry consumer; fresh consumer execution pending. No version change.
 
 - [minor] Explicit IID arithmetic-mean standard error via checked sample moments and count. Independent analytic reference, predecessor/count mutation and native query timing pending. Prior physical schema and supply-chain exact-head checks passed; no release or standing-gate closure.

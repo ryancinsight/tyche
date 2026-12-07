@@ -48,6 +48,8 @@
 
 - IID mean standard error candidate: use the existing checked root and count. Exact [0,0,0,4] sample (M2=12, SD=2, SE=1), four scalar types, count/frequency/merge and allocation witnesses, executable reference and predecessor/count mutation lane. Native execution and comparative timings pending. No dependence or weighted-mean SE claim.
 
+- 2026-12-07: Reviewed exact 0.7 candidate `b20c916b5e68c34c45f80d239f5b043719e890b9`: [native verify](https://github.com/ryancinsight/tyche/actions/runs/47943540195/job/147062967217) 168/168 nextest, 22 doctests, named exits and examples; [isolated archive consumer](https://github.com/ryancinsight/tyche/actions/runs/47943540547/job/147062969118) passed the shifted IID mean error oracle on the default toolchain and Rust 1.95.0, along with covariance, paired replay, block, strata and BCa. Package/registry SemVer passed; aggregate rejected draft status only. Aequitas #226 was reconciled with current main at `380aa9af86004d45cda2784f10cfc6c2fa7be912`: independent tree review preserved all 289 leaf paths and both changelog additions; [provider CI](https://github.com/ryancinsight/aequitas/actions/runs/47949002722) pending. Retain the previous exact provider pin until reviewed provider qualification; no provider release, installed-state, isolated benchmark, ADR or product handoff closure claimed.
+
 <a id="tyche-prop-001"></a>
 ## TYCHE-PROP-001 — Dimension-aware covariance and Jacobian propagation [minor] — todo
 - priority: feature; milestone: M-propagation; target: 0.8.0; basis: `fa50fbdfcb90e479c16cc9c594ee89dca2d290f7`.
