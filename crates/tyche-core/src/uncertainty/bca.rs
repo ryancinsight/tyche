@@ -5,7 +5,7 @@ use core::f64::consts::FRAC_1_SQRT_2;
 use super::{BootstrapConfidenceInterval, BootstrapIntervalError, BootstrapIntervalPolicy};
 use crate::statistics::{SortedSample, count_as, sample_shape};
 
-/// Binary64 BCa confidence interval and its adjustment diagnostics.
+/// Binary64 `BCa` confidence interval and its adjustment diagnostics.
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[must_use]
 pub struct BcaResult {
@@ -27,7 +27,9 @@ impl BootstrapIntervalPolicy {
     /// The acceleration uses the shared population skewness of the jackknife
     /// statistics with the opposite sign, divided by six times the square
     /// root of their count. Endpoint ranks use the exact binary64 adjusted
-    /// probability, without interpolation. The caller owns the estimator,
+    /// probability, without interpolation. If both corrections are exactly zero,
+    /// retain the original rational percentile ranks rather than rounding them.
+    /// The caller owns the estimator,
     /// resampling design, exchangeability assumptions and jackknife generation.
     /// This method is not a finite-sample coverage guarantee.
     ///
@@ -35,6 +37,10 @@ impl BootstrapIntervalPolicy {
     /// Rejects invalid replicate data, nonfinite estimates, fewer than three
     /// jackknife statistics, constant or unrepresentable jackknife shape,
     /// endpoint bias probabilities, and singular or saturated adjustments.
+    ///
+    /// # Panics
+    /// Only on unsupported pointer widths greater than 64 bits, if a slice
+    /// length cannot be represented as `u64`.
     pub fn bca(
         self,
         estimate: f64,
@@ -68,6 +74,21 @@ impl BootstrapIntervalPolicy {
         }
         let bias_correction = normal_quantile(bias_probability);
         let tail = self.lower.as_binary64();
+        if bias_correction.to_bits() == 0 && acceleration.abs().to_bits() == 0 {
+            let upper = self.upper.as_binary64();
+            if !(tail < upper && upper < 1.0) {
+                return Err(BootstrapIntervalError::SingularAdjustment);
+            }
+            return Ok(BcaResult {
+                interval: BootstrapConfidenceInterval::from_endpoints(
+                    sample.empirical_quantile(self.lower),
+                    sample.empirical_quantile(self.upper),
+                ),
+                bias_correction,
+                acceleration,
+                adjusted_probabilities: [tail, upper],
+            });
+        }
         let z = normal_quantile(tail);
         let lower = adjusted_probability(bias_correction, acceleration, z)?;
         let upper = adjusted_probability(bias_correction, acceleration, -z)?;
@@ -98,7 +119,7 @@ fn normal_cdf(z: f64) -> f64 {
 // Bounded monotonic inversion of the provider's normal tail. Solve the
 // smaller probability directly to avoid subtraction from one in the tail.
 fn normal_quantile(probability: f64) -> f64 {
-    if probability == 0.5 {
+    if probability.to_bits() == 0.5_f64.to_bits() {
         return 0.0;
     }
     let tail = probability.min(1.0 - probability);

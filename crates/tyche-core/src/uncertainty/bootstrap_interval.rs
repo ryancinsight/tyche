@@ -20,7 +20,7 @@ pub enum BootstrapIntervalError {
     Jackknife(ShapeError),
     /// Bias probability is zero or one.
     DegenerateBias,
-    /// BCa adjustment crosses a pole or saturates a probability endpoint.
+    /// `BCa` adjustment crosses a pole or saturates a probability endpoint.
     SingularAdjustment,
     /// A reflected endpoint is outside the scalar's finite range.
     Unrepresentable,
@@ -91,7 +91,7 @@ impl<T: Copy> BootstrapConfidenceInterval<T> {
 #[must_use]
 pub struct BootstrapIntervalPolicy {
     pub(super) lower: EmpiricalProbability,
-    upper: EmpiricalProbability,
+    pub(super) upper: EmpiricalProbability,
 }
 
 impl BootstrapIntervalPolicy {
