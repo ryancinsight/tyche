@@ -24,7 +24,7 @@
 
 ## Unreleased
 
-- [minor] Private Consus adapter: opt-in statistical archive recovery validates metadata before numeric payload requests, preserving the opaque reader and declared byte budget. Independent predecessor and bypass mutation qualification pending; no package version change.
+- [minor] Private Consus adapter: opt-in statistical archive recovery validates metadata before numeric payload requests, preserving the opaque reader and declared byte budget. Independent predecessor and bypass mutation passed at 980f02d; add exact provider-returned byte and comparative recovery timing qualification. New measurements pending; no package version change.
 
 - [minor] Private Consus adapter: compose borrowed provenance, covariance and marginal sections in a strict versioned statistical envelope; validate before structured archive writes. Unit identity and final schema acceptance remain pending. Three-platform native envelope qualification passed at 80c0121; benchmark buffers now allocated once outside timing to respect stack limits. Exact integrated release head remains unqualified.
 

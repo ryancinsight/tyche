@@ -248,3 +248,4 @@ jobs:
           grep -F 'test structured_read_validates_metadata_before_arrays ... FAILED' "$root/mutant.log"
           git -C "$mutant" restore crates/tyche-consus/src/schema.rs
           (cd "$mutant" && CARGO_TARGET_DIR="$root/mutant-target" cargo test --locked -p tyche-consus --test study_statistics structured_read_validates_metadata_before_arrays)
+          cargo run --release --locked -p tyche-consus --example study_read_throughput
