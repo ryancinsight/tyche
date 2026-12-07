@@ -28,6 +28,7 @@ jobs:
       - run: cargo test --locked -p tyche-consus --all-features --test study_provenance
       - run: cargo test --locked -p tyche-consus --all-features --test study_covariance
       - run: cargo test --locked -p tyche-consus --all-features --test study_marginals
+      - run: cargo test --locked -p tyche-consus --all-features --test study_statistics
       - run: cargo run --locked -p tyche-uncertainty --example study_schema
       - name: Declared byte budget predecessor and boundary mutation
         if: runner.os == 'Linux'
@@ -174,3 +175,40 @@ jobs:
           git -C "$mutant" restore crates/tyche-consus/src/marginals.rs
           (cd "$mutant" && CARGO_TARGET_DIR="$root/mutant-target" cargo test --locked -p tyche-consus --test study_marginals)
           cargo run --release --locked -p tyche-consus --example study_marginals
+
+      - name: Statistical envelope predecessor and trailing-byte mutation
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$(mktemp -d)"
+          red="$root/red"
+          mutant="$root/mutant"
+          git worktree add --detach "$red" 968d021f57afcc7a80f7019ea6400ee273870e0e
+          git worktree add --detach "$mutant" HEAD
+          trap 'git worktree remove --force "$red"; git worktree remove --force "$mutant"; rm -rf "$root"' EXIT
+          cp crates/tyche-consus/tests/study_statistics.rs "$red/crates/tyche-consus/tests/"
+          if (cd "$red" && CARGO_TARGET_DIR="$root/red-target" cargo test --locked -p tyche-consus --test study_statistics) >"$root/red.log" 2>&1; then
+            echo "Predecessor unexpectedly accepted statistical metadata" >&2
+            exit 1
+          fi
+          cat "$root/red.log"
+          grep -F 'unresolved import' "$root/red.log"
+          grep -F 'StudyStatisticsMetadata' "$root/red.log"
+          python3 - "$mutant" <<'PY'
+          import pathlib, sys
+          path = pathlib.Path(sys.argv[1]) / "crates/tyche-consus/src/statistics_metadata.rs"
+          source = path.read_text()
+          old = "if !rest.is_empty() {"
+          assert source.count(old) == 1
+          path.write_text(source.replace(old, "if rest.len() > 1 {"))
+          PY
+          if (cd "$mutant" && CARGO_TARGET_DIR="$root/mutant-target" cargo test --locked -p tyche-consus --test study_statistics statistical_envelope_rejects_invalid_framing_and_width) >"$root/mutant.log" 2>&1; then
+            echo "Trailing-byte mutant unexpectedly passed" >&2
+            exit 1
+          fi
+          cat "$root/mutant.log"
+          grep -F 'test statistical_envelope_rejects_invalid_framing_and_width ... FAILED' "$root/mutant.log"
+          git -C "$mutant" restore crates/tyche-consus/src/statistics_metadata.rs
+          (cd "$mutant" && CARGO_TARGET_DIR="$root/mutant-target" cargo test --locked -p tyche-consus --test study_statistics)
+          cargo run --release --locked -p tyche-consus --example study_statistics

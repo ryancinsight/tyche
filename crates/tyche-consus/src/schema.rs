@@ -5,7 +5,10 @@ use consus_zarr::Store;
 use core::{fmt, num::NonZeroU64};
 use tyche_core::{Seed, StreamVersion};
 
-use crate::{ArtifactKey, ArtifactKeyError, ArtifactRead, ArtifactWrite, ConsusArchive};
+use crate::{
+    ArtifactKey, ArtifactKeyError, ArtifactRead, ArtifactWrite, ConsusArchive, StudyStatisticsError,
+    StudyStatisticsMetadata,
+};
 
 const MAGIC: &[u8; 8] = b"TYCHSTDY";
 const VERSION: u32 = 1;
@@ -73,6 +76,8 @@ pub enum StudyArchiveError {
         /// Maximum permitted total metadata, input and response bytes.
         limit: usize,
     },
+    /// Statistical metadata failed validation before a structured write.
+    StatisticsMetadata(StudyStatisticsError),
     /// A stored checksum does not match the recovered bytes.
     ChecksumMismatch {
         /// Artifact whose checksum failed.
@@ -94,6 +99,7 @@ impl fmt::Display for StudyArchiveError {
             Self::PayloadLimitExceeded { limit } => {
                 write!(formatter, "declared study payload exceeds {limit} bytes")
             }
+            Self::StatisticsMetadata(error) => fmt::Display::fmt(error, formatter),
             Self::ChecksumMismatch { artifact } => {
                 write!(formatter, "checksum mismatch for {artifact}")
             }
@@ -246,6 +252,25 @@ impl<S: Store> ConsusArchive<'_, S> {
             self.write(key, bytes)?;
         }
         Ok(())
+    }
+
+    /// Write a statistical study after validating its metadata envelope.
+    ///
+    /// The generic opaque-metadata writer remains available for legacy
+    /// records. Neither path claims unit identity or crash durability.
+    ///
+    /// # Errors
+    /// Rejects invalid statistical metadata before any storage operation,
+    /// then applies the same checks as [`Self::write_study`].
+    pub fn write_study_statistics(
+        &mut self,
+        prefix: &ArtifactKey<'_>,
+        header: StudyHeader,
+        payload: StudyPayload<'_>,
+    ) -> Result<(), StudyArchiveError> {
+        StudyStatisticsMetadata::decode(payload.metadata, header.input_columns)
+            .map_err(StudyArchiveError::StatisticsMetadata)?;
+        self.write_study(prefix, header, payload)
     }
 
     /// Recover and validate a complete study, without executing its model.

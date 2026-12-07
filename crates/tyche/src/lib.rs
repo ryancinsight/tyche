@@ -29,7 +29,7 @@ pub use tyche_consus::{
     ArtifactKey, ArtifactKeyError, ArtifactRead, ArtifactWrite, ConsusArchive, StudyArchiveError,
     StudyCovariance, StudyCovarianceError, StudyCovarianceKind, StudyHeader, StudyMarginal,
     StudyMarginalError, StudyMarginals, StudyPayload, StudyProvenance, StudyProvenanceError,
-    StudyRecord,
+    StudyRecord, StudyStatisticsError, StudyStatisticsMetadata, StudyStatisticsSections,
 };
 #[cfg(feature = "moirai")]
 pub use tyche_moirai::{DispatchError, MoiraiDispatch};

@@ -10,6 +10,7 @@ mod key;
 mod marginals;
 mod provenance;
 mod schema;
+mod statistics_metadata;
 
 pub use archive::ConsusArchive;
 pub use contract::{ArtifactRead, ArtifactWrite};
@@ -19,3 +20,4 @@ pub use marginals::{StudyMarginal, StudyMarginalError, StudyMarginals};
 
 pub use provenance::{StudyProvenance, StudyProvenanceError};
 pub use schema::{StudyArchiveError, StudyHeader, StudyPayload, StudyRecord};
+pub use statistics_metadata::{StudyStatisticsError, StudyStatisticsMetadata, StudyStatisticsSections};
