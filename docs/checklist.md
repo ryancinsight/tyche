@@ -133,6 +133,10 @@ Sobol #196: reviewed integrated head `cfc323aee662841b403de4a488e35a9720f2788d`,
 
 - Public mean-only handoff candidate: expose the existing CheckedMean kernel (no new arithmetic or state), for Kwavers calibration summary, ensemble mean variance and history where requiring a representable second moment is incorrect. Four-scalar offset/large-range oracle, transactional invalid/range rejection and allocation/layout checks; native qualification pending. Actual Kwavers migration and release remain open.
 
+- 0.7 schema candidate: fixed manifest, provider CRC-32, shape/replay validation and fresh exclusive prefix. Native evidence pending; no crash durability or full schema closure claimed.
+
+- 0.7 archive follow-up: three-OS targeted schema qualification passed for a976354 (run 47700717839); fixed formatting and added actual interrupted-write injection, independent filesystem reopen and no-copy key existence checks. Fresh verification pending.
+
 Mean-only #204: merged b3bd95a72438423e4e374f34c680399570ff46b6; [native qualification](https://github.com/ryancinsight/tyche/actions/runs/47685323277/job/146195425998) 2/2 tests, predecessor E0432, hosted median 1.633048/5.519626 ms and 24/32 B for mean-only/checked moments (524288 observations, nine measurements). [CI](https://github.com/ryancinsight/tyche/actions/runs/47685323580) and six workflows passed. F22 product rehearsals pinned to this provider: [Helios #253](https://github.com/ryancinsight/helios/pull/253), [CFDrs #624](https://github.com/ryancinsight/CFDrs/pull/624), [Kwavers #1635](https://github.com/ryancinsight/kwavers/pull/1635) (coordinate its existing owner and repin after release). Draft product paths, not accepted handoffs. Core 0.6.0 manifest candidate may not merge until named milestone, incoming/outgoing provider, release and reviewed native gates pass. Merging the version bump automatically triggers trusted publication.
 
 ### 0.6.0 candidate review (2026-12-06; not a release receipt)
@@ -204,6 +208,3 @@ The mutation workflow is also callable by the release workflow, so the existing 
 - Acceptance: test `bagging::member_predictions_equal_the_independent_products_for_every_scalar` in `crates/tyche-core/tests/main/bagging.rs`, for `f32`, `f64`, `F32` and `F64`: the collected iterator `assert_eq!`s the vector of `slope * input` over the slopes `oracle_slope` derives from integer sums (`tests/main/bagging.rs:75`, as `:101-114` does), and `predict` `assert_eq!`s the `CheckedMean` mean of that vector fed in replicate order. The existing self-checking `book_bagging` example compares every yielded prediction with independently frozen integer resample sums. The test fails to compile at the base (no such method).
 - Scope: `crates/tyche-core/src/ensemble/bagging.rs`, `crates/tyche-core/tests/main/bagging.rs`, `CHANGELOG.md`.
 - Integrated-head requalification and consumer release adoption remain separate gates.
-- 0.7 schema candidate: fixed manifest, provider CRC-32, shape/replay validation and fresh exclusive prefix. Native evidence pending; no crash durability or full schema closure claimed.
-
-- 0.7 archive follow-up: three-OS targeted schema qualification passed for a976354 (run 47700717839); fixed formatting and added actual interrupted-write injection, independent filesystem reopen and no-copy key existence checks. Fresh verification pending.
