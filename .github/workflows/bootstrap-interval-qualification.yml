@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - crates/tyche-core/src/uncertainty/**
+      - crates/tyche-core/src/sampling/**
       - crates/tyche-core/tests/main/resampling_reference.rs
       - crates/tyche-core/examples/resampling_reference.rs
       - .github/workflows/bootstrap-interval-qualification.yml
@@ -57,3 +58,18 @@ jobs:
           fi
           cat "$root/mutant.log"
           grep -F 'test resampling_reference::enumerated_bootstrap_interval ... FAILED' "$root/mutant.log"
+          git -C "$mutant" restore crates/tyche-core/src/uncertainty/bootstrap_interval.rs
+          python3 - "$mutant" <<'PY'
+          import pathlib, sys
+          path = pathlib.Path(sys.argv[1]) / "crates/tyche-core/src/sampling/moving_block.rs"
+          source = path.read_text()
+          old = "*slot = start + offset;"
+          assert source.count(old) == 1
+          path.write_text(source.replace(old, "*slot = start + offset * 0;"))
+          PY
+          if (cd "$mutant" && CARGO_TARGET_DIR="$root/mutant-target" cargo test --locked -p tyche-core --test main resampling_reference::moving_block_bootstrap_preserves_contiguous_rows -- --exact) >"$root/block-mutant.log" 2>&1; then
+            echo "Block-contiguity mutant unexpectedly passed" >&2
+            exit 1
+          fi
+          cat "$root/block-mutant.log"
+          grep -F 'test resampling_reference::moving_block_bootstrap_preserves_contiguous_rows ... FAILED' "$root/block-mutant.log"

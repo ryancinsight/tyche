@@ -38,6 +38,8 @@
 
 - Integrated 0.7 candidate: #206 percentile/basic intervals, four-scalar exact-rank and reflection witnesses, native predecessor and mutation rejection; full source verify passed 132 tests and 21 doctests on its prior base. Dependence-aware statistic evaluation, BCa and coverage remain open. Do not merge before 0.6 registry verification.
 
+- Moving-block slice: non-circular fixed-length contiguous indices, exact block count and checked output shape; reuses Bootstrap start selection. Independent integer oracle and contiguity mutation, allocation test and executable reference committed on #208; native qualification and timings pending. Stratified, BCa and structured metadata remain open.
+
 <a id="tyche-prop-001"></a>
 ## TYCHE-PROP-001 — Dimension-aware covariance and Jacobian propagation [minor] — todo
 - priority: feature; milestone: M-propagation; target: 0.8.0; basis: `fa50fbdfcb90e479c16cc9c594ee89dca2d290f7`.

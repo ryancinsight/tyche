@@ -15,6 +15,12 @@ All boxes are intentionally open until evidence on an exact reviewed revision ex
 | 1.0.0-rc.1 | Exact artifact/native/platform/consumer rerun | pending |
 | 1.0.0 | All gates, release receipt and reviewed authority | pending |
 
+## 0.7.0 candidate increment
+
+- Moving-block index design, independent replay and boundary fixtures, zero-allocation assertion and contiguity mutant: native execution pending; no coverage or performance claim.
+- The prior integrated candidate `56e519c` passed the [blocking comparison against actual registry 0.6.0](https://github.com/ryancinsight/tyche/actions/runs/47752479061/job/146408272377). Refresh on every release head.
+- Atlas #937 merged the 0.6.0 receipt; consumer registry adoption PRs remain open pending fresh exact-head checks; no full handoff claim.
+
 ## Capability gates
 
 - [ ] TYCHE-STAT-001: descriptive, weighted and covariance contracts and NIST StRD oracles; native precision and allocation evidence.

@@ -11,8 +11,8 @@ is [Q(p), Q(1-p)] and the basic interval is
 samples. Both are approximate confidence intervals, not conformal
 prediction intervals or guaranteed finite-sample coverage. A constant
 replicate distribution is reported as a point percentile interval, not
-interpreted as certainty. Paired/block/stratified sampling, BCa,
-studentization, and coverage qualification are still separate work.
+interpreted as certainty. Stratified sampling, BCa, studentization, and broader coverage
+qualification are still separate work.
 
 Example: enumerate the four ordered size-two samples from {0,2}.
 Their sorted means are [0,1,1,2]. With p=1/4, type-1 ranks are 1 and 3:
@@ -29,3 +29,20 @@ Run cargo run --locked -p tyche-core --example resampling_reference.
 `Bootstrap::evaluate_into` evaluates caller-selected statistics over borrowed observation rows and reusable index scratch. Paired rows are sampled together; no separate component draws. Output partitions preserve replicate addresses, and errors retain only the successful output prefix. This qualifies paired IID row resampling, not arbitrary temporal or stratified designs.
 
 Exact finite-sample coverage counterexample: for two IID Bernoulli observations, the true success probability 1/4 and nominal 50% intervals, enumerate all sixteen equally likely ordered latent outcomes (one successful category among four). Only the mixed samples (six outcomes) cover the truth under the percentile rule; none cover it under the basic rule. At true probability 3/4 the roles reverse. This is a property of the declared discrete type-1 interval convention, not a random simulation error or a general coverage guarantee. The regression uses all four supported scalar types and exact dyadic arithmetic.
+
+## Ordered observations: moving blocks
+
+`sampling::MovingBlockBootstrap` selects contiguous length-L blocks with
+replacement from N-L+1 possible starts, without circular wrapping. It emits
+exactly block_count times L indices into caller storage. The consumer must
+choose an appropriate length and count for its approximately stationary,
+weakly dependent series. It does not guarantee coverage.
+
+For N=5, L=2, three blocks, seed 17 and replicate zero, independent integer
+counter arithmetic gives starts [0,2,2], hence [0,1,2,3,2,3]. Length one
+replays the ordinary IID design. Block selection shares its counter domain;
+retain design kind, N, L, count and stream version in replay records, and
+do not assume independence between designs using the same seed.
+The fill requires one bounded draw per block, O(count * L) writes, constant
+design state and no internal scratch. Native allocation qualification is
+required; throughput measurements remain open.

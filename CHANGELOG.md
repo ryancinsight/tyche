@@ -22,6 +22,8 @@
 
 ## Unreleased (0.7.0 integration candidate; publication pending)
 
+- [minor] Add fixed-length non-circular moving-block bootstrap index fills, sharing the existing bootstrap counter, with explicit replay parameters and transactional shape validation. Independent reference and mutation qualification pending.
+
 - [minor] Equal-tail percentile/basic bootstrap confidence intervals using exact rational empirical ranks.
 - [minor] Versioned binary64 study archive with manifest-last logical completeness and Consus checksums; interrupted-write and independent filesystem recovery witnesses.
 

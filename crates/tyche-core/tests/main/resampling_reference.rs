@@ -285,3 +285,72 @@ fn bootstrap_evaluation_includes_last_counter_address() {
         );
     }
 }
+
+#[test]
+fn moving_block_bootstrap_preserves_contiguous_rows() {
+    use tyche_core::sampling::MovingBlockBootstrap;
+    use tyche_core::{Seed, SplitMix64};
+
+    // Independent integer Mix13 starts (0,2,2), (1,1,3), (3,3,0).
+    let expected = [[0, 1, 2, 3, 2, 3], [1, 2, 1, 2, 3, 4], [3, 4, 3, 4, 0, 1]];
+    let ((), allocations) = measure(|| {
+        let design = MovingBlockBootstrap::<SplitMix64>::new(5, 2, 3).expect("valid");
+        assert_eq!(design.population_size(), 5);
+        assert_eq!(design.block_length(), 2);
+        assert_eq!(design.block_count(), 3);
+        assert_eq!(design.resample_size(), 6);
+        let mut output = [usize::MAX; 6];
+        for (replicate, row) in [(2, expected[2]), (0, expected[0]), (1, expected[1])] {
+            design
+                .fill_into(Seed::new(17), replicate, &mut output)
+                .expect("valid");
+            assert_eq!(output, row);
+        }
+    });
+    assert_eq!(allocations, AllocationDelta::default());
+}
+
+#[test]
+fn moving_block_bootstrap_boundary_and_shape_contracts() {
+    use tyche_core::sampling::{MovingBlockBootstrap, MovingBlockError};
+    use tyche_core::{Bootstrap, BootstrapError, Seed, SplitMix64};
+
+    type Blocks = MovingBlockBootstrap<SplitMix64>;
+    assert_eq!(
+        Blocks::new(2, 3, 1),
+        Err(MovingBlockError::InvalidBlockLength {
+            population_size: 2,
+            block_length: 3,
+        })
+    );
+    assert!(Blocks::new(2, 0, 1).is_err());
+    assert!(Blocks::new(0, 1, 1).is_err());
+    assert_eq!(
+        Blocks::new(2, 1, 0),
+        Err(MovingBlockError::Design(BootstrapError::EmptyResample))
+    );
+    assert_eq!(
+        Blocks::new(2, 2, usize::MAX),
+        Err(MovingBlockError::OutputSizeOverflow)
+    );
+
+    let seed = Seed::new(17);
+    let full = Blocks::new(3, 3, 2).expect("valid");
+    let mut output = [usize::MAX; 6];
+    full.fill_into(seed, u64::MAX, &mut output).expect("valid");
+    assert_eq!(output, [0, 1, 2, 0, 1, 2]);
+    let mut wrong = [usize::MAX; 5];
+    assert!(full.fill_into(seed, 0, &mut wrong).is_err());
+    assert_eq!(wrong, [usize::MAX; 5]);
+
+    let iid = Bootstrap::<SplitMix64>::new(5, 6).expect("valid");
+    let blocks = Blocks::new(5, 1, 6).expect("valid");
+    let mut reference = [usize::MAX; 6];
+    for replicate in [0, 17, u64::MAX] {
+        iid.fill_into(seed, replicate, &mut reference).expect("valid");
+        blocks
+            .fill_into(seed, replicate, &mut output)
+            .expect("valid");
+        assert_eq!(output, reference);
+    }
+}

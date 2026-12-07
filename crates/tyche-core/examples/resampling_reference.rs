@@ -19,5 +19,19 @@ fn main() -> Result<(), BootstrapIntervalError> {
         basic.lower(),
         basic.upper()
     );
+    moving_block_reference();
     Ok(())
+}
+
+fn moving_block_reference() {
+    use tyche_core::sampling::MovingBlockBootstrap;
+    use tyche_core::{Seed, SplitMix64};
+
+    let design = MovingBlockBootstrap::<SplitMix64>::new(5, 2, 3).expect("valid");
+    let mut indices = [0; 6];
+    design
+        .fill_into(Seed::new(17), 0, &mut indices)
+        .expect("valid");
+    assert_eq!(indices, [0, 1, 2, 3, 2, 3]);
+    println!("moving-block indices={indices:?}");
 }
