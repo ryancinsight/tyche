@@ -13,3 +13,4 @@
   - [Example: Bagging](examples/bagging.md)
 # Part III -- The Atlas Stack
 - [6. Position in the Stack](stack_position.md)
+- [Study Archive Schema](study_schema.md)
