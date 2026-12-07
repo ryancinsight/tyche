@@ -28,6 +28,7 @@
 
 - [minor] Equal-tail percentile/basic bootstrap confidence intervals using exact rational empirical ranks.
 - [minor] Versioned binary64 study archive with manifest-last logical completeness and Consus checksums; interrupted-write and independent filesystem recovery witnesses.
+- [minor] Optional declared aggregate study payload budget checked before payload requests; no claim of bounded provider allocation.
 
 ## 0.6.0 (published 2026-12-07 UTC)
 

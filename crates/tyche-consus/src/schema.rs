@@ -68,6 +68,11 @@ pub enum StudyArchiveError {
         /// Artifact whose length is invalid.
         artifact: &'static str,
     },
+    /// The manifest declares more payload bytes than the caller permits.
+    PayloadLimitExceeded {
+        /// Maximum permitted total metadata, input and response bytes.
+        limit: usize,
+    },
     /// A stored checksum does not match the recovered bytes.
     ChecksumMismatch {
         /// Artifact whose checksum failed.
@@ -86,6 +91,9 @@ impl fmt::Display for StudyArchiveError {
                 write!(formatter, "unsupported study schema {version}")
             }
             Self::InvalidLength { artifact } => write!(formatter, "invalid length for {artifact}"),
+            Self::PayloadLimitExceeded { limit } => {
+                write!(formatter, "declared study payload exceeds {limit} bytes")
+            }
             Self::ChecksumMismatch { artifact } => {
                 write!(formatter, "checksum mismatch for {artifact}")
             }
@@ -251,6 +259,28 @@ impl<S: Store> ConsusArchive<'_, S> {
     /// # Errors
     /// Rejects absent, malformed, unsupported or mismatched artifacts.
     pub fn read_study(&self, prefix: &ArtifactKey<'_>) -> Result<StudyRecord, StudyArchiveError> {
+        self.read_study_with_limit(prefix, usize::MAX)
+    }
+
+    /// Recover a study only if its declared total payload fits a byte budget.
+    ///
+    /// The checksum-validated manifest is read first. Checked addition of
+    /// metadata, input and response lengths precedes every payload request.
+    /// The budget excludes the fixed manifest and storage-provider overhead.
+    /// It limits declared sizes, not actual provider allocations: a provider
+    /// returning bytes larger than the manifest can still allocate them before
+    /// the reader rejects the length mismatch. It is not a hostile-store
+    /// memory bound.
+    ///
+    /// # Errors
+    /// Returns the same errors as [`Self::read_study`] and
+    /// [`StudyArchiveError::PayloadLimitExceeded`] if the total exceeds the
+    /// budget or cannot be represented by usize.
+    pub fn read_study_with_limit(
+        &self,
+        prefix: &ArtifactKey<'_>,
+        max_payload_bytes: usize,
+    ) -> Result<StudyRecord, StudyArchiveError> {
         let [metadata_key, input_key, response_key, manifest_key] = keys(prefix)?;
         let manifest = self.read(&manifest_key)?;
         let bytes: &[u8; MANIFEST_BYTES] = manifest
@@ -281,6 +311,17 @@ impl<S: Store> ConsusArchive<'_, S> {
             })?;
         let input_len = array_length(header.rows, header.input_columns, "inputs")?;
         let response_len = array_length(header.rows, header.output_columns, "responses")?;
+        let declared = metadata_len
+            .checked_add(input_len)
+            .and_then(|bytes| bytes.checked_add(response_len))
+            .ok_or(StudyArchiveError::PayloadLimitExceeded {
+                limit: max_payload_bytes,
+            })?;
+        if declared > max_payload_bytes {
+            return Err(StudyArchiveError::PayloadLimitExceeded {
+                limit: max_payload_bytes,
+            });
+        }
         let metadata = self.read(&metadata_key)?;
         check_length(metadata.len(), metadata_len, "metadata")?;
         verify_crc(&metadata, u32_at(bytes, 56), "metadata")?;

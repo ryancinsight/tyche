@@ -95,7 +95,7 @@
 - Question: does Consus expose a flush or transaction contract yet? ADR 0001 records none. Method: read the Consus `Store` trait at the locked revision; a contract adds a durability item and leaves this one unchanged.
 - Next step: record the schema version header and the manifest-last write order in an ADR beside ADR 0001, then add the schema with the round-trip test.
 
-- Integrated 0.7 schema candidate: #207 fixed 72-byte manifest, independent CRC oracle, Consus-owned checksums, fresh exclusive namespace, ordered interruption tests and filesystem recovery. Structured metadata and resource qualification remain open.
+- Integrated 0.7 schema candidate: #207 fixed 72-byte manifest, independent CRC oracle, Consus-owned checksums, fresh exclusive namespace, ordered interruption tests and filesystem recovery. Declared aggregate payload-budget preflight added with exact 49/48-byte boundary and missing-first-payload witness; native predecessor and mutation qualification pending. Structured metadata and provider-level resource qualification remain open.
 
 <a id="tyche-ladder-001"></a>
 ## TYCHE-LADDER-001 — Qualify expanded milestone ladder [patch] — todo
