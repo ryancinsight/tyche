@@ -24,6 +24,12 @@
 
 ## Unreleased
 
+- [verification] Correct the private Aequitas dependency's implicit wildcard by
+  requiring its exact 0.6.0 version at the already pinned revision; retain
+  cargo-deny policy. Add exact physical archive budget and revision/preflight
+  mutation witnesses. New native qualification pending; no package version
+  change.
+
 - [minor] The private Consus adapter binds ordered input and response columns
   to versioned Aequitas descriptors and records the exact provider revision.
   Structured replay validates the schema before reading either array.
