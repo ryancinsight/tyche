@@ -22,7 +22,7 @@
 
 ## Unreleased
 
-- [minor] Private Consus adapter: compose borrowed provenance, covariance and marginal sections in a strict versioned statistical envelope; validate before structured archive writes. Unit identity and final schema acceptance remain pending.
+- [minor] Private Consus adapter: compose borrowed provenance, covariance and marginal sections in a strict versioned statistical envelope; validate before structured archive writes. Unit identity and final schema acceptance remain pending. Three-platform native envelope qualification passed at 80c0121; benchmark buffers now allocated once outside timing to respect stack limits. Exact integrated release head remains unqualified.
 
 - [minor] Private Consus adapter: versioned packed covariance metadata with explicit interpretation, width, finite and nonnegative-diagonal validation; native qualification pending. No PSD, unit-conversion or full schema claim.
 
