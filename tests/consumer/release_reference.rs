@@ -2,7 +2,7 @@ use core::convert::Infallible;
 use core::num::{NonZeroU64, NonZeroUsize};
 use tyche_core::sampling::{MovingBlockBootstrap, StratifiedBootstrap};
 use tyche_core::uncertainty::BootstrapIntervalPolicy;
-use tyche_core::{Bootstrap, CheckedMean, Covariance, SampleVariance, Seed, SplitMix64};
+use tyche_core::{Bootstrap, CheckedMean, CheckedMoments, Covariance, CovarianceError, SampleVariance, Seed, SplitMix64};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     assert_eq!(SplitMix64::VERSION.get(), 2);
@@ -30,8 +30,38 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         [basic.lower(), basic.upper()].map(f64::to_bits),
         [1.0_f64, 2.0].map(f64::to_bits)
     );
+    iid_mean_error()?;
     dependence_and_bca();
-    println!("Core release consumer: moments, covariance, paired replay, block, strata and BCa passed");
+    println!("Core release consumer: moments, covariance, IID mean error, paired replay, block, strata and BCa passed");
+    Ok(())
+}
+
+fn iid_mean_error() -> Result<(), CovarianceError> {
+    // Independent shifted oracle: [2, 2, 2, 10], mean 4, M2=48,
+    // sample variance 16, standard deviation 4, standard error 2.
+    let mut moments = CheckedMoments::<f64>::new();
+    assert!(matches!(
+        moments.iid_mean_standard_error(),
+        Err(CovarianceError::InsufficientSamples(_))
+    ));
+    moments.update(2.0)?;
+    assert!(matches!(
+        moments.iid_mean_standard_error(),
+        Err(CovarianceError::InsufficientSamples(_))
+    ));
+    moments.update_frequency(2.0, NonZeroU64::new(2).expect("positive"))?;
+    assert_eq!(moments.iid_mean_standard_error()?.to_bits(), 0.0_f64.to_bits());
+    let mut tail = CheckedMoments::<f64>::new();
+    tail.update(10.0)?;
+    moments.merge(tail)?;
+    assert_eq!(moments.count(), 4);
+    assert_eq!(moments.mean()?.to_bits(), 4.0_f64.to_bits());
+    assert_eq!(moments.centered_sum().to_bits(), 48.0_f64.to_bits());
+    assert_eq!(
+        moments.standard_deviation::<SampleVariance>()?.to_bits(),
+        4.0_f64.to_bits()
+    );
+    assert_eq!(moments.iid_mean_standard_error()?.to_bits(), 2.0_f64.to_bits());
     Ok(())
 }
 
