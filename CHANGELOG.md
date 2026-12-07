@@ -252,3 +252,8 @@
 
 
 - Covariance qualification repair: exact head `e5c9e05` passed the Windows/macOS schema jobs and Linux unmutated tests, but strict formatting failed and the Linux negative-diagonal mutant reused the predecessor's build artifacts (unresolved imports, not a scientific red result). Apply rustfmt's exact reported changes and isolate red/mutant Cargo target directories for all three schema mutation lanes. Requalification pending; do not count the failed mutant as a pass.
+
+
+### 0.7 marginal wire increment (candidate)
+
+`TYCHDIST` records one marginal descriptor per input column, version u32 and width u64 little endian, then fixed 20-byte entries (u32 tag, two binary64 parameters). Tags: 0 unspecified (both parameters +0), 1 fixed point (second parameter +0), 2 continuous uniform (lower < upper), 3 normal (mean, strictly positive standard deviation). All parameters finite. This is a bounded metadata subset, not a sampler, distribution-fit assertion, joint distribution or an independence assumption. Unspecified is explicit; experimental bounds alone do not imply a uniform law. Coordinates are recorded without unit conversion; standard deviations are interval quantities. Unsupported distributions and Aequitas-aware unit/envelope qualification remain open. Independent 100-byte Python struct fixture, invalid scale/order/framing tests, Consus recovery, three-platform native workflow and Linux predecessor/zero-scale mutant plus fixed-storage timing example are supplied; native results pending. At width 64 the wire is exactly 1300 B including header, versus 20 B per descriptor. No timing gain or isolated benchmark claim.
