@@ -76,7 +76,7 @@ pub enum StudyArchiveError {
         /// Maximum permitted total metadata, input and response bytes.
         limit: usize,
     },
-    /// Statistical metadata failed validation before a structured write.
+    /// Statistical metadata failed validation during a structured read or write.
     StatisticsMetadata(StudyStatisticsError),
     /// A stored checksum does not match the recovered bytes.
     ChecksumMismatch {
@@ -306,6 +306,34 @@ impl<S: Store> ConsusArchive<'_, S> {
         prefix: &ArtifactKey<'_>,
         max_payload_bytes: usize,
     ) -> Result<StudyRecord, StudyArchiveError> {
+        self.read_study_impl(prefix, max_payload_bytes, false)
+    }
+
+    /// Recover a statistical study, rejecting invalid metadata before reading arrays.
+    ///
+    /// Applies the same declared byte budget and CRC checks as
+    /// [`Self::read_study_with_limit`]. The statistical envelope is validated
+    /// after its length and checksum, but before requesting either numeric
+    /// payload. Opaque legacy metadata is not accepted by this method.
+    /// This does not establish unit identity, PSD or crash durability.
+    ///
+    /// # Errors
+    /// Returns the ordinary archive errors or
+    /// [`StudyArchiveError::StatisticsMetadata`] for an invalid envelope.
+    pub fn read_study_statistics_with_limit(
+        &self,
+        prefix: &ArtifactKey<'_>,
+        max_payload_bytes: usize,
+    ) -> Result<StudyRecord, StudyArchiveError> {
+        self.read_study_impl(prefix, max_payload_bytes, true)
+    }
+
+    fn read_study_impl(
+        &self,
+        prefix: &ArtifactKey<'_>,
+        max_payload_bytes: usize,
+        require_statistics: bool,
+    ) -> Result<StudyRecord, StudyArchiveError> {
         let [metadata_key, input_key, response_key, manifest_key] = keys(prefix)?;
         let manifest = self.read(&manifest_key)?;
         let bytes: &[u8; MANIFEST_BYTES] = manifest
@@ -350,6 +378,10 @@ impl<S: Store> ConsusArchive<'_, S> {
         let metadata = self.read(&metadata_key)?;
         check_length(metadata.len(), metadata_len, "metadata")?;
         verify_crc(&metadata, u32_at(bytes, 56), "metadata")?;
+        if require_statistics {
+            StudyStatisticsMetadata::decode(&metadata, header.input_columns)
+                .map_err(StudyArchiveError::StatisticsMetadata)?;
+        }
         let inputs = self.read(&input_key)?;
         check_length(inputs.len(), input_len, "inputs")?;
         verify_crc(&inputs, u32_at(bytes, 60), "inputs")?;

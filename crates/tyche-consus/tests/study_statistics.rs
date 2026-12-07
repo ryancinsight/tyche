@@ -164,3 +164,71 @@ fn statistical_archive_preflight_and_recovery() {
         Err(StudyStatisticsError::UnsupportedVersion(2))
     ));
 }
+
+/// CRC-valid but unsupported metadata must be rejected before requesting arrays.
+#[test]
+fn structured_read_validates_metadata_before_arrays() {
+    use consus_zarr::Store;
+
+    let prefix = ArtifactKey::borrowed("study/preflight").expect("key");
+    let header = StudyHeader {
+        stream: SplitMix64::VERSION,
+        seed: Seed::new(42),
+        rows: NonZeroU64::MIN,
+        input_columns: width(),
+        output_columns: NonZeroU64::MIN,
+    };
+    let inputs = [0.0_f64, 1.0].map(f64::to_le_bytes).concat();
+    let responses = 2.0_f64.to_le_bytes();
+    let mut store = InMemoryStore::new();
+    let payload = StudyPayload {
+        metadata: &WIRE,
+        inputs: &inputs,
+        responses: &responses,
+    };
+    let mut malformed = WIRE;
+    malformed[8] = 2;
+    {
+        let mut archive = ConsusArchive::new(&mut store);
+        archive
+            .write_study_statistics(&prefix, header, payload)
+            .expect("valid write");
+        // 186 metadata + 16 input + 8 response bytes.
+        let record = archive
+            .read_study_statistics_with_limit(&prefix, 210)
+            .expect("valid read");
+        assert_eq!(record.metadata, WIRE);
+        assert_eq!(record.inputs, inputs);
+        assert_eq!(record.responses, responses);
+        assert!(matches!(
+            archive.read_study_statistics_with_limit(&prefix, 209),
+            Err(StudyArchiveError::PayloadLimitExceeded { limit: 209 })
+        ));
+        let invalid = ArtifactKey::borrowed("study/invalid").expect("key");
+        archive
+            .write_study(
+                &invalid,
+                header,
+                StudyPayload {
+                    metadata: &malformed,
+                    ..payload
+                },
+            )
+            .expect("legacy write");
+    }
+    store.delete("study/invalid/inputs").expect("remove inputs");
+    let invalid = ArtifactKey::borrowed("study/invalid").expect("key");
+    let archive = ConsusArchive::new(&mut store);
+    assert!(matches!(
+        archive.read_study_statistics_with_limit(&invalid, 210),
+        Err(StudyArchiveError::StatisticsMetadata(
+            StudyStatisticsError::UnsupportedVersion(2)
+        ))
+    ));
+    assert!(matches!(
+        archive.read_study_with_limit(&invalid, 210),
+        Err(StudyArchiveError::Provider(
+            consus_core::Error::NotFound { .. }
+        ))
+    ));
+}

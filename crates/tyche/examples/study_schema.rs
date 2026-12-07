@@ -62,7 +62,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             responses: &responses,
         },
     )?;
-    let recovered = archive.read_study_with_limit(&prefix, metadata.len() + 32)?;
+    let recovered = archive.read_study_statistics_with_limit(&prefix, metadata.len() + 32)?;
     assert_eq!(recovered.header, header);
     let statistics = recovered.statistics_metadata()?;
     assert_eq!(statistics.provenance, provenance);
