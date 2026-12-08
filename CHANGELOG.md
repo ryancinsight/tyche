@@ -24,6 +24,8 @@
 
 ## Unreleased
 
+- 2026-12-08: Aequitas #239 merged as `cffa7e7d53f31d6293946ced8e211c99cdf38dfd`. The first [publish attempt](https://github.com/ryancinsight/aequitas/actions/runs/48003639781/job/147265094910) returned HTTP 500 after upload; [retry](https://github.com/ryancinsight/aequitas/actions/runs/48003639781/job/147315639518) confirmed the planned 0.8.0 version already exists on crates.io, and tag points to the merge. Add isolated exact-version registry probe at Rust 1.95: independent 55-byte temperature interval, affine/non-SI/CT semantics, malformed version and negative-zero rejection, archive checksum versus lock, archived clean source SHA, and actual 0.7.0 predecessor missing decode. Native receipt pending; keep existing Git pin until the registry source is verified. No new production API or Tyche version change.
+
 - [verification] Exact candidate b20c916 passed independent archive IID mean standard error at Rust 1.95 and the default toolchain; 168 native tests, 22 doctests. Reconciled upstream Aequitas coordinate draft with current main, awaiting provider CI. No production arithmetic, pin, version or release change.
 
 - [verification] Qualify IID mean standard error on exact candidate 9c8a626: 168 native tests, 22 doctests, predecessor and production count mutation rejected, restored pass. Add a shifted analytic IID witness to the independent archive/registry consumer; fresh consumer execution pending. No version change.
