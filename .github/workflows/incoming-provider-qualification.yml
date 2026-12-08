@@ -148,7 +148,7 @@ jobs:
             cargo +1.95.0 generate-lockfile
             if [[ "$version" == 0.8.0 ]]; then
               cargo +1.95.0 run --locked
-              python3 - "$CARGO_HOME" <<'PY'
+              python3 - "$CARGO_HOME" "$root/Cargo.lock" <<'PY'
           import hashlib
           import json
           import pathlib
@@ -167,6 +167,11 @@ jobs:
           assert len(archives) == 1, archives
           digest = hashlib.sha256(archives[0].read_bytes()).hexdigest()
           assert digest == provider[0]["checksum"], (digest, provider)
+          workspace_packages = tomllib.loads(pathlib.Path(sys.argv[2]).read_text())["package"]
+          workspace_provider = [p for p in workspace_packages if p["name"] == "aequitas"]
+          assert len(workspace_provider) == 1, workspace_provider
+          for key in ("version", "source", "checksum"):
+              assert workspace_provider[0].get(key) == provider[0].get(key), (key, workspace_provider, provider)
           with tarfile.open(archives[0], "r:gz") as archive:
               source = archive.extractfile("aequitas-0.8.0/.cargo_vcs_info.json")
               assert source is not None

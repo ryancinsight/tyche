@@ -52,8 +52,9 @@ checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
 
 [[package]]
 name = "aequitas"
-version = "0.7.0"
-source = "git+https://github.com/ryancinsight/aequitas.git?rev=683607de667a7b1becc76829ba91a49d29bce311#683607de667a7b1becc76829ba91a49d29bce311"
+version = "0.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d70dc07daa0d27fa6aa709f826feb72668918ed5e037ff52357b721d65249c4d"
 dependencies = [
  "eunomia",
  "typenum",
