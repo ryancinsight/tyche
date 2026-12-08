@@ -47,7 +47,10 @@ fn main() {
     let factor_time = || {
         time(|| propagate_factor_covariance(black_box(&j), black_box(&l)).expect("finite fixture"))
     };
-    for (index, (dense_ns, factor_ns)) in dense_samples.iter_mut().zip(&mut factor_samples).enumerate()
+    for (index, (dense_ns, factor_ns)) in dense_samples
+        .iter_mut()
+        .zip(&mut factor_samples)
+        .enumerate()
     {
         if index.is_multiple_of(2) {
             *dense_ns = dense_time();
