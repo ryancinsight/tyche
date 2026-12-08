@@ -44,6 +44,21 @@ def main():
                 assert absorbed
         assert failures == 2
         print(f"binary precision {precision}: {failures}/6 naive permutations lose variance")
+    # Known open product-rounding defect: neither addition absorbs a term.
+    # This witness is an oracle for the provider repair, not a claim that the
+    # current production kernel passes it.
+    for precision, code in ((24, "f"), (53, "d")):
+        epsilon = Fraction(1, 2 ** (precision - 1))
+        gradient = [1 + epsilon, -1]
+        factor = [1 - epsilon, Fraction(1)]
+        covariance = [[a * b for b in factor] for a in factor]
+        expected = contract([gradient], covariance)[0][0]
+        assert expected == epsilon**4
+        rounded = lambda value: unpack(code, pack(code, float(value)))[0]
+        assert rounded(expected) == float(expected) > 0
+        product_rounded = rounded(gradient[0] * factor[0])
+        assert product_rounded == 1 and rounded(product_rounded - 1) == 0
+        print(f"open product cancellation p={precision}: variance={float(expected):.17g}, naive=0")
     # An exactly nonzero covariance below the binary64 representable range.
     tiny = Fraction(1, 2**1074)
     assert tiny * tiny > 0 and float(tiny * tiny) == 0.0

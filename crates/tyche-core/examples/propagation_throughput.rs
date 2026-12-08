@@ -1,4 +1,4 @@
-//! Descriptive comparison with a small independent dense contraction.
+//! Descriptive comparison with dense and matched unchecked factor contractions.
 
 use std::{hint::black_box, time::Instant};
 use tyche_core::uncertainty::propagate_factor_covariance;
@@ -15,6 +15,31 @@ fn dense(j: &[[f64; 2]; 2], c: &[[f64; 2]; 2]) -> [[f64; 2]; 2] {
         }
     }
     output
+}
+
+// Benchmark-only same-representation baseline. Not a public numerical API.
+fn unchecked_factor(j: &[[f64; 2]; 2], l: &[[f64; 6]; 2]) -> [[f64; 2]; 2] {
+    let mut projected = [[0.0; 6]; 2];
+    for (gradient, row) in j.iter().zip(&mut projected) {
+        for (&derivative, factor_row) in gradient.iter().zip(l) {
+            for (sum, &entry) in row.iter_mut().zip(factor_row) {
+                *sum += derivative * entry;
+            }
+        }
+    }
+
+    let mut covariance = [[0.0; 2]; 2];
+    for (row, left) in projected.iter().enumerate() {
+        for (col, right) in projected.iter().take(row + 1).enumerate() {
+            let mut value = 0.0;
+            for (&a, &b) in left.iter().zip(right) {
+                value += a * b;
+            }
+            covariance[row][col] = value;
+            covariance[col][row] = value;
+        }
+    }
+    covariance
 }
 
 const QUERIES: usize = 131_072;
@@ -41,32 +66,38 @@ fn main() {
         result.map(|row| row.map(f64::to_bits))
     );
 
-    let mut dense_samples = [0_u128; 9];
-    let mut factor_samples = [0_u128; 9];
+    assert_eq!(
+        reference.map(|row| row.map(f64::to_bits)),
+        unchecked_factor(&j, &l).map(|row| row.map(f64::to_bits))
+    );
+    assert_eq!(reference, [[44.0, -1.0], [-1.0, 39.0]]);
+
     let dense_time = || time(|| dense(black_box(&j), black_box(&c)));
+    let unchecked_time = || time(|| unchecked_factor(black_box(&j), black_box(&l)));
     let factor_time = || {
         time(|| propagate_factor_covariance(black_box(&j), black_box(&l)).expect("finite fixture"))
     };
-    for (index, (dense_ns, factor_ns)) in dense_samples
-        .iter_mut()
-        .zip(&mut factor_samples)
-        .enumerate()
-    {
-        if index.is_multiple_of(2) {
-            *dense_ns = dense_time();
-            *factor_ns = factor_time();
-        } else {
-            *factor_ns = factor_time();
-            *dense_ns = dense_time();
+    let mut samples = [[0_u128; 9]; 3];
+    // Rotate starting position equally across nine batches.
+    for batch in 0..9 {
+        for offset in 0..3 {
+            let lane = (batch + offset) % 3;
+            samples[lane][batch] = match lane {
+                0 => dense_time(),
+                1 => unchecked_time(),
+                _ => factor_time(),
+            };
         }
     }
-    println!("raw dense ns: {dense_samples:?}");
-    println!("raw checked factor ns: {factor_samples:?}");
-    dense_samples.sort_unstable();
-    factor_samples.sort_unstable();
+    println!("raw dense ns: {:?}", samples[0]);
+    println!("raw unchecked factor ns: {:?}", samples[1]);
+    println!("raw checked factor ns: {:?}", samples[2]);
+    for lane in &mut samples {
+        lane.sort_unstable();
+    }
     println!(
-        "{QUERIES} queries/batch: dense median {} ns; factor median {} ns",
-        dense_samples[4], factor_samples[4]
+        "{QUERIES} queries/batch: dense median {} ns; unchecked factor median {} ns; checked factor median {} ns",
+        samples[0][4], samples[1][4], samples[2][4]
     );
     println!(
         "factor {} B, dense input {} B, output {} B, projected factor {} B",
