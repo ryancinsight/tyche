@@ -13,6 +13,7 @@ categories = ["science"]
 publish = false
 
 [dependencies]
+aequitas = { version = "=0.8.0", default-features = false }
 tyche-core = { workspace = true, features = ["std"] }
 consus-compression.workspace = true
 consus-core.workspace = true

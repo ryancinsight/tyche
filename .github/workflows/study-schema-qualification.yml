@@ -22,6 +22,280 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
       - uses: dtolnay/rust-toolchain@a5f673d0ba8626c3977bb416a1612774bc82181b
       - run: cargo test --locked -p tyche-consus --all-features --test archive_roundtrip
+      - run: cargo test --locked -p tyche-consus --all-features --test study_provenance
+      - run: cargo test --locked -p tyche-consus --all-features --test study_covariance
+      - run: cargo test --locked -p tyche-consus --all-features --test study_marginals
+      - run: cargo test --locked -p tyche-consus --all-features --test study_statistics
+      - run: cargo test --locked -p tyche-consus --all-features --test study_metadata
       - run: cargo run --locked -p tyche-uncertainty --example study_schema
+      - name: Declared byte budget predecessor and boundary mutation
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$(mktemp -d)"
+          red="$root/red"
+          mutant="$root/mutant"
+          git worktree add --detach "$red" 57f2b7464d2fd274576f73994e1476d557532e67
+          git worktree add --detach "$mutant" HEAD
+          trap 'git worktree remove --force "$red"; git worktree remove --force "$mutant"; rm -rf "$root"' EXIT
+          cp crates/tyche-consus/tests/archive_roundtrip.rs "$red/crates/tyche-consus/tests/"
+          if (cd "$red" && CARGO_TARGET_DIR="$root/red-target" cargo test --locked -p tyche-consus --test archive_roundtrip declared_study_budget_precedes_payload_requests) >"$root/red.log" 2>&1; then
+            echo "Predecessor unexpectedly accepted the byte-budget API" >&2
+            exit 1
+          fi
+          cat "$root/red.log"
+          grep -F 'no method named' "$root/red.log"
+          grep -F 'read_study_with_limit' "$root/red.log"
+          python3 - "$mutant" <<'PY'
+          import pathlib, sys
+          path = pathlib.Path(sys.argv[1]) / "crates/tyche-consus/src/schema.rs"
+          source = path.read_text()
+          old = "if declared > max_payload_bytes {"
+          assert source.count(old) == 1
+          path.write_text(source.replace(old, "if declared > max_payload_bytes.saturating_add(1) {"))
+          PY
+          if (cd "$mutant" && CARGO_TARGET_DIR="$root/mutant-target" cargo test --locked -p tyche-consus --test archive_roundtrip declared_study_budget_precedes_payload_requests) >"$root/mutant.log" 2>&1; then
+            echo "One-byte budget mutant unexpectedly passed" >&2
+            exit 1
+          fi
+          cat "$root/mutant.log"
+          grep -F 'test declared_study_budget_precedes_payload_requests ... FAILED' "$root/mutant.log"
+          git -C "$mutant" restore crates/tyche-consus/src/schema.rs
+          (cd "$mutant" && CARGO_TARGET_DIR="$root/mutant-target" cargo test --locked -p tyche-consus --test archive_roundtrip declared_study_budget_precedes_payload_requests)
+
+      - name: Provenance predecessor and strict framing mutation
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$(mktemp -d)"
+          red="$root/red"
+          mutant="$root/mutant"
+          git worktree add --detach "$red" dc05d33e2747d45dc6fc7475e2924cbbe7c7276d
+          git worktree add --detach "$mutant" HEAD
+          trap 'git worktree remove --force "$red"; git worktree remove --force "$mutant"; rm -rf "$root"' EXIT
+          cp crates/tyche-consus/tests/study_provenance.rs "$red/crates/tyche-consus/tests/"
+          if (cd "$red" && CARGO_TARGET_DIR="$root/red-target" cargo test --locked -p tyche-consus --test study_provenance) >"$root/red.log" 2>&1; then
+            echo "Predecessor unexpectedly accepted the provenance API" >&2
+            exit 1
+          fi
+          cat "$root/red.log"
+          grep -F 'unresolved import' "$root/red.log"
+          grep -F 'StudyProvenance' "$root/red.log"
+          python3 - "$mutant" <<'PY'
+          import pathlib, sys
+          path = pathlib.Path(sys.argv[1]) / "crates/tyche-consus/src/provenance.rs"
+          source = path.read_text()
+          old = "if !rest.is_empty() {"
+          assert source.count(old) == 1
+          path.write_text(source.replace(old, "if rest.len() > 1 {"))
+          PY
+          if (cd "$mutant" && CARGO_TARGET_DIR="$root/mutant-target" cargo test --locked -p tyche-consus --test study_provenance provenance_rejects_malformed_and_preserves_destination) >"$root/mutant.log" 2>&1; then
+            echo "Trailing-byte mutant unexpectedly passed" >&2
+            exit 1
+          fi
+          cat "$root/mutant.log"
+          grep -F 'test provenance_rejects_malformed_and_preserves_destination ... FAILED' "$root/mutant.log"
+          git -C "$mutant" restore crates/tyche-consus/src/provenance.rs
+          (cd "$mutant" && CARGO_TARGET_DIR="$root/mutant-target" cargo test --locked -p tyche-consus --test study_provenance)
+
+      - name: Covariance predecessor and negative-diagonal mutation
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$(mktemp -d)"
+          red="$root/red"
+          mutant="$root/mutant"
+          git worktree add --detach "$red" 31bb5512cc499fae03bc524bf91af835cba88b9e
+          git worktree add --detach "$mutant" HEAD
+          trap 'git worktree remove --force "$red"; git worktree remove --force "$mutant"; rm -rf "$root"' EXIT
+          cp crates/tyche-consus/tests/study_covariance.rs "$red/crates/tyche-consus/tests/"
+          if (cd "$red" && CARGO_TARGET_DIR="$root/red-target" cargo test --locked -p tyche-consus --test study_covariance) >"$root/red.log" 2>&1; then
+            echo "Predecessor unexpectedly accepted covariance metadata" >&2
+            exit 1
+          fi
+          cat "$root/red.log"
+          grep -F 'unresolved import' "$root/red.log"
+          grep -F 'StudyCovariance' "$root/red.log"
+          python3 - "$mutant" <<'PY'
+          import pathlib, sys
+          path = pathlib.Path(sys.argv[1]) / "crates/tyche-consus/src/covariance.rs"
+          source = path.read_text()
+          old = "value < 0.0"
+          assert source.count(old) == 1
+          path.write_text(source.replace(old, "value < -1.0"))
+          PY
+          if (cd "$mutant" && CARGO_TARGET_DIR="$root/mutant-target" cargo test --locked -p tyche-consus --test study_covariance covariance_rejects_invalid_shape_and_values_atomically) >"$root/mutant.log" 2>&1; then
+            echo "Negative-diagonal mutant unexpectedly passed" >&2
+            exit 1
+          fi
+          cat "$root/mutant.log"
+          grep -F 'test covariance_rejects_invalid_shape_and_values_atomically ... FAILED' "$root/mutant.log"
+          git -C "$mutant" restore crates/tyche-consus/src/covariance.rs
+          (cd "$mutant" && CARGO_TARGET_DIR="$root/mutant-target" cargo test --locked -p tyche-consus --test study_covariance)
+          cargo run --release --locked -p tyche-consus --example study_covariance
+
+      - name: Marginal predecessor and scale mutation
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$(mktemp -d)"
+          red="$root/red"
+          mutant="$root/mutant"
+          git worktree add --detach "$red" 0ef82c578b7f4bef111059140b2ef0cc341ea660
+          git worktree add --detach "$mutant" HEAD
+          trap 'git worktree remove --force "$red"; git worktree remove --force "$mutant"; rm -rf "$root"' EXIT
+          cp crates/tyche-consus/tests/study_marginals.rs "$red/crates/tyche-consus/tests/"
+          if (cd "$red" && CARGO_TARGET_DIR="$root/red-target" cargo test --locked -p tyche-consus --test study_marginals) >"$root/red.log" 2>&1; then
+            echo "Predecessor unexpectedly accepted marginal metadata" >&2
+            exit 1
+          fi
+          cat "$root/red.log"
+          grep -F 'unresolved import' "$root/red.log"
+          grep -F 'StudyMarginal' "$root/red.log"
+          python3 - "$mutant" <<'PY'
+          import pathlib, sys
+          path = pathlib.Path(sys.argv[1]) / "crates/tyche-consus/src/marginals.rs"
+          source = path.read_text()
+          old = "3 if b > 0.0"
+          assert source.count(old) == 1
+          path.write_text(source.replace(old, "3 if b >= 0.0"))
+          PY
+          if (cd "$mutant" && CARGO_TARGET_DIR="$root/mutant-target" cargo test --locked -p tyche-consus --test study_marginals marginals_reject_invalid_parameters_atomically) >"$root/mutant.log" 2>&1; then
+            echo "Zero-scale mutant unexpectedly passed" >&2
+            exit 1
+          fi
+          cat "$root/mutant.log"
+          grep -F 'test marginals_reject_invalid_parameters_atomically ... FAILED' "$root/mutant.log"
+          git -C "$mutant" restore crates/tyche-consus/src/marginals.rs
+          (cd "$mutant" && CARGO_TARGET_DIR="$root/mutant-target" cargo test --locked -p tyche-consus --test study_marginals)
+          cargo run --release --locked -p tyche-consus --example study_marginals
+
+      - name: Statistical envelope predecessor and trailing-byte mutation
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$(mktemp -d)"
+          red="$root/red"
+          mutant="$root/mutant"
+          git worktree add --detach "$red" 968d021f57afcc7a80f7019ea6400ee273870e0e
+          git worktree add --detach "$mutant" HEAD
+          trap 'git worktree remove --force "$red"; git worktree remove --force "$mutant"; rm -rf "$root"' EXIT
+          cp crates/tyche-consus/tests/study_statistics.rs "$red/crates/tyche-consus/tests/"
+          if (cd "$red" && CARGO_TARGET_DIR="$root/red-target" cargo test --locked -p tyche-consus --test study_statistics) >"$root/red.log" 2>&1; then
+            echo "Predecessor unexpectedly accepted statistical metadata" >&2
+            exit 1
+          fi
+          cat "$root/red.log"
+          grep -F 'unresolved import' "$root/red.log"
+          grep -F 'StudyStatisticsMetadata' "$root/red.log"
+          python3 - "$mutant" <<'PY'
+          import pathlib, sys
+          path = pathlib.Path(sys.argv[1]) / "crates/tyche-consus/src/statistics_metadata.rs"
+          source = path.read_text()
+          old = "if !rest.is_empty() {"
+          assert source.count(old) == 1
+          path.write_text(source.replace(old, "if rest.len() > 1 {"))
+          PY
+          if (cd "$mutant" && CARGO_TARGET_DIR="$root/mutant-target" cargo test --locked -p tyche-consus --test study_statistics statistical_envelope_rejects_invalid_framing_and_width) >"$root/mutant.log" 2>&1; then
+            echo "Trailing-byte mutant unexpectedly passed" >&2
+            exit 1
+          fi
+          cat "$root/mutant.log"
+          grep -F 'test statistical_envelope_rejects_invalid_framing_and_width ... FAILED' "$root/mutant.log"
+          git -C "$mutant" restore crates/tyche-consus/src/statistics_metadata.rs
+          (cd "$mutant" && CARGO_TARGET_DIR="$root/mutant-target" cargo test --locked -p tyche-consus --test study_statistics)
+          cargo run --release --locked -p tyche-consus --example study_statistics
+
+      - name: Structured read preflight predecessor and bypass mutation
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$(mktemp -d)"
+          red="$root/red"
+          mutant="$root/mutant"
+          git worktree add --detach "$red" 792e80367f1cd2d9e5431f3ad141e13164b9efd2
+          git worktree add --detach "$mutant" HEAD
+          trap 'git worktree remove --force "$red"; git worktree remove --force "$mutant"; rm -rf "$root"' EXIT
+          cp crates/tyche-consus/tests/study_statistics.rs "$red/crates/tyche-consus/tests/"
+          if (cd "$red" && CARGO_TARGET_DIR="$root/red-target" cargo test --locked -p tyche-consus --test study_statistics structured_read_validates_metadata_before_arrays) >"$root/red.log" 2>&1; then
+            echo "Predecessor unexpectedly accepted the structured read API" >&2
+            exit 1
+          fi
+          cat "$root/red.log"
+          grep -F 'no method named' "$root/red.log"
+          grep -F 'read_study_statistics_with_limit' "$root/red.log"
+          python3 - "$mutant" <<'PY'
+          import pathlib, sys
+          path = pathlib.Path(sys.argv[1]) / "crates/tyche-consus/src/schema.rs"
+          source = path.read_text()
+          old = """self.read_study_impl(prefix, max_payload_bytes, |metadata, header| {
+                      StudyStatisticsMetadata::decode(metadata, header.input_columns)
+                          .map(|_| ())
+                          .map_err(StudyArchiveError::StatisticsMetadata)
+                  })"""
+          assert source.count(old) == 1
+          path.write_text(source.replace(old, "self.read_study_with_limit(prefix, max_payload_bytes)"))
+          PY
+          if (cd "$mutant" && CARGO_TARGET_DIR="$root/mutant-target" cargo test --locked -p tyche-consus --test study_statistics structured_read_validates_metadata_before_arrays) >"$root/mutant.log" 2>&1; then
+            echo "Structured read bypass unexpectedly passed" >&2
+            exit 1
+          fi
+          cat "$root/mutant.log"
+          grep -F 'test structured_read_validates_metadata_before_arrays ... FAILED' "$root/mutant.log"
+          git -C "$mutant" restore crates/tyche-consus/src/schema.rs
+          (cd "$mutant" && CARGO_TARGET_DIR="$root/mutant-target" cargo test --locked -p tyche-consus --test study_statistics structured_read_validates_metadata_before_arrays)
+          cargo run --release --locked -p tyche-consus --example study_read_throughput
+
+      - name: Physical schema revision and preflight mutations
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$(mktemp -d)"
+          mutant="$root/mutant"
+          git worktree add --detach "$mutant" HEAD
+          trap 'git worktree remove --force "$mutant"; rm -rf "$root"' EXIT
+          python3 - "$mutant" <<'PY'
+          import pathlib, sys
+          path = pathlib.Path(sys.argv[1]) / "crates/tyche-consus/src/study_metadata.rs"
+          source = path.read_text()
+          old = "if *revision != expected.provider_revision {"
+          assert source.count(old) == 1
+          path.write_text(source.replace(old, "if *revision == [0; 20] {"))
+          PY
+          if (cd "$mutant" && CARGO_TARGET_DIR="$root/target" cargo test --locked -p tyche-consus --test study_metadata physical_envelope_rejects_wrong_revision_shape_and_order) >"$root/revision.log" 2>&1; then
+            echo "Provider revision mutant unexpectedly passed" >&2
+            exit 1
+          fi
+          cat "$root/revision.log"
+          grep -F 'test physical_envelope_rejects_wrong_revision_shape_and_order ... FAILED' "$root/revision.log"
+          git -C "$mutant" restore crates/tyche-consus/src/study_metadata.rs
+          python3 - "$mutant" <<'PY'
+          import pathlib, sys
+          path = pathlib.Path(sys.argv[1]) / "crates/tyche-consus/src/schema.rs"
+          source = path.read_text()
+          old = """self.read_study_impl(prefix, max_payload_bytes, |metadata, header| {
+                      StudyMetadata::decode(metadata, header, expected)
+                          .map(|_| ())
+                          .map_err(StudyArchiveError::Metadata)
+                  })"""
+          assert source.count(old) == 1
+          path.write_text(source.replace(old, "let _ = expected; self.read_study_with_limit(prefix, max_payload_bytes)"))
+          PY
+          if (cd "$mutant" && CARGO_TARGET_DIR="$root/target" cargo test --locked -p tyche-consus --test study_metadata physical_archive_verifies_metadata_before_requesting_arrays) >"$root/preflight.log" 2>&1; then
+            echo "Physical preflight mutant unexpectedly passed" >&2
+            exit 1
+          fi
+          cat "$root/preflight.log"
+          grep -F 'test physical_archive_verifies_metadata_before_requesting_arrays ... FAILED' "$root/preflight.log"
+          git -C "$mutant" restore crates/tyche-consus/src/schema.rs
+          (cd "$mutant" && CARGO_TARGET_DIR="$root/target" cargo test --locked -p tyche-consus --test study_metadata)

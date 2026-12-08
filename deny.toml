@@ -22,6 +22,7 @@ unknown-git = "deny"
 unknown-registry = "deny"
 allow-registry = ["https://github.com/rust-lang/crates.io-index"]
 allow-git = [
+    "https://github.com/ryancinsight/aequitas.git",
     "https://github.com/ryancinsight/Moirai.git",
     "https://github.com/ryancinsight/Mnemosyne.git",
     "https://github.com/ryancinsight/consus.git",

@@ -1,0 +1,144 @@
+name: Bootstrap interval qualification
+
+on:
+  pull_request:
+    paths:
+      - crates/tyche-core/src/uncertainty/**
+      - crates/tyche-core/src/sampling/**
+      - crates/tyche-core/src/statistics/checked_moments.rs
+      - crates/tyche-core/tests/main/resampling_reference.rs
+      - crates/tyche-core/examples/resampling_reference.rs
+      - crates/tyche-core/examples/stratified_throughput.rs
+      - crates/tyche-core/examples/mean_error_throughput.rs
+      - .github/workflows/bootstrap-interval-qualification.yml
+
+permissions:
+  contents: read
+
+jobs:
+  interval-reference:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: dtolnay/rust-toolchain@a5f673d0ba8626c3977bb416a1612774bc82181b
+      - name: Native oracle and predecessor/mutation qualification
+        shell: bash
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD
+          cargo test --locked -p tyche-core --test main resampling_reference:: -- --nocapture
+          cargo run --locked -p tyche-core --example resampling_reference
+          cargo check --locked -p tyche-core --no-default-features
+          rustc -Vv
+          lscpu
+          cargo run --locked --release -p tyche-core --example stratified_throughput
+          cargo run --locked --release -p tyche-core --example mean_error_throughput
+          root="$(mktemp -d)"
+          red="$root/red"
+          mutant="$root/mutant"
+          git worktree add --detach "$red" b3bd95a72438423e4e374f34c680399570ff46b6
+          git worktree add --detach "$mutant" HEAD
+          trap 'git worktree remove --force "$red"; git worktree remove --force "$mutant"; rm -rf "$root"' EXIT
+          cp crates/tyche-core/tests/main/{main.rs,resampling_reference.rs} "$red/crates/tyche-core/tests/main/"
+          if (cd "$red" && CARGO_TARGET_DIR="$root/red-target" cargo test --locked -p tyche-core --test main resampling_reference::) >"$root/red.log" 2>&1; then
+            echo "Predecessor unexpectedly passed" >&2
+            exit 1
+          fi
+          cat "$root/red.log"
+          grep -F 'error[E0432]' "$root/red.log"
+          grep -F 'BootstrapIntervalPolicy' "$root/red.log"
+          python3 - "$mutant" <<'PY'
+          import pathlib, sys
+          path = pathlib.Path(sys.argv[1]) / "crates/tyche-core/src/uncertainty/bootstrap_interval.rs"
+          source = path.read_text()
+          old = "let lower = reflect(percentile.upper());"
+          assert source.count(old) == 1
+          path.write_text(source.replace(old, "let lower = reflect(percentile.lower());"))
+          PY
+          if (cd "$mutant" && CARGO_TARGET_DIR="$root/mutant-target" cargo test --locked -p tyche-core --test main resampling_reference::enumerated_bootstrap_interval -- --exact) >"$root/mutant.log" 2>&1; then
+            echo "Endpoint mutant unexpectedly passed" >&2
+            exit 1
+          fi
+          cat "$root/mutant.log"
+          grep -F 'test resampling_reference::enumerated_bootstrap_interval ... FAILED' "$root/mutant.log"
+          if (cd "$mutant" && CARGO_TARGET_DIR="$root/mutant-target" cargo test --locked -p tyche-core --test main resampling_reference::seeded_finite_bootstrap_coverage_matches_binomial_reference -- --exact) >"$root/coverage-mutant.log" 2>&1; then
+            echo "Coverage endpoint mutant unexpectedly passed" >&2
+            exit 1
+          fi
+          cat "$root/coverage-mutant.log"
+          grep -F 'test resampling_reference::seeded_finite_bootstrap_coverage_matches_binomial_reference ... FAILED' "$root/coverage-mutant.log"
+          git -C "$mutant" restore crates/tyche-core/src/uncertainty/bootstrap_interval.rs
+          (cd "$mutant" && CARGO_TARGET_DIR="$root/mutant-target" cargo test --locked -p tyche-core --test main resampling_reference::seeded_finite_bootstrap_coverage_matches_binomial_reference -- --exact)
+          # Actual predecessor implementation, with the new numerical regression.
+          git show 2084de90d76d00bfc49f1bf7e6ce65e0d4eba108:crates/tyche-core/src/uncertainty/bootstrap_interval.rs > "$mutant/crates/tyche-core/src/uncertainty/bootstrap_interval.rs"
+          if (cd "$mutant" && CARGO_TARGET_DIR="$root/mutant-target" cargo test --locked -p tyche-core --test main resampling_reference::basic_interval_avoids_intermediate_rounding -- --exact) >"$root/reflection-red.log" 2>&1; then
+            echo "Double-rounding predecessor unexpectedly passed" >&2
+            exit 1
+          fi
+          cat "$root/reflection-red.log"
+          grep -F 'test resampling_reference::basic_interval_avoids_intermediate_rounding ... FAILED' "$root/reflection-red.log"
+          git -C "$mutant" restore crates/tyche-core/src/uncertainty/bootstrap_interval.rs
+          (cd "$mutant" && CARGO_TARGET_DIR="$root/mutant-target" cargo test --locked -p tyche-core --test main resampling_reference::basic_interval_avoids_intermediate_rounding -- --exact)
+          python3 - "$mutant" <<'PY'
+          import pathlib, sys
+          path = pathlib.Path(sys.argv[1]) / "crates/tyche-core/src/sampling/moving_block.rs"
+          source = path.read_text()
+          old = "*slot = start + offset;"
+          assert source.count(old) == 1
+          path.write_text(source.replace(old, "*slot = start + offset * 0;"))
+          PY
+          if (cd "$mutant" && CARGO_TARGET_DIR="$root/mutant-target" cargo test --locked -p tyche-core --test main resampling_reference::moving_block_bootstrap_preserves_contiguous_rows -- --exact) >"$root/block-mutant.log" 2>&1; then
+            echo "Block-contiguity mutant unexpectedly passed" >&2
+            exit 1
+          fi
+          cat "$root/block-mutant.log"
+          grep -F 'test resampling_reference::moving_block_bootstrap_preserves_contiguous_rows ... FAILED' "$root/block-mutant.log"
+          git -C "$mutant" restore crates/tyche-core/src/sampling/moving_block.rs
+          python3 - "$mutant" <<'PY'
+          import pathlib, sys
+          path = pathlib.Path(sys.argv[1]) / "crates/tyche-core/src/sampling/stratified.rs"
+          source = path.read_text()
+          old = "seed, replicate, draw, size"
+          assert source.count(old) == 1
+          path.write_text(source.replace(old, "seed, replicate, draw - u64::try_from(offset).expect(\"validated\"), size"))
+          PY
+          if (cd "$mutant" && CARGO_TARGET_DIR="$root/mutant-target" cargo test --locked -p tyche-core --test main resampling_reference::stratified_bootstrap_preserves_counts_and_global_draws -- --exact) >"$root/stratified-mutant.log" 2>&1; then
+            echo "Stratum draw-reset mutant unexpectedly passed" >&2
+            exit 1
+          fi
+          cat "$root/stratified-mutant.log"
+          grep -F 'test resampling_reference::stratified_bootstrap_preserves_counts_and_global_draws ... FAILED' "$root/stratified-mutant.log"
+          git -C "$mutant" restore crates/tyche-core/src/sampling/stratified.rs
+          (cd "$mutant" && CARGO_TARGET_DIR="$root/mutant-target" cargo test --locked -p tyche-core --test main resampling_reference::stratified_bootstrap_preserves_counts_and_global_draws -- --exact)
+
+          git -C "$red" restore crates/tyche-core/tests/main/main.rs
+          rm "$red/crates/tyche-core/tests/main/resampling_reference.rs"
+          git -C "$red" checkout --detach 5fd699903977f54aa97fcaab87b8b5f42db26cb7
+          cp crates/tyche-core/tests/main/resampling_reference.rs "$red/crates/tyche-core/tests/main/"
+          if (cd "$red" && CARGO_TARGET_DIR="$root/red-target" cargo test --locked -p tyche-core --test main resampling_reference::iid_mean_standard_error_matches_analytic_reference -- --exact) >"$root/mean-red.log" 2>&1; then
+            echo "Mean error predecessor unexpectedly passed" >&2
+            exit 1
+          fi
+          cat "$root/mean-red.log"
+          grep -F 'error[E0599]' "$root/mean-red.log"
+          grep -F 'iid_mean_standard_error' "$root/mean-red.log"
+          python3 - "$mutant" <<'PY'
+          import pathlib, sys
+          path = pathlib.Path(sys.argv[1]) / "crates/tyche-core/src/statistics/checked_moments.rs"
+          source = path.read_text()
+          old = "deviation / count_as::<T>(self.count()).sqrt()"
+          assert source.count(old) == 1
+          path.write_text(source.replace(old, "deviation / count_as::<T>(1).sqrt()"))
+          PY
+          if (cd "$mutant" && CARGO_TARGET_DIR="$root/mutant-target" cargo test --locked -p tyche-core --test main resampling_reference::iid_mean_standard_error_matches_analytic_reference -- --exact) >"$root/mean-mutant.log" 2>&1; then
+            echo "Mean error count mutant unexpectedly passed" >&2
+            exit 1
+          fi
+          cat "$root/mean-mutant.log"
+          grep -F 'test resampling_reference::iid_mean_standard_error_matches_analytic_reference ... FAILED' "$root/mean-mutant.log"
+          git -C "$mutant" restore crates/tyche-core/src/statistics/checked_moments.rs
+          (cd "$mutant" && CARGO_TARGET_DIR="$root/mutant-target" cargo test --locked -p tyche-core --test main resampling_reference::iid_mean_standard_error_matches_analytic_reference -- --exact)

@@ -3,7 +3,9 @@
 use core::num::NonZeroU64;
 use eunomia::RealField;
 
-use super::{Covariance, CovarianceError, InsufficientSamples, VariancePolicy};
+use super::{
+    Covariance, CovarianceError, InsufficientSamples, SampleVariance, VariancePolicy, count_as,
+};
 
 /// Translation-stable, checked scalar moments.
 ///
@@ -125,5 +127,24 @@ impl<T: RealField> CheckedMoments<T> {
             ));
         }
         P::standard_deviation(self.count(), self.centered_sum())
+    }
+
+    /// Estimated standard error of the arithmetic mean for IID observations.
+    ///
+    /// Returns the sample standard deviation (denominator n-1) divided by
+    /// the square root of n. This is not a confidence bound or an estimator
+    /// for correlated or reliability-weighted observations. Frequency counts
+    /// denote literal observations; the caller must establish independence.
+    /// Reuses the checked root with no new state or allocation.
+    ///
+    /// # Errors
+    /// Rejects fewer than two observations or unrepresentable arithmetic.
+    pub fn iid_mean_standard_error(&self) -> Result<T, CovarianceError> {
+        let deviation = self.standard_deviation::<SampleVariance>()?;
+        let result = deviation / count_as::<T>(self.count()).sqrt();
+        if !result.is_finite() || (result == T::ZERO && deviation != T::ZERO) {
+            return Err(CovarianceError::Unrepresentable);
+        }
+        Ok(result)
     }
 }

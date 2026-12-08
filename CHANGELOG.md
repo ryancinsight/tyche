@@ -1,5 +1,7 @@
 # Changelog
 
+- [verification] Integrate the qualified main test-module split, relocated release checklist and explicit Rust 1.95 registry/replay verification into the 0.7.0 draft. New exact-head verification pending; no production arithmetic or version change.
+
 ## 0.5.0
 
 ### Breaking
@@ -20,9 +22,57 @@
   Public APIs, accumulator layout, observation order and the ordinary-range
   arithmetic are unchanged.
 
-## Unreleased (0.6.0 release candidate; publication pending)
+## Unreleased
 
-- [minor] Planned 0.7: versioned binary64 study archives through Consus with manifest-last logical completeness, shape/replay identity and provider CRC-32.
+- [patch] Avoid intermediate rounding in basic bootstrap confidence interval reflection when doubling the original statistic is finite. Preserve overflow recovery, rank convention and allocation-free contract. Four-scalar exact dyadic and actual predecessor qualification pending.
+
+- 2026-12-08: [Independent Aequitas registry receipt](https://github.com/ryancinsight/tyche/actions/runs/48019506151/job/147316785143) passed on Rust 1.95 at Tyche `2d40378c58ad59e9f3b8826349d572d61205de97`: archive SHA-256 `d70dc07daa0d27fa6aa709f826feb72668918ed5e037ff52357b721d65249c4d`, clean archived revision `cffa7e7d53f31d6293946ced8e211c99cdf38dfd`, affine/non-SI/CT fixture and malformed-wire rejection passed; published 0.7.0 predecessor failed with E0599 for decode. Exact-head [native](https://github.com/ryancinsight/tyche/actions/runs/48019506777/job/147316785947) 168/168 nextest and 22 doctests, [package/SemVer](https://github.com/ryancinsight/tyche/actions/runs/48019506741) and [three-host schema](https://github.com/ryancinsight/tyche/actions/runs/48019506154) passed; aggregate rejected draft only. Migration `810d7d1` pins private Consus adapter to exact registry 0.8.0, uses verified archive checksum in workspace lock, checks isolated/workspace package identity, preserves both historical provider revisions under explicit matching expectations. Wire size and Core production code unchanged. New locked native/schema/mutation qualification pending; standing installed-state, isolated timing, ADR and consumer gates remain open.
+
+- 2026-12-08: Aequitas #239 merged as `cffa7e7d53f31d6293946ced8e211c99cdf38dfd`. The first [publish attempt](https://github.com/ryancinsight/aequitas/actions/runs/48003639781/job/147265094910) returned HTTP 500 after upload; [retry](https://github.com/ryancinsight/aequitas/actions/runs/48003639781/job/147315639518) confirmed the planned 0.8.0 version already exists on crates.io, and tag points to the merge. Add isolated exact-version registry probe at Rust 1.95: independent 55-byte temperature interval, affine/non-SI/CT semantics, malformed version and negative-zero rejection, archive checksum versus lock, archived clean source SHA, and actual 0.7.0 predecessor missing decode. Native receipt pending; keep existing Git pin until the registry source is verified. No new production API or Tyche version change.
+
+- [verification] Exact candidate b20c916 passed independent archive IID mean standard error at Rust 1.95 and the default toolchain; 168 native tests, 22 doctests. Reconciled upstream Aequitas coordinate draft with current main, awaiting provider CI. No production arithmetic, pin, version or release change.
+
+- [verification] Qualify IID mean standard error on exact candidate 9c8a626: 168 native tests, 22 doctests, predecessor and production count mutation rejected, restored pass. Add a shifted analytic IID witness to the independent archive/registry consumer; fresh consumer execution pending. No version change.
+
+- [minor] Explicit IID arithmetic-mean standard error via checked sample moments and count. Independent analytic reference, predecessor/count mutation and native query timing pending. Prior physical schema and supply-chain exact-head checks passed; no release or standing-gate closure.
+
+- [verification] Correct the private Aequitas dependency's implicit wildcard by
+  requiring its exact 0.6.0 version at the already pinned revision; retain
+  cargo-deny policy. Add exact physical archive budget and revision/preflight
+  mutation witnesses. New native qualification pending; no package version
+  change.
+
+- [minor] The private Consus adapter binds ordered input and response columns
+  to versioned Aequitas descriptors and records the exact provider revision.
+  Structured replay validates the schema before reading either array.
+
+- [verification] Extend the isolated release/archive consumer to cover paired replay, moving blocks, stratified last-address replay and the independent enumerated nonzero BCa oracle; prior exact-head structured recovery benchmark passed. Candidate requalification pending; no version change.
+
+- [minor] Private Consus adapter: opt-in statistical archive recovery validates metadata before numeric payload requests, preserving the opaque reader and declared byte budget. Independent predecessor and bypass mutation passed at 980f02d; add exact provider-returned byte and comparative recovery timing qualification. New measurements pending; no package version change.
+
+- [minor] Private Consus adapter: compose borrowed provenance, covariance and marginal sections in a strict versioned statistical envelope; validate before structured archive writes. Unit identity and final schema acceptance remain pending. Three-platform native envelope qualification passed at 80c0121; benchmark buffers now allocated once outside timing to respect stack limits. Exact integrated release head remains unqualified.
+
+- [minor] Private Consus adapter: versioned packed covariance metadata with explicit interpretation, width, finite and nonnegative-diagonal validation; native qualification pending. No PSD, unit-conversion or full schema claim.
+
+- [minor] Private Consus adapter: add borrowed versioned study provenance codec for model, estimator and input-source identities/revisions, strict framing and exact buffer validation (three-platform native qualification and Linux predecessor/framing mutation passed at `9abde34`; units, distributions and covariance remain separate).
+- [security/verification] #212 merged the serde_json 1.0.157 private/dev lock correction for RUSTSEC-2026-0649 and -0650 and eight-case correlation benchmark CI smoke. The 0.6.0 maintenance head passed cargo-deny; repeat on the integrated 0.7.0 candidate. No published package or isolated timing claim.
+
+- [minor] Add binary64 BCa interval with midrank ties, shared jackknife shape, exact rational ranks for zero adjustment and explicit degenerate-adjustment rejection (qualification pending).
+- [verification/performance] Exhaust finite Bernoulli BCa coverage and refusals; terminate converged normal inversion without changing predecessor bits (native qualification pending).
+
+- [verification] Add independent seeded finite-bootstrap percentile/basic coverage and reflected-endpoint mutation witnesses (native qualification pending).
+
+- [minor] Add count-preserving stratified bootstrap over borrowed positive stratum sizes, using global draw ordinals and the existing bounded sampler. (0.7.0 integration candidate; publication pending)
+
+- [minor] Add fixed-length non-circular moving-block bootstrap index fills, sharing the existing bootstrap counter, with explicit replay parameters and transactional shape validation. Independent reference and mutation qualification pending.
+
+- [minor] Equal-tail percentile/basic bootstrap confidence intervals using exact rational empirical ranks.
+- [minor] Versioned binary64 study archive with manifest-last logical completeness and Consus checksums; interrupted-write and independent filesystem recovery witnesses.
+- [minor] Optional declared aggregate study payload budget checked before payload requests; no claim of bounded provider allocation.
+
+## 0.6.0 (published 2026-12-07 UTC)
+
+- [release] Verified registry artifact and exact published revision in the release checklist; private adapter distribution unchanged. Outstanding Atlas acceptance is not a release claim.
 
 - [verification] Retire retained-member prediction acceptance after native doctest, numerical exits and mutation qualification. Require the existing pinned bagging mutation workflow to pass on the publishing revision before trusted publication; no gate waived.
 
@@ -227,3 +277,23 @@
   conformal rank.
 - Borrowed Moirai and Consus adapters, proofs, tests, and documentation.
 - Exact-width Latin-hypercube counts and committed nextest time budgets.
+
+0.7 integration qualification follow-up: correct the strict Clippy failure in [native CI](https://github.com/ryancinsight/tyche/actions/runs/47741742556/job/146374253888) by traversing the prevalidated inclusive counter range directly (no conversion expect); cover the final u64 address and add exact two-observation Bernoulli coverage witnesses (6/16 vs 0/16 at p=1/4, reversed at p=3/4). Native qualification pending; no general coverage, performance or release claim. The 0.6 candidate remains unchanged.
+
+
+- Covariance qualification repair: exact head `e5c9e05` passed the Windows/macOS schema jobs and Linux unmutated tests, but strict formatting failed and the Linux negative-diagonal mutant reused the predecessor's build artifacts (unresolved imports, not a scientific red result). Apply rustfmt's exact reported changes and isolate red/mutant Cargo target directories for all three schema mutation lanes. Requalification pending; do not count the failed mutant as a pass.
+
+
+### 0.7 marginal wire increment (candidate)
+
+`TYCHDIST` records one marginal descriptor per input column, version u32 and width u64 little endian, then fixed 20-byte entries (u32 tag, two binary64 parameters). Tags: 0 unspecified (both parameters +0), 1 fixed point (second parameter +0), 2 continuous uniform (lower < upper), 3 normal (mean, strictly positive standard deviation). All parameters finite. This is a bounded metadata subset, not a sampler, distribution-fit assertion, joint distribution or an independence assumption. Unspecified is explicit; experimental bounds alone do not imply a uniform law. Coordinates are recorded without unit conversion; standard deviations are interval quantities. Unsupported distributions and Aequitas-aware unit/envelope qualification remain open. Independent 100-byte Python struct fixture, invalid scale/order/framing tests, Consus recovery, three-platform native workflow and Linux predecessor/zero-scale mutant plus fixed-storage timing example are supplied; native results pending. At width 64 the wire is exactly 1300 B including header, versus 20 B per descriptor. No timing gain or isolated benchmark claim.
+
+
+- Covariance qualification receipt: `0ef82c578b7f4bef111059140b2ef0cc341ea660` passed [three-platform schema qualification](https://github.com/ryancinsight/tyche/actions/runs/47820932827), [Linux red/mutation/restored and timing](https://github.com/ryancinsight/tyche/actions/runs/47820932827/job/146634939013) and [strict native verify](https://github.com/ryancinsight/tyche/actions/runs/47820933502/job/146634942005) (157/157 nextest, 22 doctests total). Negative-diagonal mutation now fails at the assertion, not compilation, and all three restored covariance tests pass. Width 64, 2080 entries, 16664 B wire vs 32768 B dense payload; 4096 round trips median 19.117418 ms (min 19.084006, max 19.301369 ms, nine hosted measurements; no comparative speed claim). Aggregate refuses draft as designed. Marginals candidate `e47b816` failed formatting; apply exact logged rustfmt differences. New head needs qualification, no milestone closure.
+
+
+- Marginal wire qualification: exact candidate `e47b816aa67a68b79d4df1c25322c6386ab48c99` passed [three-platform schema](https://github.com/ryancinsight/tyche/actions/runs/47821391609), [Linux predecessor, zero-scale mutation, restored 3/3 tests and benchmark](https://github.com/ryancinsight/tyche/actions/runs/47821391609/job/146636527580). 64 descriptors, 1300 B wire, 1536 B source descriptors, 16 B borrowed view; 4096 round trips median 1.063080 ms, min 1.048788 ms, max 1.083399 ms (nine hosted samples). No isolated or comparative throughput claim. `393ccee` passed fmt and no_std but strict Clippy flagged possible panics in public decode; replace both fixed-header expectations with typed errors, not lint exemptions. Final combined head still needs qualification.
+
+### Aequitas 0.7.0 candidate handoff (2026-12-07)
+
+- Provider `683607de667a7b1becc76829ba91a49d29bce311` passed [455 native tests](https://github.com/ryancinsight/aequitas/actions/runs/47971565626/job/147158660618), [blocking registry SemVer](https://github.com/ryancinsight/aequitas/actions/runs/47971565722/job/147159123618) against 0.6.0/0.2.0/0.4.0 and a [clean locked Core archive consumer](https://github.com/ryancinsight/aequitas/actions/runs/47971565722/job/147159123350) on Rust 1.95 (archive SHA-256 `725136902884270349d1189542c2c22eb30ce6592a17d5a958c7d75e7e5e9435`). Core production source and dependency requirements are unchanged from the prior Tyche provider pin; the release version and source identity changed. Draft Tyche #208 now rehearses the exact provider candidate in the private Consus adapter, not a published registry package. An independent archive fixture rejects the previous provider revision under the new expectation and accepts it only with an explicit matching historical expectation; this is not an automatic migration or arbitrary descriptor lookup. Native locked integration and mutation qualification pending. Provider review-budget acceptance, publication and registry receipt, final provider repin, product handoffs, installed-state, isolated benchmark and ADR acceptance remain open. No version increment for Tyche, no gate waiver.

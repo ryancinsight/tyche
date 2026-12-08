@@ -4,7 +4,9 @@ mod contract;
 mod counter;
 mod design;
 mod distribution;
+mod moving_block;
 mod resampling;
+mod stratified;
 
 pub use contract::{Design, SampleIndexError};
 pub use counter::{
@@ -20,4 +22,6 @@ pub use distribution::{
     Categorical, CategoryCount, CategoryIndex, DiscreteImportance, DiscreteWeights,
     ImportanceError, ImportanceSample, WeightError, WeightedCategorical,
 };
-pub use resampling::{Bootstrap, BootstrapError};
+pub use moving_block::{MovingBlockBootstrap, MovingBlockError};
+pub use resampling::{Bootstrap, BootstrapError, BootstrapEvaluationError};
+pub use stratified::{StratifiedBootstrap, StratifiedError};

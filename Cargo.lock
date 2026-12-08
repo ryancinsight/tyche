@@ -51,6 +51,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
 
 [[package]]
+name = "aequitas"
+version = "0.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d70dc07daa0d27fa6aa709f826feb72668918ed5e037ff52357b721d65249c4d"
+dependencies = [
+ "eunomia",
+ "typenum",
+]
+
+[[package]]
 name = "aho-corasick"
 version = "1.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1351,6 +1361,7 @@ dependencies = [
 name = "tyche-consus"
 version = "0.4.0"
 dependencies = [
+ "aequitas",
  "consus-compression",
  "consus-core",
  "consus-zarr",
@@ -1359,7 +1370,7 @@ dependencies = [
 
 [[package]]
 name = "tyche-core"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "criterion",
  "eunomia",
@@ -1386,6 +1397,12 @@ dependencies = [
  "tyche-core",
  "tyche-moirai",
 ]
+
+[[package]]
+name = "typenum"
+version = "1.20.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
 
 [[package]]
 name = "unarray"

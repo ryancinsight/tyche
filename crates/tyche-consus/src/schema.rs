@@ -5,7 +5,10 @@ use consus_zarr::Store;
 use core::{fmt, num::NonZeroU64};
 use tyche_core::{Seed, StreamVersion};
 
-use crate::{ArtifactKey, ArtifactKeyError, ArtifactRead, ArtifactWrite, ConsusArchive};
+use crate::{
+    ArtifactKey, ArtifactKeyError, ArtifactRead, ArtifactWrite, ConsusArchive, StudyCoordinates,
+    StudyMetadata, StudyMetadataError, StudyStatisticsError, StudyStatisticsMetadata,
+};
 
 const MAGIC: &[u8; 8] = b"TYCHSTDY";
 const VERSION: u32 = 1;
@@ -68,6 +71,15 @@ pub enum StudyArchiveError {
         /// Artifact whose length is invalid.
         artifact: &'static str,
     },
+    /// The manifest declares more payload bytes than the caller permits.
+    PayloadLimitExceeded {
+        /// Maximum permitted total metadata, input and response bytes.
+        limit: usize,
+    },
+    /// Statistical metadata failed validation during a structured read or write.
+    StatisticsMetadata(StudyStatisticsError),
+    /// Complete study metadata failed its statistical or physical validation.
+    Metadata(StudyMetadataError),
     /// A stored checksum does not match the recovered bytes.
     ChecksumMismatch {
         /// Artifact whose checksum failed.
@@ -86,6 +98,11 @@ impl fmt::Display for StudyArchiveError {
                 write!(formatter, "unsupported study schema {version}")
             }
             Self::InvalidLength { artifact } => write!(formatter, "invalid length for {artifact}"),
+            Self::PayloadLimitExceeded { limit } => {
+                write!(formatter, "declared study payload exceeds {limit} bytes")
+            }
+            Self::StatisticsMetadata(error) => fmt::Display::fmt(error, formatter),
+            Self::Metadata(error) => fmt::Display::fmt(error, formatter),
             Self::ChecksumMismatch { artifact } => {
                 write!(formatter, "checksum mismatch for {artifact}")
             }
@@ -240,6 +257,25 @@ impl<S: Store> ConsusArchive<'_, S> {
         Ok(())
     }
 
+    /// Write a statistical study after validating its metadata envelope.
+    ///
+    /// The generic opaque-metadata writer remains available for legacy
+    /// records. Neither path claims unit identity or crash durability.
+    ///
+    /// # Errors
+    /// Rejects invalid statistical metadata before any storage operation,
+    /// then applies the same checks as [`Self::write_study`].
+    pub fn write_study_statistics(
+        &mut self,
+        prefix: &ArtifactKey<'_>,
+        header: StudyHeader,
+        payload: StudyPayload<'_>,
+    ) -> Result<(), StudyArchiveError> {
+        StudyStatisticsMetadata::decode(payload.metadata, header.input_columns)
+            .map_err(StudyArchiveError::StatisticsMetadata)?;
+        self.write_study(prefix, header, payload)
+    }
+
     /// Recover and validate a complete study, without executing its model.
     ///
     /// Reads the manifest first, checks its version, shape and CRC, then
@@ -251,6 +287,81 @@ impl<S: Store> ConsusArchive<'_, S> {
     /// # Errors
     /// Rejects absent, malformed, unsupported or mismatched artifacts.
     pub fn read_study(&self, prefix: &ArtifactKey<'_>) -> Result<StudyRecord, StudyArchiveError> {
+        self.read_study_with_limit(prefix, usize::MAX)
+    }
+
+    /// Recover a study only if its declared total payload fits a byte budget.
+    ///
+    /// The checksum-validated manifest is read first. Checked addition of
+    /// metadata, input and response lengths precedes every payload request.
+    /// The budget excludes the fixed manifest and storage-provider overhead.
+    /// It limits declared sizes, not actual provider allocations: a provider
+    /// returning bytes larger than the manifest can still allocate them before
+    /// the reader rejects the length mismatch. It is not a hostile-store
+    /// memory bound.
+    ///
+    /// # Errors
+    /// Returns the same errors as [`Self::read_study`] and
+    /// [`StudyArchiveError::PayloadLimitExceeded`] if the total exceeds the
+    /// budget or cannot be represented by usize.
+    pub fn read_study_with_limit(
+        &self,
+        prefix: &ArtifactKey<'_>,
+        max_payload_bytes: usize,
+    ) -> Result<StudyRecord, StudyArchiveError> {
+        self.read_study_impl(prefix, max_payload_bytes, |_, _| Ok(()))
+    }
+
+    /// Recover a statistical study, rejecting invalid metadata before reading arrays.
+    ///
+    /// Applies the same declared byte budget and CRC checks as
+    /// [`Self::read_study_with_limit`]. The statistical envelope is validated
+    /// after its length and checksum, but before requesting either numeric
+    /// payload. Opaque legacy metadata is not accepted by this method.
+    /// This does not establish unit identity, PSD or crash durability.
+    ///
+    /// # Errors
+    /// Returns the ordinary archive errors or
+    /// [`StudyArchiveError::StatisticsMetadata`] for an invalid envelope.
+    pub fn read_study_statistics_with_limit(
+        &self,
+        prefix: &ArtifactKey<'_>,
+        max_payload_bytes: usize,
+    ) -> Result<StudyRecord, StudyArchiveError> {
+        self.read_study_impl(prefix, max_payload_bytes, |metadata, header| {
+            StudyStatisticsMetadata::decode(metadata, header.input_columns)
+                .map(|_| ())
+                .map_err(StudyArchiveError::StatisticsMetadata)
+        })
+    }
+
+    /// Recover a study after validating the expected physical schema and statistics.
+    ///
+    /// Aequitas checks each column after metadata length and CRC validation.
+    /// This occurs before either numeric payload is requested.
+    ///
+    /// # Errors
+    /// Returns archive or metadata errors, including a different provider revision
+    /// or a descriptor that does not match its expected column.
+    pub fn read_study_with_metadata(
+        &self,
+        prefix: &ArtifactKey<'_>,
+        max_payload_bytes: usize,
+        expected: StudyCoordinates<'_>,
+    ) -> Result<StudyRecord, StudyArchiveError> {
+        self.read_study_impl(prefix, max_payload_bytes, |metadata, header| {
+            StudyMetadata::decode(metadata, header, expected)
+                .map(|_| ())
+                .map_err(StudyArchiveError::Metadata)
+        })
+    }
+
+    fn read_study_impl(
+        &self,
+        prefix: &ArtifactKey<'_>,
+        max_payload_bytes: usize,
+        validate_metadata: impl FnOnce(&[u8], StudyHeader) -> Result<(), StudyArchiveError>,
+    ) -> Result<StudyRecord, StudyArchiveError> {
         let [metadata_key, input_key, response_key, manifest_key] = keys(prefix)?;
         let manifest = self.read(&manifest_key)?;
         let bytes: &[u8; MANIFEST_BYTES] = manifest
@@ -283,9 +394,21 @@ impl<S: Store> ConsusArchive<'_, S> {
         })?;
         let input_len = array_length(header.rows, header.input_columns, "inputs")?;
         let response_len = array_length(header.rows, header.output_columns, "responses")?;
+        let declared = metadata_len
+            .checked_add(input_len)
+            .and_then(|bytes| bytes.checked_add(response_len))
+            .ok_or(StudyArchiveError::PayloadLimitExceeded {
+                limit: max_payload_bytes,
+            })?;
+        if declared > max_payload_bytes {
+            return Err(StudyArchiveError::PayloadLimitExceeded {
+                limit: max_payload_bytes,
+            });
+        }
         let metadata = self.read(&metadata_key)?;
         check_length(metadata.len(), metadata_len, "metadata")?;
         verify_crc(&metadata, word_at(bytes, 56), "metadata")?;
+        validate_metadata(&metadata, header)?;
         let inputs = self.read(&input_key)?;
         check_length(inputs.len(), input_len, "inputs")?;
         verify_crc(&inputs, word_at(bytes, 60), "inputs")?;
