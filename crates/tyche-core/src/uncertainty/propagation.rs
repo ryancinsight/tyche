@@ -12,6 +12,8 @@ pub enum FactorPropagationError {
     NonFinite,
     /// A product or partial sum is outside the supported scalar range.
     Unrepresentable,
+    /// A nonzero summand was completely absorbed by rounded addition.
+    LostSummand,
 }
 
 impl fmt::Display for FactorPropagationError {
@@ -20,6 +22,7 @@ impl fmt::Display for FactorPropagationError {
             Self::EmptyDimension => formatter.write_str("empty propagation dimension"),
             Self::NonFinite => formatter.write_str("nonfinite Jacobian or covariance factor"),
             Self::Unrepresentable => formatter.write_str("propagation arithmetic out of range"),
+            Self::LostSummand => formatter.write_str("propagation addition lost a nonzero summand"),
         }
     }
 }
@@ -36,6 +39,11 @@ fn accumulate<T: RealField>(sum: T, left: T, right: T) -> Result<T, FactorPropag
     let result = sum + product;
     if !result.is_finite() {
         return Err(FactorPropagationError::Unrepresentable);
+    }
+    // Interim refusal, not a compensated dot product: do not silently
+    // discard an entire nonzero term before subsequent cancellation.
+    if (result == sum && product != T::ZERO) || (result == product && sum != T::ZERO) {
+        return Err(FactorPropagationError::LostSummand);
     }
     Ok(result)
 }
@@ -57,12 +65,17 @@ fn accumulate<T: RealField>(sum: T, left: T, right: T) -> Result<T, FactorPropag
 /// for small fixed-width studies. Rounded entries are mirrored exactly.
 /// This does not certify the positive semidefiniteness of the rounded output
 /// or guarantee accurate results under ill-conditioned cancellation.
+/// Complete absorption of a nonzero summand is conservatively refused,
+/// even if the final rounded value would have been accurate. Partial
+/// rounding of products or sums can still affect cancellation accuracy.
+/// This is an interim draft policy pending a provider accumulation contract.
 /// Out-of-range intermediate products are rejected even when an alternative
 /// scaling or accumulation order could recover the final answer.
 ///
 /// # Errors
 /// Rejects empty dimensions, nonfinite entries, nonfinite products/sums
-/// and products of nonzero operands rounded to zero.
+/// products of nonzero operands rounded to zero, and additions that
+/// completely absorb a nonzero summand.
 pub fn propagate_factor_covariance<
     T: RealField,
     const INPUTS: usize,

@@ -58,6 +58,8 @@
 - Scope: crates/tyche-core/src/uncertainty/; crates/tyche-core/tests/main/propagation_reference.rs; crates/tyche-core/examples/propagation_reference.rs.
 - Next step: record estimator contract and independent oracle before implementation; add docs and regression together.
 
+- 2026-12-08: #214 predecessor `a1f638b` [native verify](https://github.com/ryancinsight/tyche/actions/runs/48085718080/job/147545525300) passed 172/172 and cross-covariance mutation; aggregate draft-only rejection. Hosted dense/factor medians 372559/7214354 ns per 131072 queries compare different input representations and validation, not an equivalent-kernel speedup. Interim typed LostSummand refusal prevents the exact 2^p,1,-2^p variance-erasure witness; conservative false refusals and partial rounding remain. Provider accumulation tracked by [Eunomia #316](https://github.com/ryancinsight/eunomia/issues/316); no milestone closure, new native mutation/timing pending.
+
 <a id="tyche-prop-002"></a>
 ## TYCHE-PROP-002 — Joint distribution Monte Carlo propagation [minor] — todo
 - priority: feature; milestone: M-nonlinear; target: 0.9.0; basis: `fa50fbdfcb90e479c16cc9c594ee89dca2d290f7`.

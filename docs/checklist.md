@@ -328,5 +328,7 @@ Structured archive read candidate: validate the CRC-checked statistical envelope
 
 ### Staged M-propagation precursor (0.8.0 only)
 
+- 2026-12-08: #214 predecessor `a1f638b` [native verify](https://github.com/ryancinsight/tyche/actions/runs/48085718080/job/147545525300) passed 172/172 and cross-covariance mutation; aggregate draft-only rejection. Hosted dense/factor medians 372559/7214354 ns per 131072 queries compare different input representations and validation, not an equivalent-kernel speedup. Interim typed LostSummand refusal prevents the exact 2^p,1,-2^p variance-erasure witness; conservative false refusals and partial rounding remain. Provider accumulation tracked by [Eunomia #316](https://github.com/ryancinsight/eunomia/issues/316); no milestone closure, new native mutation/timing pending.
+
 - [ ] Review factor covariance kernel, exact rational dense oracle, native four-scalar signed/cross-covariance tests, negative controls, no_std and allocation assertion on the staged head.
 - [ ] Finish Aequitas coordinate conversion, dense PSD (including singular), exceptional-range/cancellation, dynamic storage, budget, comparative timing and consumer acceptance. This is not the complete named milestone even if the factor-only test passes. M-study-schema and its standing gates remain prerequisites; do not merge this branch into #208 or change the 0.7.0 release.

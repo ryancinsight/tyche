@@ -89,3 +89,34 @@ fn factor_propagation_allocates_nothing() {
     assert_eq!(matrix[0][0].to_bits(), 16.0_f64.to_bits());
     assert_eq!(allocations, AllocationDelta::default());
 }
+
+fn lost_summand<T: RealField>(large: T) {
+    let factor = [[T::ONE], [T::ONE], [T::ONE]];
+    // Exact dense covariance is the all-ones matrix; both orders have
+    // exact variance 1, but native sequential addition yields zero.
+    for gradient in [[large, T::ONE, -large], [T::ONE, large, -large]] {
+        assert_eq!(
+            propagate_factor_covariance(&[gradient], &factor),
+            Err(FactorPropagationError::LostSummand)
+        );
+    }
+    // A representable cancellation must remain accepted.
+    assert_eq!(
+        propagate_factor_covariance(&[[large, -large, T::ONE]], &factor),
+        Ok([[T::ONE]])
+    );
+    // Also exercise absorption in the Gram contraction. Conservative
+    // refusal is allowed even though large²+1 rounds to large².
+    assert_eq!(
+        propagate_factor_covariance(&[[T::ONE]], &[[large, T::ONE]]),
+        Err(FactorPropagationError::LostSummand)
+    );
+}
+
+#[test]
+fn factor_propagation_refuses_absorbed_summands() {
+    lost_summand::<f32>(16_777_216.0);
+    lost_summand::<f64>(9_007_199_254_740_992.0);
+    lost_summand::<F32>(F32::from_f64(16_777_216.0));
+    lost_summand::<F64>(F64::from_f64(9_007_199_254_740_992.0));
+}

@@ -90,6 +90,23 @@ jobs:
           cat "$RUNNER_TEMP/propagation-mutant.log"
           grep -F 'assertion `left == right` failed' "$RUNNER_TEMP/propagation-mutant.log"
           cp "$backup" "$source"
+          python - "$source" <<'PY'
+          import sys
+          from pathlib import Path
+          p = Path(sys.argv[1])
+          s = p.read_text()
+          needle = "if (result == sum && product != T::ZERO) || (result == product && sum != T::ZERO) {"
+          assert s.count(needle) == 1
+          p.write_text(s.replace(needle, "if false {"))
+          PY
+          if cargo nextest run -p tyche-core --locked --all-features --test main -E 'test(=propagation_reference::factor_propagation_refuses_absorbed_summands)' > "$RUNNER_TEMP/absorption-mutant.log" 2>&1; then
+            cat "$RUNNER_TEMP/absorption-mutant.log"
+            echo "Absorption mutation unexpectedly survived"
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/absorption-mutant.log"
+          grep -F 'assertion `left == right` failed' "$RUNNER_TEMP/absorption-mutant.log"
+          cp "$backup" "$source"
           cargo nextest run -p tyche-core --locked --all-features --test main -E 'test(propagation_reference::)'
           cargo run --locked --release -p tyche-core --example propagation_throughput
       - name: Covariance throughput and predecessor comparison

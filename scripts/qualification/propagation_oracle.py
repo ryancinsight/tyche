@@ -1,7 +1,8 @@
 """Exact rational dense-covariance witnesses, independent of factor projection."""
 
 from fractions import Fraction
-from itertools import product
+from itertools import permutations, product
+from struct import pack, unpack
 
 
 def contract(jacobian, covariance):
@@ -26,6 +27,23 @@ def main():
     assert contract([[1, 2], [3, -1]], covariance) == [[44, -1], [-1, 39]]
     for rho, expected in ((1, 0), (0, 8), (-1, 16)):
         assert contract([[1, -1]], [[4, 4 * rho], [4 * rho, 4]]) == [[expected]]
+    for precision, code in ((24, "f"), (53, "d")):
+        large = 2**precision
+        rounded = lambda value: unpack(code, pack(code, value))[0]
+        failures = 0
+        for gradient in permutations((large, 1, -large)):
+            assert contract([gradient], [[1] * 3 for _ in range(3)]) == [[1]]
+            total = 0.0
+            absorbed = False
+            for term in gradient:
+                result = rounded(total + term)
+                absorbed |= (result == total and term != 0) or (result == term and total != 0)
+                total = result
+            if total != 1:
+                failures += 1
+                assert absorbed
+        assert failures == 2
+        print(f"binary precision {precision}: {failures}/6 naive permutations lose variance")
     # An exactly nonzero covariance below the binary64 representable range.
     tiny = Fraction(1, 2**1074)
     assert tiny * tiny > 0 and float(tiny * tiny) == 0.0

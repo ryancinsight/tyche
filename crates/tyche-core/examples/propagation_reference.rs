@@ -1,6 +1,6 @@
 //! Joint first-order covariance with a hand-derived dense reference.
 
-use tyche_core::uncertainty::propagate_factor_covariance;
+use tyche_core::uncertainty::{FactorPropagationError, propagate_factor_covariance};
 
 fn main() {
     let jacobian = [[1.0_f64, 2.0], [3.0, -1.0]];
@@ -24,4 +24,12 @@ fn main() {
             .expect("finite shared-source fixture");
         assert_eq!(result[0][0].to_bits(), expected.to_bits());
     }
+    // Exact variance is one, not zero; interim policy refuses absorption.
+    assert_eq!(
+        propagate_factor_covariance(
+            &[[9_007_199_254_740_992.0_f64, 1.0, -9_007_199_254_740_992.0]],
+            &[[1.0], [1.0], [1.0]],
+        ),
+        Err(FactorPropagationError::LostSummand)
+    );
 }
