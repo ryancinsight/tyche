@@ -44,7 +44,8 @@ fn accumulate<T: RealField>(sum: T, left: T, right: T) -> Result<T, FactorPropag
 ///
 /// For a real input covariance represented as C = L Lᵀ, compute
 /// B = J L and the joint output covariance B Bᵀ. The factor may be
-/// rectangular or rank deficient; its columns represent shared sources.
+/// rectangular or rank deficient; its columns represent shared sources
+/// with identity covariance (uncorrelated, unit-variance coordinates).
 /// The caller supplies compatible standardized coordinates (or numerical
 /// interval coordinates with consistent units). This kernel performs no
 /// dimensional inference, factorization, or validation of a separate C.

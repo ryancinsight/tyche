@@ -4,7 +4,10 @@ use tyche_core::uncertainty::propagate_factor_covariance;
 
 fn main() {
     let jacobian = [[1.0_f64, 2.0], [3.0, -1.0]];
-    let factor = [[1.0, 1.0, 1.0, 1.0, 0.0, 0.0], [1.0, 0.0, 0.0, 0.0, 2.0, 2.0]];
+    let factor = [
+        [1.0, 1.0, 1.0, 1.0, 0.0, 0.0],
+        [1.0, 0.0, 0.0, 0.0, 2.0, 2.0],
+    ];
     let result = propagate_factor_covariance(&jacobian, &factor).expect("finite integer fixture");
     let expected = [[44.0_f64, -1.0], [-1.0, 39.0]];
     assert_eq!(

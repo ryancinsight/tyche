@@ -66,6 +66,32 @@ jobs:
         run: |
           python -I scripts/qualification/propagation_oracle.py
           cargo run --locked -p tyche-core --example propagation_reference
+      - name: Factor propagation negative control and timing
+        shell: bash
+        run: |
+          set -euo pipefail
+          source=crates/tyche-core/src/uncertainty/propagation.rs
+          backup=$(mktemp)
+          cp "$source" "$backup"
+          trap 'cp "$backup" "$source"; rm -f "$backup"' EXIT
+          python - "$source" <<'PY'
+          import pathlib, sys
+          p = pathlib.Path(sys.argv[1])
+          s = p.read_text()
+          needle = "covariance[col][row] = value;"
+          assert s.count(needle) == 1
+          p.write_text(s.replace(needle, "covariance[col][row] = T::ZERO;"))
+          PY
+          if cargo nextest run -p tyche-core --locked --all-features --test main -E 'test(=propagation_reference::correlated_joint_output_covariance)' > "$RUNNER_TEMP/propagation-mutant.log" 2>&1; then
+            cat "$RUNNER_TEMP/propagation-mutant.log"
+            echo "Cross-covariance mutation unexpectedly survived"
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/propagation-mutant.log"
+          grep -F 'assertion `left == right` failed' "$RUNNER_TEMP/propagation-mutant.log"
+          cp "$backup" "$source"
+          cargo nextest run -p tyche-core --locked --all-features --test main -E 'test(propagation_reference::)'
+          cargo run --locked --release -p tyche-core --example propagation_throughput
       - name: Covariance throughput and predecessor comparison
         if: github.event_name == 'pull_request' && github.event.pull_request.number == 174
         run: |

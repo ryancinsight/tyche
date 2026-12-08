@@ -7,8 +7,11 @@ use tyche_core::uncertainty::{FactorPropagationError, propagate_factor_covarianc
 fn exact_matrix<T: RealField>() {
     // L Lᵀ = [[4, 1], [1, 9]]. Independently contracting J C Jᵀ gives
     // [[44, -1], [-1, 39]], without using the candidate factor algorithm.
-    let factor = [[1.0, 1.0, 1.0, 1.0, 0.0, 0.0], [1.0, 0.0, 0.0, 0.0, 2.0, 2.0]]
-        .map(|row| row.map(T::from_f64));
+    let factor = [
+        [1.0, 1.0, 1.0, 1.0, 0.0, 0.0],
+        [1.0, 0.0, 0.0, 0.0, 2.0, 2.0],
+    ]
+    .map(|row| row.map(T::from_f64));
     let jacobian = [[1.0, 2.0], [3.0, -1.0]].map(|row| row.map(T::from_f64));
     let expected = [[44.0, -1.0], [-1.0, 39.0]].map(|row| row.map(T::from_f64));
     assert_eq!(
