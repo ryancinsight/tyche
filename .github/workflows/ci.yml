@@ -62,6 +62,10 @@ jobs:
           RUSTDOCFLAGS: -D warnings
       - run: cargo run -p tyche-uncertainty --example reproducible_study
       - run: cargo run -p tyche-core --example covariance_reference
+      - name: First-order factor propagation reference
+        run: |
+          python -I scripts/qualification/propagation_oracle.py
+          cargo run --locked -p tyche-core --example propagation_reference
       - name: Covariance throughput and predecessor comparison
         if: github.event_name == 'pull_request' && github.event.pull_request.number == 174
         run: |
