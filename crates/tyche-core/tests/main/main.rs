@@ -29,6 +29,7 @@ mod discrete_sampling;
 mod layout_allocation;
 mod morris_checked_reference;
 mod order_reference;
+mod propagation_reference;
 mod reliability_reference;
 mod resampling_reference;
 mod sampling_laws;

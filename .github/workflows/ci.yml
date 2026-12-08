@@ -62,6 +62,53 @@ jobs:
           RUSTDOCFLAGS: -D warnings
       - run: cargo run -p tyche-uncertainty --example reproducible_study
       - run: cargo run -p tyche-core --example covariance_reference
+      - name: First-order factor propagation reference
+        run: |
+          python -I scripts/qualification/propagation_oracle.py
+          cargo run --locked -p tyche-core --example propagation_reference
+      - name: Factor propagation negative control and timing
+        shell: bash
+        run: |
+          set -euo pipefail
+          source=crates/tyche-core/src/uncertainty/propagation.rs
+          backup=$(mktemp)
+          cp "$source" "$backup"
+          trap 'cp "$backup" "$source"; rm -f "$backup"' EXIT
+          python - "$source" <<'PY'
+          import pathlib, sys
+          p = pathlib.Path(sys.argv[1])
+          s = p.read_text()
+          needle = "covariance[col][row] = value;"
+          assert s.count(needle) == 1
+          p.write_text(s.replace(needle, "covariance[col][row] = T::ZERO;"))
+          PY
+          if cargo nextest run -p tyche-core --locked --all-features --test main -E 'test(=propagation_reference::correlated_joint_output_covariance)' > "$RUNNER_TEMP/propagation-mutant.log" 2>&1; then
+            cat "$RUNNER_TEMP/propagation-mutant.log"
+            echo "Cross-covariance mutation unexpectedly survived"
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/propagation-mutant.log"
+          grep -F 'assertion `left == right` failed' "$RUNNER_TEMP/propagation-mutant.log"
+          cp "$backup" "$source"
+          python - "$source" <<'PY'
+          import sys
+          from pathlib import Path
+          p = Path(sys.argv[1])
+          s = p.read_text()
+          needle = "if (result == sum && product != T::ZERO) || (result == product && sum != T::ZERO) {"
+          assert s.count(needle) == 1
+          p.write_text(s.replace(needle, "if false {"))
+          PY
+          if cargo nextest run -p tyche-core --locked --all-features --test main -E 'test(=propagation_reference::factor_propagation_refuses_absorbed_summands)' > "$RUNNER_TEMP/absorption-mutant.log" 2>&1; then
+            cat "$RUNNER_TEMP/absorption-mutant.log"
+            echo "Absorption mutation unexpectedly survived"
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/absorption-mutant.log"
+          grep -F 'assertion `left == right` failed' "$RUNNER_TEMP/absorption-mutant.log"
+          cp "$backup" "$source"
+          cargo nextest run -p tyche-core --locked --all-features --test main -E 'test(propagation_reference::)'
+          cargo run --locked --release -p tyche-core --example propagation_throughput
       - name: Covariance throughput and predecessor comparison
         if: github.event_name == 'pull_request' && github.event.pull_request.number == 174
         run: |
