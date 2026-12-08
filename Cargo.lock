@@ -52,8 +52,8 @@ checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
 
 [[package]]
 name = "aequitas"
-version = "0.6.0"
-source = "git+https://github.com/ryancinsight/aequitas.git?rev=2eb4e2336a595df60e498e0cb2cad8a68b5c25bd#2eb4e2336a595df60e498e0cb2cad8a68b5c25bd"
+version = "0.7.0"
+source = "git+https://github.com/ryancinsight/aequitas.git?rev=683607de667a7b1becc76829ba91a49d29bce311#683607de667a7b1becc76829ba91a49d29bce311"
 dependencies = [
  "eunomia",
  "typenum",

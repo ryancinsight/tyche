@@ -14,6 +14,10 @@ use tyche_consus::{
 use tyche_core::{Seed, SplitMix64};
 
 const REVISION: [u8; 20] = [
+    0x68, 0x36, 0x07, 0xde, 0x66, 0x7a, 0x7b, 0x1b, 0xec, 0xc7, 0x68, 0x29, 0xba, 0x91, 0xa4, 0x9d,
+    0x29, 0xbc, 0xe3, 0x11,
+];
+const PREVIOUS_REVISION: [u8; 20] = [
     0x2e, 0xb4, 0xe2, 0x33, 0x6a, 0x59, 0x5d, 0xf6, 0x0e, 0x49, 0x8e, 0x0c, 0xb2, 0xca, 0xd8, 0xa6,
     0x8b, 0x5c, 0x25, 0xbd,
 ];
@@ -162,6 +166,22 @@ fn physical_envelope_rejects_wrong_revision_shape_and_order() {
         StudyMetadata::decode(&extra, header(), EXPECTED),
         Err(StudyMetadataError::UnsupportedVersion(2))
     ));
+    // The old provider is still a distinct archive identity even though the
+    // physical descriptor wire format did not change in this provider cohort.
+    let mut previous = expected.clone();
+    previous[12..32].copy_from_slice(&PREVIOUS_REVISION);
+    assert!(matches!(
+        StudyMetadata::decode(&previous, header(), EXPECTED),
+        Err(StudyMetadataError::ProviderRevision)
+    ));
+    let historical = StudyCoordinates {
+        provider_revision: PREVIOUS_REVISION,
+        ..EXPECTED
+    };
+    let recovered = StudyMetadata::decode(&previous, header(), historical).expect("historical");
+    assert_eq!(recovered.coordinates.provider_revision, PREVIOUS_REVISION);
+    assert_eq!(recovered.coordinates.inputs, INPUTS);
+    assert_eq!(recovered.coordinates.responses, RESPONSES);
     let mut alternate = EXPECTED;
     alternate.provider_revision[0] ^= 1;
     assert!(matches!(

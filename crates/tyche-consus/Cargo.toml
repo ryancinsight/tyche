@@ -13,7 +13,7 @@ categories = ["science"]
 publish = false
 
 [dependencies]
-aequitas = { version = "=0.6.0", git = "https://github.com/ryancinsight/aequitas.git", rev = "2eb4e2336a595df60e498e0cb2cad8a68b5c25bd", default-features = false }
+aequitas = { version = "=0.7.0", git = "https://github.com/ryancinsight/aequitas.git", rev = "683607de667a7b1becc76829ba91a49d29bce311", default-features = false }
 tyche-core = { workspace = true, features = ["std"] }
 consus-compression.workspace = true
 consus-core.workspace = true
