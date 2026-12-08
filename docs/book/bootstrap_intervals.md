@@ -20,9 +20,12 @@ percentile [0,1], basic [1,2] around the original mean 1. This deliberately
 small discrete fixture tests rank and reflection, not coverage.
 
 The API validates the borrowed sorted slice, never sorts or allocates.
-The basic reflection avoids unnecessary overflow from doubling t and
-returns typed errors for nonfinite or unrepresentable endpoints. All
-arithmetic uses the selected native scalar.
+The basic reflection uses exact finite doubling followed by one rounded
+subtraction. If doubling overflows, it falls back to t + (t - Q) to recover
+representable endpoints without promising a single rounding in that regime.
+Nonfinite or unrepresentable endpoints return typed errors. For spacing u
+above one, t=1-3u and Q=-2-4u give exactly 4-2u, whereas the previous nested
+subtraction returns 4-4u. No new state, allocation or replay law is introduced.
 
 Run cargo run --locked -p tyche-core --example resampling_reference.
 

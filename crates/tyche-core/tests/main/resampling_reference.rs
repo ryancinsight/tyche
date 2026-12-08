@@ -87,6 +87,31 @@ fn basic_interval_does_not_double_large_estimate() {
     );
 }
 
+// With u = spacing immediately above one, the exact reflection is
+// 2*(1-3u) - (-2-4u) = 4-2u, the predecessor of four.
+// The former nested subtraction rounds the intermediate sum, returning 4-4u.
+fn reflection_rounding<T: RealField>(u: f64) {
+    let estimate = T::from_f64(1.0 - 3.0 * u);
+    let quantile = T::from_f64(-2.0 - 4.0 * u);
+    let expected = T::from_f64(4.0 - 2.0 * u);
+    let (interval, allocations) = measure(|| {
+        quarter()
+            .basic(estimate, &[quantile; 4])
+            .expect("finite exact reflection")
+    });
+    assert_eq!(interval.lower(), expected);
+    assert_eq!(interval.upper(), expected);
+    assert_eq!(allocations, AllocationDelta::default());
+}
+
+#[test]
+fn basic_interval_avoids_intermediate_rounding() {
+    reflection_rounding::<f32>(f64::from(f32::EPSILON));
+    reflection_rounding::<F32>(f64::from(f32::EPSILON));
+    reflection_rounding::<f64>(f64::EPSILON);
+    reflection_rounding::<F64>(f64::EPSILON);
+}
+
 #[test]
 fn paired_bootstrap_replays_independent_replicate_ranges() {
     use core::convert::Infallible;

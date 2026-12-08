@@ -138,9 +138,11 @@ impl BootstrapIntervalPolicy {
     /// Reflect percentile endpoints around the original estimate.
     ///
     /// Returns `[2*estimate - upper_quantile, 2*estimate - lower_quantile]`.
-    /// The evaluation uses `estimate + (estimate - quantile)` to avoid
-    /// overflowing `2*estimate` when the reflected endpoint is representable.
-    /// Floating-point rounding remains native to T.
+    /// When doubling the estimate is finite, it is exact in binary floating
+    /// point and each endpoint needs only one rounded subtraction. Otherwise
+    /// use `estimate + (estimate - quantile)` to avoid rejecting a finite
+    /// reflected endpoint just because the doubled estimate overflows.
+    /// The overflow-recovery path retains native intermediate rounding.
     ///
     /// # Errors
     /// Rejects invalid replicate statistics, a nonfinite estimate, or an
@@ -154,8 +156,16 @@ impl BootstrapIntervalPolicy {
             return Err(BootstrapIntervalError::NonFiniteEstimate);
         }
         let percentile = self.percentile(sorted_replicates)?;
-        let lower = estimate + (estimate - percentile.upper());
-        let upper = estimate + (estimate - percentile.lower());
+        let doubled = estimate + estimate;
+        let reflect = |quantile| {
+            if doubled.is_finite() {
+                doubled - quantile
+            } else {
+                estimate + (estimate - quantile)
+            }
+        };
+        let lower = reflect(percentile.upper());
+        let upper = reflect(percentile.lower());
         if !lower.is_finite() || !upper.is_finite() {
             return Err(BootstrapIntervalError::Unrepresentable);
         }

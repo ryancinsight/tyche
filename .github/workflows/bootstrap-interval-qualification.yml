@@ -55,9 +55,9 @@ jobs:
           import pathlib, sys
           path = pathlib.Path(sys.argv[1]) / "crates/tyche-core/src/uncertainty/bootstrap_interval.rs"
           source = path.read_text()
-          old = "let lower = estimate + (estimate - percentile.upper());"
+          old = "let lower = reflect(percentile.upper());"
           assert source.count(old) == 1
-          path.write_text(source.replace(old, "let lower = estimate + (estimate - percentile.lower());"))
+          path.write_text(source.replace(old, "let lower = reflect(percentile.lower());"))
           PY
           if (cd "$mutant" && CARGO_TARGET_DIR="$root/mutant-target" cargo test --locked -p tyche-core --test main resampling_reference::enumerated_bootstrap_interval -- --exact) >"$root/mutant.log" 2>&1; then
             echo "Endpoint mutant unexpectedly passed" >&2
@@ -73,6 +73,16 @@ jobs:
           grep -F 'test resampling_reference::seeded_finite_bootstrap_coverage_matches_binomial_reference ... FAILED' "$root/coverage-mutant.log"
           git -C "$mutant" restore crates/tyche-core/src/uncertainty/bootstrap_interval.rs
           (cd "$mutant" && CARGO_TARGET_DIR="$root/mutant-target" cargo test --locked -p tyche-core --test main resampling_reference::seeded_finite_bootstrap_coverage_matches_binomial_reference -- --exact)
+          # Actual predecessor implementation, with the new numerical regression.
+          git show 2084de90d76d00bfc49f1bf7e6ce65e0d4eba108:crates/tyche-core/src/uncertainty/bootstrap_interval.rs > "$mutant/crates/tyche-core/src/uncertainty/bootstrap_interval.rs"
+          if (cd "$mutant" && CARGO_TARGET_DIR="$root/mutant-target" cargo test --locked -p tyche-core --test main resampling_reference::basic_interval_avoids_intermediate_rounding -- --exact) >"$root/reflection-red.log" 2>&1; then
+            echo "Double-rounding predecessor unexpectedly passed" >&2
+            exit 1
+          fi
+          cat "$root/reflection-red.log"
+          grep -F 'test resampling_reference::basic_interval_avoids_intermediate_rounding ... FAILED' "$root/reflection-red.log"
+          git -C "$mutant" restore crates/tyche-core/src/uncertainty/bootstrap_interval.rs
+          (cd "$mutant" && CARGO_TARGET_DIR="$root/mutant-target" cargo test --locked -p tyche-core --test main resampling_reference::basic_interval_avoids_intermediate_rounding -- --exact)
           python3 - "$mutant" <<'PY'
           import pathlib, sys
           path = pathlib.Path(sys.argv[1]) / "crates/tyche-core/src/sampling/moving_block.rs"

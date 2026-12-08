@@ -19,6 +19,10 @@ fn main() -> Result<(), BootstrapIntervalError> {
         basic.lower(),
         basic.upper()
     );
+    let u = f64::EPSILON;
+    let rounded = policy.basic(1.0 - 3.0 * u, &[-2.0 - 4.0 * u; 4])?;
+    assert_eq!(rounded.lower().to_bits(), (4.0 - 2.0 * u).to_bits());
+    assert_eq!(rounded.upper().to_bits(), (4.0 - 2.0 * u).to_bits());
     moving_block_reference();
     stratified_reference();
     bca_reference()?;
