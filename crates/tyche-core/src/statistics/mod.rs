@@ -17,7 +17,7 @@ pub use covariance::{
 };
 pub use error::InsufficientSamples;
 pub use mean::CheckedMean;
-pub use order::{EmpiricalProbability, OrderError, SortedSample};
+pub use order::{EmpiricalProbability, OrderError, SortedSample, floor_quantiles_in_place};
 pub use sensitivity::{
     CorrelationKind, CorrelationScreening, ElementaryEffects, ElementaryEffectsError, MorrisKind,
     MorrisReport, MorrisScreening, OnlineEstimator, Report, SensitivityKind, SensitivityReport,
