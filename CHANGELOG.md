@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- [major] `SortedSample::linear_quantile` and `SelectionSample::linear_quantile`
+  are generic over the sealed `LinearQuantileProbability`, implemented by
+  `EmpiricalProbability` (exact rational rank) and `UnitProbability` (rounded
+  binary64 rank). The probability's type selects the rank contract, so the
+  separate `linear_quantile_f64` methods are removed: replace
+  `linear_quantile_f64(p)` with `linear_quantile(p)`. Results are bit-identical.
+- [internal] Split `statistics/order.rs` into `order/` submodules (errors,
+  probabilities, sorted and selection views, interpolation); public paths are
+  unchanged.
+
 ## tyche-core 0.6.2
 
 - Add `SelectionSample` with explicitly named empirical, floor-rank, linear

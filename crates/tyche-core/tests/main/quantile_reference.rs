@@ -215,7 +215,7 @@ fn validation_precedes_mutation_and_float_settings_are_checked() {
     let sample = SortedSample::new(&values).expect("sorted");
     assert_eq!(
         sample
-            .linear_quantile_f64(UnitProbability::from_percent(25.0).expect("valid"))
+            .linear_quantile(UnitProbability::from_percent(25.0).expect("valid"))
             .to_bits(),
         1.75_f64.to_bits()
     );
@@ -270,7 +270,7 @@ fn interpolation_preserves_extrema_and_subnormal_results() {
     let tiny_probability = UnitProbability::new(2.0_f64.powi(-150)).expect("valid");
     let actual = SortedSample::new(&values)
         .expect("finite")
-        .linear_quantile_f64(tiny_probability);
+        .linear_quantile(tiny_probability);
     assert_eq!(actual.to_bits(), 0x347f_ffff); // (2-2^-23) * 2^-23, exactly in f32.
 }
 
@@ -280,7 +280,7 @@ fn float_midpoint_neighbors_preserve_cancellation_residual() {
     let sample = SortedSample::new(&values).expect("finite");
     for p in [0.5_f64.next_down(), 0.5_f64.next_up()] {
         let expected = f64::MAX * (2.0 * p - 1.0);
-        let actual = sample.linear_quantile_f64(UnitProbability::new(p).expect("valid"));
+        let actual = sample.linear_quantile(UnitProbability::new(p).expect("valid"));
         assert_eq!(actual.to_bits(), expected.to_bits());
     }
 }
@@ -341,13 +341,13 @@ fn floating_subnormal_tie_fixture<T: RealField>(minimum: T) {
         let checked = UnitProbability::new(p).expect("finite fraction");
         let values = [T::ZERO, minimum * T::from_integer(units)];
         let sample = SortedSample::new(&values).expect("finite sorted");
-        assert_eq!(sample.linear_quantile_f64(checked), minimum);
+        assert_eq!(sample.linear_quantile(checked), minimum);
         assert_eq!(sample.linear_fraction(p).expect("valid fraction"), minimum);
         let mut reversed = [values[1], values[0]];
         assert_eq!(
             SelectionSample::new(&mut reversed)
                 .expect("finite")
-                .linear_quantile_f64(checked),
+                .linear_quantile(checked),
             minimum,
         );
         // The same contribution added to -1 subnormal unit lies just above
@@ -355,7 +355,7 @@ fn floating_subnormal_tie_fixture<T: RealField>(minimum: T) {
         let signed = [-minimum, minimum * T::from_integer(units - 1)];
         let rounded = SortedSample::new(&signed)
             .expect("finite sorted")
-            .linear_quantile_f64(checked);
+            .linear_quantile(checked);
         assert_eq!(rounded, T::ZERO);
         assert!(rounded.is_sign_negative());
     }
@@ -383,7 +383,7 @@ fn published_binary_fraction_preserves_its_exact_rank_branch() {
     );
     assert_eq!(
         sample
-            .linear_quantile_f64(UnitProbability::new(0.1).expect("valid"))
+            .linear_quantile(UnitProbability::new(0.1).expect("valid"))
             .to_bits(),
         0.0_f64.to_bits(),
     );

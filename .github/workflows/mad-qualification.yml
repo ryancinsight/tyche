@@ -3,7 +3,7 @@ name: MAD qualification
 on:
   pull_request:
     paths:
-      - crates/tyche-core/src/statistics/order.rs
+      - crates/tyche-core/src/statistics/order/**
       - crates/tyche-core/tests/main/order_reference.rs
       - crates/tyche-core/examples/mad_reference.rs
       - .github/workflows/mad-qualification.yml
@@ -47,7 +47,7 @@ jobs:
           cat "$root/red.log"
           grep -F 'error[E0599]' "$root/red.log"
           grep -F 'median_absolute_deviation' "$root/red.log"
-          python3 - "$mutant/crates/tyche-core/src/statistics/order.rs" <<'PY'
+          python3 - "$mutant/crates/tyche-core/src/statistics/order/sorted.rs" <<'PY'
           import pathlib, sys
           path = pathlib.Path(sys.argv[1])
           text = path.read_text()

@@ -3,7 +3,7 @@ name: Order statistics qualification
 on:
   pull_request:
     paths:
-      - crates/tyche-core/src/statistics/order.rs
+      - crates/tyche-core/src/statistics/order/**
       - crates/tyche-core/src/statistics/mod.rs
       - crates/tyche-core/tests/main/quantile_reference.rs
       - crates/tyche-core/tests/main/main.rs
@@ -55,7 +55,7 @@ jobs:
           python3 - "$mutant" <<'PY'
           import pathlib
           import sys
-          path = pathlib.Path(sys.argv[1]) / "crates/tyche-core/src/statistics/order.rs"
+          path = pathlib.Path(sys.argv[1]) / "crates/tyche-core/src/statistics/order/probability.rs"
           source = path.read_text()
           before = ".div_ceil(u128::from(self.denominator.get()))"
           after = "/ u128::from(self.denominator.get())"
