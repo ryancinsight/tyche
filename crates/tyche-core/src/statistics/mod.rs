@@ -18,8 +18,8 @@ pub use covariance::{
 pub use error::InsufficientSamples;
 pub use mean::CheckedMean;
 pub use order::{
-    EmpiricalProbability, OrderError, SortedSample, binary_upper_tail_index,
-    floor_quantiles_in_place,
+    EmpiricalProbability, OrderError, SelectionSample, SortedSample, UnitProbability,
+    binary_upper_tail_index, floor_quantiles_in_place,
 };
 pub use sensitivity::{
     CorrelationKind, CorrelationScreening, ElementaryEffects, ElementaryEffectsError, MorrisKind,

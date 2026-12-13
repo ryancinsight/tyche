@@ -4,8 +4,13 @@ on:
   pull_request:
     paths:
       - crates/tyche-core/src/statistics/order.rs
+      - crates/tyche-core/src/statistics/mod.rs
+      - crates/tyche-core/tests/main/quantile_reference.rs
+      - crates/tyche-core/tests/main/main.rs
       - crates/tyche-core/tests/main/order_reference.rs
       - crates/tyche-core/examples/order_reference.rs
+      - crates/tyche-core/examples/quantile_reference.rs
+      - scripts/qualification/quantiles/**
       - .github/workflows/order-statistics-qualification.yml
 
 permissions:
@@ -26,10 +31,20 @@ jobs:
         run: |
           set -euo pipefail
           git rev-parse HEAD
-          cargo nextest run -p tyche-core --locked --all-features --test main -E 'test(=order_reference::exact_ranks_and_robust_summaries_all_four_scalars) | test(=order_reference::validation_and_extreme_midpoints)'
+          cargo nextest run -p tyche-core --locked --all-features --test main -E 'test(order_reference::) | test(quantile_reference::)'
+          cargo test -p tyche-core --locked --all-features --lib statistics::order::rank_tests
           rustc -Vv
           lscpu
           cargo run --locked --release -p tyche-core --example order_reference
+      - name: Independent statistical and IEEE references
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/quantile-python"
+          "$RUNNER_TEMP/quantile-python/bin/python" -m pip install "numpy==2.3.5"
+          "$RUNNER_TEMP/quantile-python/bin/python" scripts/qualification/quantiles/verify_quantiles.py
+          "$RUNNER_TEMP/quantile-python/bin/python" scripts/qualification/quantiles/bit_pattern_oracles.py
+          cargo run --locked -p tyche-core --example quantile_reference -- scripts/qualification/quantiles "$RUNNER_TEMP/quantile-results.tsv"
+          "$RUNNER_TEMP/quantile-python/bin/python" scripts/qualification/quantiles/check_native_results.py "$RUNNER_TEMP/quantile-results.tsv"
       - name: Reject floor-rank mutation
         run: |
           set -euo pipefail

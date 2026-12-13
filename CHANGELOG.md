@@ -1,5 +1,17 @@
 # Changelog
 
+## tyche-core 0.6.2
+
+- Add `SelectionSample` with explicitly named empirical, floor-rank, linear
+  and midpoint selection APIs, plus `UnitProbability` with checked fraction
+  and percent constructors. Reuse partitions for batched floor-rank queries
+  without allocating or sorting the full sample (#221).
+- Preserve representable interpolation results across extreme magnitudes,
+  cancellation and subnormal rounding. Qualify rational and floating
+  probabilities against independent exact arithmetic and NumPy references.
+- Preserve the 0.6.1 upper-tail ranks, `floor_quantiles_in_place` and
+  `linear_fraction` APIs, including the latter's exact binary-rank convention.
+
 ## tyche-core 0.6.1
 
 - Add exact upper-tail ranks, explicit floor and type-7 quantiles and allocation-free selection for unsorted samples (#221).
