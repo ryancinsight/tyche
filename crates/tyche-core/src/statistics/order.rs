@@ -38,6 +38,38 @@ impl fmt::Display for OrderError {
 
 impl core::error::Error for OrderError {}
 
+// Precondition: finite probability in [0, 1]. The significand is at most
+// 53 bits, so multiplication by a 64-bit observation count fits in u128.
+fn binary_parts(probability: f64) -> (u64, u64) {
+    let bits = probability.to_bits();
+    let exponent = (bits >> 52) & 2047;
+    let significand = bits & ((1 << 52) - 1) | (u64::from(exponent != 0) << 52);
+    let shift = 1075 - exponent.max(1);
+    (significand, shift)
+}
+
+/// Upper-tail index for an exact binary fraction. Widening f32 to f64
+/// preserves its value. Use an explicit rational for decimal probabilities.
+///
+/// # Errors
+/// Rejects empty samples and probabilities outside the closed unit interval.
+pub fn binary_upper_tail_index(probability: f64, len: usize) -> Result<usize, OrderError> {
+    if len == 0 {
+        return Err(OrderError::Empty);
+    }
+    if !(0.0..=1.0).contains(&probability) {
+        return Err(OrderError::InvalidProbability);
+    }
+    let (mantissa, shift) = binary_parts(probability);
+    let product = u128::from(mantissa)
+        * u128::from(u64::try_from(len).map_err(|_| OrderError::Unrepresentable)?);
+    if shift >= 128 {
+        return Ok(len - 1);
+    }
+    let rank = product.div_ceil(1_u128 << shift).max(1);
+    Ok(len - usize::try_from(rank).map_err(|_| OrderError::Unrepresentable)?)
+}
+
 /// Exact rational probability for empirical inverse-CDF ranks.
 ///
 /// The denominator is positive and the numerator is in its inclusive range.
@@ -179,7 +211,7 @@ impl<'a, T: RealField> SortedSample<'a, T> {
         }
     }
 
-    /// Type 7 for lower measured fraction, retaining the binary64 input scale.
+    /// Type 7 for a measured fraction, retaining the binary64 input scale.
     /// Prefer `linear_quantile` for exact rational landmarks.
     ///
     /// # Errors
@@ -191,10 +223,7 @@ impl<'a, T: RealField> SortedSample<'a, T> {
         if probability == 0.0 {
             return Ok(self.minimum());
         }
-        let bits = probability.to_bits();
-        let exponent = (bits >> 52) & 2047;
-        let significand = bits & ((1 << 52) - 1) | (u64::from(exponent != 0) << 52);
-        let shift = 1075 - exponent.max(1);
+        let (significand, shift) = binary_parts(probability);
         // For small probabilities reduce powers of two before constructing the ratio.
         let zeros = u64::from(significand.trailing_zeros());
         if shift - zeros < 64 {
@@ -361,6 +390,20 @@ mod rank_tests {
     fn ratio(n: u64, d: u64) -> EmpiricalProbability {
         EmpiricalProbability::new(n, NonZeroU64::new(d).expect("valid test input"))
             .expect("valid test input")
+    }
+    #[test]
+    fn binary_ranks_do_not_round_the_product() {
+        // The exact binary representation of 0.1 is slightly above 1/10.
+        assert_eq!(binary_upper_tail_index(0.1, 10), Ok(8));
+        assert_eq!(ratio(1, 10).upper_tail_index(10), Some(9));
+        assert_eq!(binary_upper_tail_index(0.1_f64.next_down(), 10), Ok(9));
+        assert_eq!(binary_upper_tail_index(f64::from_bits(1), 10), Ok(9));
+        assert_eq!(binary_upper_tail_index(1., usize::MAX), Ok(0));
+        assert_eq!(binary_upper_tail_index(0., 1), Ok(0));
+        assert_eq!(
+            binary_upper_tail_index(f64::NAN, 10),
+            Err(OrderError::InvalidProbability)
+        );
     }
     #[test]
     fn distinct_estimators_and_tail() {
