@@ -44,7 +44,7 @@ jobs:
           rustc -Vv
           cargo package --locked -p tyche-core
           cargo publish --dry-run --locked -p tyche-core
-          archive="$PWD/target/package/tyche-core-0.6.0.crate"
+          archive="$PWD/target/package/tyche-core-0.6.1.crate"
           sha256sum "$archive"
           checkout="$PWD"
           scratch="$(mktemp -d)"
@@ -57,7 +57,7 @@ jobs:
           version = "0.0.0"
           edition = "2024"
           [dependencies]
-          tyche-core = { path = "../tyche-core-0.6.0", version = "=0.6.0", default-features = false }
+          tyche-core = { path = "../tyche-core-0.6.1", version = "=0.6.1", default-features = false }
           TOML
           cp "$checkout/tests/consumer/release_reference.rs" consumer/src/main.rs
           cd consumer

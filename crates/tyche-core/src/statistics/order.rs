@@ -38,6 +38,38 @@ impl fmt::Display for OrderError {
 
 impl core::error::Error for OrderError {}
 
+// Precondition: finite probability in [0, 1]. The significand is at most
+// 53 bits, so multiplication by a 64-bit observation count fits in u128.
+fn binary_parts(probability: f64) -> (u64, u64) {
+    let bits = probability.to_bits();
+    let exponent = (bits >> 52) & 2047;
+    let significand = bits & ((1 << 52) - 1) | (u64::from(exponent != 0) << 52);
+    let shift = 1075 - exponent.max(1);
+    (significand, shift)
+}
+
+/// Upper-tail index for an exact binary fraction. Widening f32 to f64
+/// preserves its value. Use an explicit rational for decimal probabilities.
+///
+/// # Errors
+/// Rejects empty samples and probabilities outside the closed unit interval.
+pub fn binary_upper_tail_index(probability: f64, len: usize) -> Result<usize, OrderError> {
+    if len == 0 {
+        return Err(OrderError::Empty);
+    }
+    if !(0.0..=1.0).contains(&probability) {
+        return Err(OrderError::InvalidProbability);
+    }
+    let (mantissa, shift) = binary_parts(probability);
+    let product = u128::from(mantissa)
+        * u128::from(u64::try_from(len).map_err(|_| OrderError::Unrepresentable)?);
+    if shift >= 128 {
+        return Ok(len - 1);
+    }
+    let rank = product.div_ceil(1_u128 << shift).max(1);
+    Ok(len - usize::try_from(rank).map_err(|_| OrderError::Unrepresentable)?)
+}
+
 /// Exact rational probability for empirical inverse-CDF ranks.
 ///
 /// The denominator is positive and the numerator is in its inclusive range.
@@ -62,6 +94,27 @@ impl EmpiricalProbability {
             numerator,
             denominator,
         })
+    }
+
+    /// Ascending index for the largest threshold met by at least this fraction.
+    /// At zero coverage select the maximum. Empty samples have no threshold.
+    #[must_use]
+    pub fn upper_tail_index(self, len: usize) -> Option<usize> {
+        len.checked_sub(1).map(|last| last - self.index(len))
+    }
+
+    fn split(self, count: usize) -> (usize, u64) {
+        let product = u128::from(u64::try_from(count).expect("supported pointer width"))
+            * u128::from(self.numerator);
+        let denominator = u128::from(self.denominator.get());
+        (
+            usize::try_from(product / denominator).expect("rank bounded by count"),
+            u64::try_from(product % denominator).expect("remainder below denominator"),
+        )
+    }
+
+    fn floor_index(self, len: usize) -> usize {
+        self.split(len).0.min(len - 1)
     }
 
     fn index(self, len: usize) -> usize {
@@ -122,6 +175,87 @@ impl<'a, T: RealField> SortedSample<'a, T> {
     #[must_use]
     pub fn empirical_quantile(self, probability: EmpiricalProbability) -> T {
         self.values[probability.index(self.values.len())]
+    }
+
+    /// Zero-based floor(n p), capped at the last observation.
+    #[must_use]
+    pub fn floor_rank_quantile(self, p: EmpiricalProbability) -> T {
+        self.values[p.floor_index(self.values.len())]
+    }
+
+    /// Hyndman-Fan type 7. Compute the bracketing indices exactly before
+    /// converting the fractional distance from the nearer endpoint.
+    #[must_use]
+    pub fn linear_quantile(self, probability: EmpiricalProbability) -> T {
+        let (index, remainder) = probability.split(self.values.len() - 1);
+        let lower = self.values[index];
+        if remainder == 0 {
+            return lower;
+        }
+        let upper = self.values[index + 1];
+        let denominator = probability.denominator.get();
+        if remainder == denominator - remainder {
+            return midpoint(lower, upper);
+        }
+        let (near, far) = if remainder < denominator - remainder {
+            (lower, upper)
+        } else {
+            (upper, lower)
+        };
+        let weight = super::count_as::<T>(remainder.min(denominator - remainder))
+            / super::count_as::<T>(denominator);
+        if lower < T::ZERO && upper > T::ZERO {
+            near * (T::ONE - weight) + far * weight
+        } else {
+            near + (far - near) * weight
+        }
+    }
+
+    /// Type 7 for a measured fraction, retaining the binary64 input scale.
+    /// Prefer `linear_quantile` for exact rational landmarks.
+    ///
+    /// # Errors
+    /// Rejects nonfinite probabilities and values outside the unit interval.
+    pub fn linear_fraction(self, probability: f64) -> Result<T, OrderError> {
+        if !(0.0..=1.0).contains(&probability) {
+            return Err(OrderError::InvalidProbability);
+        }
+        if probability == 0.0 {
+            return Ok(self.minimum());
+        }
+        let (significand, shift) = binary_parts(probability);
+        // For small probabilities reduce powers of two before constructing the ratio.
+        let zeros = u64::from(significand.trailing_zeros());
+        if shift - zeros < 64 {
+            let denominator =
+                NonZeroU64::new(1u64 << (shift - zeros)).ok_or(OrderError::InvalidProbability)?;
+            return Ok(self.linear_quantile(EmpiricalProbability::new(
+                significand >> zeros,
+                denominator,
+            )?));
+        }
+        let last = self.values.len() - 1;
+        let pos =
+            super::count_as::<f64>(u64::try_from(last).map_err(|_| OrderError::Unrepresentable)?)
+                * probability;
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "finite nonnegative position bounded by sample length"
+        )]
+        let index = (pos as usize).min(last);
+        let weight = T::from_f64(
+            pos - super::count_as::<f64>(
+                u64::try_from(index).map_err(|_| OrderError::Unrepresentable)?,
+            ),
+        );
+        let lower = self.values[index];
+        let upper = self.values[(index + 1).min(last)];
+        Ok(if lower < T::ZERO && upper > T::ZERO {
+            lower * (T::ONE - weight) + upper * weight
+        } else {
+            lower + (upper - lower) * weight
+        })
     }
 
     /// Conventional sample median: middle value or midpoint of the middle pair.
@@ -213,5 +347,96 @@ fn midpoint<T: RealField>(lower: T, upper: T) -> T {
         sum / two
     } else {
         lower / two + upper / two
+    }
+}
+
+/// Select floor-rank quantiles in request order without a sort or allocation.
+/// Validates once, then reuses the remaining partition for increasing ranks.
+/// O(N * `values.len()`) worst-case work for N requests.
+///
+/// # Errors
+/// Empty or nonfinite input is rejected before mutation.
+pub fn floor_quantiles_in_place<T: RealField, const N: usize>(
+    values: &mut [T],
+    probabilities: [EmpiricalProbability; N],
+) -> Result<[T; N], OrderError> {
+    if values.is_empty() {
+        return Err(OrderError::Empty);
+    }
+    if let Some(index) = values.iter().position(|v| !v.is_finite()) {
+        return Err(OrderError::NonFinite { index });
+    }
+    let mut start = 0;
+    Ok(probabilities.map(|p| {
+        let rank = p.floor_index(values.len());
+        if rank < start {
+            start = 0;
+        }
+        let (_, value, _) = values[start..].select_nth_unstable_by(rank - start, |a, b| {
+            a.partial_cmp(b).unwrap_or(core::cmp::Ordering::Equal)
+        });
+        start = rank + 1;
+        *value
+    }))
+}
+
+#[cfg(test)]
+mod rank_tests {
+    #![expect(
+        clippy::float_cmp,
+        reason = "exactly representable rank and binary interpolation fixtures"
+    )]
+    use super::*;
+    fn ratio(n: u64, d: u64) -> EmpiricalProbability {
+        EmpiricalProbability::new(n, NonZeroU64::new(d).expect("valid test input"))
+            .expect("valid test input")
+    }
+    #[test]
+    fn binary_ranks_do_not_round_the_product() {
+        // The exact binary representation of 0.1 is slightly above 1/10.
+        assert_eq!(binary_upper_tail_index(0.1, 10), Ok(8));
+        assert_eq!(ratio(1, 10).upper_tail_index(10), Some(9));
+        assert_eq!(binary_upper_tail_index(0.1_f64.next_down(), 10), Ok(9));
+        assert_eq!(binary_upper_tail_index(f64::from_bits(1), 10), Ok(9));
+        assert_eq!(binary_upper_tail_index(1., usize::MAX), Ok(0));
+        assert_eq!(binary_upper_tail_index(0., 1), Ok(0));
+        assert_eq!(
+            binary_upper_tail_index(f64::NAN, 10),
+            Err(OrderError::InvalidProbability)
+        );
+    }
+    #[test]
+    fn distinct_estimators_and_tail() {
+        let s = SortedSample::new(&[1., 2., 3., 4.]).expect("valid test input");
+        let q = ratio(1, 4);
+        assert_eq!(s.empirical_quantile(q), 1.);
+        assert_eq!(s.floor_rank_quantile(q), 2.);
+        assert_eq!(s.linear_quantile(q), 1.75);
+        assert_eq!(s.linear_fraction(0.25), Ok(1.75));
+        assert_eq!(s.linear_fraction(1.0), Ok(4.0));
+        assert!(s.linear_fraction(f64::NAN).is_err());
+        assert_eq!(ratio(95, 100).upper_tail_index(20), Some(1));
+        assert_eq!(ratio(98, 100).upper_tail_index(50), Some(1));
+        assert_eq!(q.upper_tail_index(0), None);
+        assert_eq!(
+            SortedSample::new(&[-f64::MAX, f64::MAX])
+                .expect("valid test input")
+                .linear_quantile(ratio(1, 2)),
+            0.
+        );
+    }
+    #[test]
+    fn unsorted_repeated_requests_and_invalid_data() {
+        let mut a = [4., 1., 3., 2.];
+        assert_eq!(
+            floor_quantiles_in_place(&mut a, [ratio(1, 1), ratio(0, 1), ratio(1, 4), ratio(1, 4)]),
+            Ok([4., 1., 2., 2.])
+        );
+        let mut invalid = [3., 1., f64::NAN];
+        assert_eq!(
+            floor_quantiles_in_place(&mut invalid, [ratio(1, 2)]),
+            Err(OrderError::NonFinite { index: 2 })
+        );
+        assert_eq!(invalid[0], 3.);
     }
 }
