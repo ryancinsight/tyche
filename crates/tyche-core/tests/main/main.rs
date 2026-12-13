@@ -28,6 +28,7 @@ mod discrete_sampling;
 mod layout_allocation;
 mod morris_checked_reference;
 mod order_reference;
+mod quantile_reference;
 mod reliability_reference;
 mod sampling_laws;
 mod shape_reference;
