@@ -1,5 +1,9 @@
 # Changelog
 
+## tyche-core 0.6.1
+
+- Add exact upper-tail ranks, explicit floor and type-7 quantiles and allocation-free selection for unsorted samples (#221).
+
 ## 0.5.0
 
 ### Breaking
