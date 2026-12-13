@@ -353,6 +353,10 @@ pub fn floor_quantiles_in_place<T: RealField, const N: usize>(
 
 #[cfg(test)]
 mod rank_tests {
+    #![expect(
+        clippy::float_cmp,
+        reason = "exactly representable rank and binary interpolation fixtures"
+    )]
     use super::*;
     fn ratio(n: u64, d: u64) -> EmpiricalProbability {
         EmpiricalProbability::new(n, NonZeroU64::new(d).expect("valid test input"))
