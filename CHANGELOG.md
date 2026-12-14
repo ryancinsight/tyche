@@ -11,6 +11,9 @@
 - [internal] Split `statistics/order.rs` into `order/` submodules (errors,
   probabilities, sorted and selection views, interpolation); public paths are
   unchanged.
+- Require Mnemosyne 0.11 and re-lock onto Moirai `efbcafd`, whose
+  `moirai-core` 0.12.1 needs it. Mnemosyne types stay out of Tyche's public
+  API, so no Tyche source or result changes.
 
 ## tyche-core 0.7.0
 
