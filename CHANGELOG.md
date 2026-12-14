@@ -12,6 +12,21 @@
   probabilities, sorted and selection views, interpolation); public paths are
   unchanged.
 
+## tyche-core 0.7.0
+
+### Breaking
+
+- [major] Public sampling and statistics bounds use Eunomia 0.13. Direct
+  consumers upgrade Eunomia together with Tyche. Eunomia 0.13 admits
+  `Complex<T>` as a `NumericElement` only for a real component, renames
+  `AbsoluteTolerance::ZERO` to `ZERO_TOLERANCE`, makes `I8`/`I16`/`I32`
+  division by zero panic, saturates signed `abs(MIN)` and rounds `UnitScalar`
+  conversions once. Tyche names none of these items, so no Tyche source,
+  algorithm or result changes; the bump reflects the Eunomia traits in Tyche's
+  public bounds.
+- [major] The private adapters and facade (`tyche-moirai`, `tyche-consus`,
+  `tyche-uncertainty`) move to 0.5.0 with the core they re-expose.
+
 ## tyche-core 0.6.2
 
 - Add `SelectionSample` with explicitly named empirical, floor-rank, linear
