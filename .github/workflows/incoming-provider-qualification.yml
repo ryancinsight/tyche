@@ -70,7 +70,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           repository: ryancinsight/Moirai
-          ref: 60493ecb71dbff2ff3c9c53632881da4ab0156f5
+          ref: efbcafd6c7c693481336e97da57f815d97a79179
           path: provider
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@a5f673d0ba8626c3977bb416a1612774bc82181b
@@ -79,9 +79,9 @@ jobs:
         run: |
           set -euo pipefail
           git rev-parse HEAD
-          grep -F 'git+https://github.com/ryancinsight/Moirai#60493ecb71dbff2ff3c9c53632881da4ab0156f5' Cargo.lock
+          grep -F 'git+https://github.com/ryancinsight/Moirai#efbcafd6c7c693481336e97da57f815d97a79179' Cargo.lock
           cd provider
-          test "$(git rev-parse HEAD)" = 60493ecb71dbff2ff3c9c53632881da4ab0156f5
+          test "$(git rev-parse HEAD)" = efbcafd6c7c693481336e97da57f815d97a79179
           rustc -Vv
           cargo tree --locked -p moirai-executor -e features
           cargo test --locked -p moirai-executor --lib
