@@ -44,8 +44,8 @@ This permits consumers to retain ordered integers and typed physical quantities.
 `UnitProbability::new(fraction)` validates a finite binary64 fraction in `[0,1]`.
 `UnitProbability::from_percent(percent)` validates `[0,100]` before dividing by
 100. The names make a percent/fraction mistake observable at the boundary.
-`linear_quantile_f64` deliberately uses the binary64 product `(n-1)*p` for its
-rank; it does not quantize dynamic settings to a fixed decimal or rational grid.
+`linear_quantile(UnitProbability)` deliberately uses the binary64 product
+`(n-1)*p` for its rank; it does not quantize dynamic settings to a fixed decimal or rational grid.
 Its interpolation is evaluated in binary64, then rounded once into the sample's
 scalar type. This prevents a tiny floating probability from being rounded to
 zero in binary32 before multiplication by a large observation.
@@ -79,7 +79,7 @@ interpolation is not claimed.
 The published `linear_fraction(f64)` remains available. It retains its exact
 binary-rational rank when the reduced denominator fits `u64`, and its rounded
 binary64 rank fallback for smaller probabilities. This differs deliberately from
-`linear_quantile_f64(UnitProbability)`, which always specifies a rounded binary64
+`linear_quantile(UnitProbability)`, which always specifies a rounded binary64
 rank. Both use the corrected interpolation routines. Callers must select the
 intended contract explicitly rather than relying on the two APIs to be aliases.
 
@@ -154,5 +154,5 @@ The result checker requires exact rank results and at most two ULPs for each
 interpolation fixture, rejects nonfinite output, and rejects losing an expected
 nonzero to zero (or introducing a nonzero at an exact zero). That fixture gate
 is a qualification tolerance, not a universal numerical error guarantee.
-`linear_quantile_f64` is checked against its declared rounded binary64 rank,
+`linear_quantile(UnitProbability)` is checked against its declared rounded binary64 rank,
 while exact rational requests are checked against their exact probabilities.

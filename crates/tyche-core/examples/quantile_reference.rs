@@ -51,14 +51,14 @@ fn ordinary<T: RealField>(path: &str, scalar: &str) -> (usize, usize) {
             selected.empirical_quantile(p),
             selected.floor_rank_quantile(p),
             selected.linear_quantile(p),
-            sample.linear_quantile_f64(
+            sample.linear_quantile(
                 UnitProbability::new(
                     cols[2].parse::<f64>().expect("validated reference fixture")
                         / cols[3].parse::<f64>().expect("validated reference fixture"),
                 )
                 .expect("validated reference fixture"),
             ),
-            selected.linear_quantile_f64(
+            selected.linear_quantile(
                 UnitProbability::new(
                     cols[2].parse::<f64>().expect("validated reference fixture")
                         / cols[3].parse::<f64>().expect("validated reference fixture"),
@@ -112,7 +112,7 @@ fn bit_case<T: RealField>(cols: &[&str], scalar: &str, floating: bool, out: &mut
     let sample = SortedSample::new(&values).expect("validated reference fixture");
     if floating {
         let p = UnitProbability::new(from_bits(cols[3], 64)).expect("validated reference fixture");
-        let actual = sample.linear_quantile_f64(p);
+        let actual = sample.linear_quantile(p);
         writeln!(
             out,
             "floating\t{}\t{}\t{}\tsorted_linear\t{}\t{}",
@@ -127,7 +127,7 @@ fn bit_case<T: RealField>(cols: &[&str], scalar: &str, floating: bool, out: &mut
         unsorted.reverse();
         let actual = SelectionSample::new(&mut unsorted)
             .expect("finite reference")
-            .linear_quantile_f64(p);
+            .linear_quantile(p);
         writeln!(
             out,
             "floating\t{}\t{}\t{}\tselected_linear\t{}\t{}",
