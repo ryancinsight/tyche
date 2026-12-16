@@ -642,7 +642,7 @@ dependencies = [
 [[package]]
 name = "melinoe"
 version = "0.10.2"
-source = "git+https://github.com/ryancinsight/melinoe.git#02ffe88aec81ebdf9fd5cbff26730bf080e0643d"
+source = "git+https://github.com/ryancinsight/melinoe.git#0f2e5aeade33e02d1ee1a659665854da920876d0"
 
 [[package]]
 name = "memchr"
@@ -740,7 +740,7 @@ dependencies = [
 [[package]]
 name = "moirai-core"
 version = "0.12.1"
-source = "git+https://github.com/ryancinsight/Moirai#efbcafd6c7c693481336e97da57f815d97a79179"
+source = "git+https://github.com/ryancinsight/Moirai#cc31ce4e6c6e48955f9bcc57fb5ccef7b232b21a"
 dependencies = [
  "bytemuck",
  "libc",
@@ -752,7 +752,7 @@ dependencies = [
 [[package]]
 name = "moirai-executor"
 version = "0.12.1"
-source = "git+https://github.com/ryancinsight/Moirai#efbcafd6c7c693481336e97da57f815d97a79179"
+source = "git+https://github.com/ryancinsight/Moirai#cc31ce4e6c6e48955f9bcc57fb5ccef7b232b21a"
 dependencies = [
  "melinoe",
  "mnemosyne-memory",
@@ -766,7 +766,7 @@ dependencies = [
 [[package]]
 name = "moirai-pal"
 version = "0.12.2"
-source = "git+https://github.com/ryancinsight/Moirai#efbcafd6c7c693481336e97da57f815d97a79179"
+source = "git+https://github.com/ryancinsight/Moirai#cc31ce4e6c6e48955f9bcc57fb5ccef7b232b21a"
 dependencies = [
  "accesskit",
  "accesskit_windows",
@@ -786,7 +786,7 @@ dependencies = [
 [[package]]
 name = "moirai-scheduler"
 version = "0.12.1"
-source = "git+https://github.com/ryancinsight/Moirai#efbcafd6c7c693481336e97da57f815d97a79179"
+source = "git+https://github.com/ryancinsight/Moirai#cc31ce4e6c6e48955f9bcc57fb5ccef7b232b21a"
 dependencies = [
  "loom",
  "mnemosyne-memory",
@@ -797,8 +797,8 @@ dependencies = [
 
 [[package]]
 name = "moirai-utils"
-version = "0.12.0"
-source = "git+https://github.com/ryancinsight/Moirai#efbcafd6c7c693481336e97da57f815d97a79179"
+version = "0.12.1"
+source = "git+https://github.com/ryancinsight/Moirai#cc31ce4e6c6e48955f9bcc57fb5ccef7b232b21a"
 
 [[package]]
 name = "nu-ansi-term"
