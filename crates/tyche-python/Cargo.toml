@@ -1,0 +1,27 @@
+[workspace]
+
+[package]
+name = "tyche-python"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+publish = false
+description = "Python bindings for Atlas Tyche statistics"
+repository = "https://github.com/ryancinsight/tyche"
+license = "MIT OR Apache-2.0"
+
+[lib]
+name = "_native"
+crate-type = ["cdylib"]
+
+[dependencies]
+tyche-core = { path = "../tyche-core", version = "0.7.0" }
+pyo3 = { version = "0.30.1", features = ["abi3-py310"] }
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "deny"
+
+[lints.clippy]
+pedantic = "deny"
+unwrap_used = "deny"
