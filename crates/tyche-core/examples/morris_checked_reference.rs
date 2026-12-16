@@ -1,4 +1,4 @@
-//! Analytic Morris population reference and descriptive native timing.
+//! Analytic Morris sample reference and descriptive native timing.
 
 use std::hint::black_box;
 use std::time::Instant;
@@ -27,7 +27,7 @@ fn main() {
             m.update(&[x]).expect("valid effect");
         }
         let report = m.report().expect("two effects");
-        assert_eq!(report.sigma()[0].to_bits(), 1.0_f32.to_bits());
+        assert_eq!(report.sigma()[0].to_bits(), 2.0_f32.sqrt().to_bits());
     }
     batch();
     let mut timings = [0_u128; SAMPLES];

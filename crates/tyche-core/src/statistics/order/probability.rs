@@ -8,7 +8,7 @@ use super::interpolation::{interpolate_fraction, interpolate_rational};
 
 // Precondition: finite probability in [0, 1]. The significand is at most
 // 53 bits, so multiplication by a 64-bit observation count fits in u128.
-pub(super) fn binary_parts(probability: f64) -> (u64, u64) {
+pub(crate) fn binary_parts(probability: f64) -> (u64, u64) {
     let bits = probability.to_bits();
     let exponent = (bits >> 52) & 2047;
     let significand = bits & ((1 << 52) - 1) | (u64::from(exponent != 0) << 52);

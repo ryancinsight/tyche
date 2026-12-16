@@ -8,7 +8,7 @@ use super::estimator::OnlineEstimator;
 use super::private::Sealed;
 use super::report::MorrisReport;
 use crate::statistics::mean::CheckedMean;
-use crate::statistics::{CheckedMoments, CovarianceError, InsufficientSamples, PopulationVariance};
+use crate::statistics::{CheckedMoments, CovarianceError, InsufficientSamples, SampleVariance};
 
 /// Morris trajectory elementary-effect batch.
 ///
@@ -53,7 +53,8 @@ impl<T: RealField, const PARAMETERS: usize, const OUTPUTS: usize>
     /// `start_responses` is the model output vector at the trajectory start,
     /// and `step_responses[step]` is the output vector immediately after the
     /// step that perturbed `perturbed[step]`. `delta` is the perturbation
-    /// magnitude used for every step.
+    /// positive displacement for every step. For mixed directions use
+    /// [`Self::from_signed_steps_outputs`].
     ///
     /// # Errors
     ///
@@ -85,6 +86,30 @@ impl<T: RealField, const PARAMETERS: usize, const OUTPUTS: usize>
         if !delta.is_finite() || delta <= T::ZERO {
             return Err(ElementaryEffectsError::NonPositiveStep);
         }
+        Self::from_signed_steps_outputs(
+            perturbed,
+            start_responses,
+            step_responses,
+            &[delta; PARAMETERS],
+        )
+    }
+
+    /// Divide each response increment by its signed displacement in trajectory order.
+    ///
+    /// # Errors
+    /// Rejects nonfinite or zero step magnitudes, repeated or invalid coordinates.
+    pub fn from_signed_steps_outputs(
+        perturbed: &[usize; PARAMETERS],
+        start_responses: &[T; OUTPUTS],
+        step_responses: &[[T; OUTPUTS]; PARAMETERS],
+        displacements: &[T; PARAMETERS],
+    ) -> Result<Self, ElementaryEffectsError> {
+        if displacements
+            .iter()
+            .any(|d| !d.is_finite() || *d == T::ZERO)
+        {
+            return Err(ElementaryEffectsError::NonPositiveStep);
+        }
         let mut seen = [false; PARAMETERS];
         let mut effects = [[T::ZERO; PARAMETERS]; OUTPUTS];
         for (step, &parameter) in perturbed.iter().enumerate() {
@@ -104,7 +129,8 @@ impl<T: RealField, const PARAMETERS: usize, const OUTPUTS: usize>
                 } else {
                     step_responses[step - 1][output]
                 };
-                effects[output][parameter] = (step_responses[step][output] - previous) / delta;
+                effects[output][parameter] =
+                    (step_responses[step][output] - previous) / displacements[step];
             }
         }
         Ok(Self { effects })
@@ -118,7 +144,7 @@ impl<T: RealField, const PARAMETERS: usize, const OUTPUTS: usize>
 }
 
 impl<T: RealField, const PARAMETERS: usize> ElementaryEffects<T, PARAMETERS, 1> {
-    /// Reduce a scalar-response trajectory to elementary effects.
+    /// Reduce a forward-only scalar-response trajectory to elementary effects.
     ///
     /// `perturbed[step]` must name every parameter exactly once.
     ///
@@ -133,6 +159,24 @@ impl<T: RealField, const PARAMETERS: usize> ElementaryEffects<T, PARAMETERS, 1> 
     ) -> Result<Self, ElementaryEffectsError> {
         let step_responses = core::array::from_fn(|step| [step_responses[step]]);
         Self::from_steps_outputs(perturbed, &[start_response], &step_responses, delta)
+    }
+
+    /// Reduce a scalar trajectory with signed displacements in step order.
+    ///
+    /// # Errors
+    /// Rejects invalid step magnitudes or parameter permutations.
+    pub fn from_signed_steps(
+        perturbed: &[usize; PARAMETERS],
+        start_response: T,
+        step_responses: &[T; PARAMETERS],
+        displacements: &[T; PARAMETERS],
+    ) -> Result<Self, ElementaryEffectsError> {
+        Self::from_signed_steps_outputs(
+            perturbed,
+            &[start_response],
+            &step_responses.map(|x| [x]),
+            displacements,
+        )
     }
 
     /// Borrow the scalar elementary effects.
@@ -168,7 +212,7 @@ impl core::error::Error for ElementaryEffectsError {}
 /// mean `mu`, the mean absolute `mu_star`, and the standard deviation
 /// `sigma` of each parameter's effects: `mu_star` ranks influence, while a
 /// large `sigma` marks nonlinear or interaction-driven parameters.
-/// `sigma` uses the population denominator (the existing screening policy).
+/// `sigma` uses the sample denominator (trajectory count minus one).
 /// Signed effects reuse checked translated moments; absolute effects reuse the
 /// mean-only kernel, without requiring representable raw sums or squares.
 #[must_use]
@@ -291,7 +335,7 @@ impl<T: RealField, const PARAMETERS: usize, const OUTPUTS: usize>
                     *mu = moments.mean().unwrap_or(T::ZERO);
                     *mu_star = absolute_mean.mean().unwrap_or(T::ZERO);
                     *sigma = moments
-                        .standard_deviation::<PopulationVariance>()
+                        .standard_deviation::<SampleVariance>()
                         .expect("accepted finite nonnegative sum and positive count");
                 }
             }

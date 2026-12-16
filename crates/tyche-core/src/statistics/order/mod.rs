@@ -9,6 +9,7 @@
 mod error;
 mod interpolation;
 mod probability;
+pub(crate) use probability::binary_parts;
 mod selection;
 mod sorted;
 

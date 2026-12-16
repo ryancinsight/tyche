@@ -369,3 +369,86 @@ fn multi_output_sensitivity_preserves_each_output_contract() {
     assert!((total[1][0] - 4.0 / 13.0).abs() <= 0.05);
     assert!((total[1][1] - 9.0 / 13.0).abs() <= 0.05);
 }
+
+#[test]
+fn signed_steps_follow_trajectory_order() {
+    let e = ElementaryEffects::from_signed_steps(&[1, 0], 1.0_f64, &[0.25, 1.25], &[-0.25, 0.5])
+        .expect("signed steps");
+    assert_eq!(
+        e.effects().map(f64::to_bits),
+        [2.0_f64.to_bits(), 3.0_f64.to_bits()]
+    );
+    assert!(ElementaryEffects::from_signed_steps(&[0], 1.0_f64, &[0.25], &[0.0]).is_err());
+    let e = ElementaryEffects::from_signed_steps_outputs(
+        &[0],
+        &[0.0, 0.0],
+        &[[-0.75_f64, 0.5]],
+        &[-0.25],
+    )
+    .expect("backward");
+    assert_eq!(
+        e.effects_by_output().map(|row| row.map(f64::to_bits)),
+        [[3.0_f64.to_bits()], [(-2.0_f64).to_bits()]]
+    );
+}
+
+#[test]
+fn pearson_accepts_one_step_overshoot_for_linear_data() {
+    for slope in [-3.0_f64, 3.0] {
+        let mut c = tyche_core::Covariance::<f64, 2>::new();
+        for x in [1.0, 2.0, 4.0] {
+            c.update(&[x, slope * x]).expect("finite");
+        }
+        assert_eq!(
+            c.pearson(0, 1).expect("linear").to_bits(),
+            slope.signum().to_bits()
+        );
+    }
+}
+
+#[test]
+fn weighted_cancellation_survives_rounded_span() {
+    use tyche_core::statistics::{SelectionSample, SortedSample, UnitProbability};
+    let eps = f64::EPSILON;
+    for (lo, hi, p, answer) in [
+        (-(3.0 + 6.0 * eps), 1.0 + eps, 0.75, -0.75 * eps),
+        (-1.0 - eps, 7.0 + 4.0 * eps, 0.125, -0.375 * eps),
+    ] {
+        let mut values = [lo, hi];
+        let probability = UnitProbability::new(p).expect("valid");
+        assert_eq!(
+            SortedSample::new(&values)
+                .expect("sorted")
+                .linear_quantile(probability)
+                .to_bits(),
+            answer.to_bits()
+        );
+        assert_eq!(
+            SelectionSample::new(&mut values)
+                .expect("valid")
+                .linear_quantile(probability)
+                .to_bits(),
+            answer.to_bits()
+        );
+    }
+}
+
+#[test]
+fn mapping_preserves_exclusive_upper_bound() {
+    use tyche_core::Parameter;
+    let unit = 1.0_f64.next_down();
+    for (lo, hi) in [
+        (1.0_f32, 2.0),
+        (-1.0, 0.0),
+        (-2.0, -1.0),
+        (1.0, 1.0_f32.next_up()),
+        (-f32::MAX, f32::MAX),
+    ] {
+        let p = Parameter::borrowed("x", lo, hi).expect("valid");
+        for u in [0.0, 0.5, unit] {
+            assert!((lo..hi).contains(&p.map_unit(u)));
+        }
+    }
+    let p = Parameter::borrowed("x", 1.0_f64, 2.0).expect("valid");
+    assert_eq!(p.map_unit(unit).to_bits(), 2.0_f64.next_down().to_bits());
+}

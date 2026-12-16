@@ -5,6 +5,7 @@ mod covariance;
 mod error;
 pub(crate) mod mean;
 mod order;
+pub(crate) use order::binary_parts;
 mod sensitivity;
 mod shape;
 mod variance;

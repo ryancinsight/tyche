@@ -228,7 +228,7 @@ impl<T, const PARAMETERS: usize, const OUTPUTS: usize> MorrisReport<T, PARAMETER
         self.by_output(1)
     }
 
-    /// Elementary-effect standard deviation per parameter for every output.
+    /// Elementary-effect sample standard deviation per parameter for every output.
     #[must_use]
     pub const fn sigma_by_output(&self) -> &[[T; PARAMETERS]; OUTPUTS] {
         self.by_output(2)
@@ -248,7 +248,7 @@ impl<T, const PARAMETERS: usize> MorrisReport<T, PARAMETERS, 1> {
         self.single(1)
     }
 
-    /// Elementary-effect standard deviation for the single output.
+    /// Elementary-effect sample standard deviation for the single output.
     #[must_use]
     pub const fn sigma(&self) -> &[T; PARAMETERS] {
         self.single(2)

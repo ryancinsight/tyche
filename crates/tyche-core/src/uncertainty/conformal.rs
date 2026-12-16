@@ -37,7 +37,7 @@ impl<T: RealField> ConformalCalibrator<T> {
     pub const fn miscoverage(self) -> T {
         self.miscoverage
     }
-    /// Sort caller scores and return `ceil((n+1)(1-alpha))`, capped at `n`.
+    /// Sort caller scores and return the corrected order statistic or positive infinity.
     ///
     /// # Errors
     ///
@@ -60,7 +60,7 @@ impl<T: RealField> ConformalCalibrator<T> {
     /// This borrowed form performs no allocation or mutation. The selected
     /// position is the first integer rank not less than
     /// `ceil((n+1)(1-alpha))`; therefore it equals the finite-sample corrected
-    /// order statistic and is capped by the final score.
+    /// order statistic or positive infinity when the rank exceeds the score count.
     ///
     /// # Errors
     ///
@@ -82,26 +82,17 @@ impl<T: RealField> ConformalCalibrator<T> {
         PredictionInterval::new(prediction - radius, prediction + radius)
     }
 
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "structural ranks are embedded into T before native-precision arithmetic"
-    )]
     fn select_sorted(self, scores: &[T]) -> T {
-        let corrected_rank =
-            (T::from_f64((scores.len() + 1) as f64) * (T::ONE - self.miscoverage)).ceil();
+        // ceil(m * (1-alpha)) = m - floor(m * alpha). Multiplying the
+        // exact significand by m needs at most 117 bits on 64-bit systems.
+        let (mantissa, shift) = crate::statistics::binary_parts(self.miscoverage.to_f64());
+        let product = (scores.len() as u128 + 1) * u128::from(mantissa);
+        let tail = if shift >= 128 { 0 } else { product >> shift };
+        let tail = usize::try_from(tail).expect("alpha < 1 bounds tail by score count");
         scores
-            .iter()
-            .enumerate()
-            .find(|(index, _)| T::from_f64((index + 1) as f64) >= corrected_rank)
-            .map_or_else(
-                || {
-                    scores
-                        .last()
-                        .copied()
-                        .expect("invariant: score validation rejects empty slices")
-                },
-                |(_, &score)| score,
-            )
+            .get(scores.len() - tail)
+            .copied()
+            .unwrap_or(T::INFINITY)
     }
 }
 

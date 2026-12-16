@@ -98,7 +98,28 @@ impl<'a, T: RealField> Parameter<'a, T> {
     #[must_use]
     pub fn map_unit(&self, unit: f64) -> T {
         let coordinate = T::from_f64(unit);
-        self.lower + coordinate * (self.upper - self.lower)
+        let span = self.upper - self.lower;
+        let mapped = if span.is_finite() {
+            self.lower + coordinate * span
+        } else {
+            // Opposite signs can overflow the span even for a finite sample.
+            (T::ONE - coordinate) * self.lower + coordinate * self.upper
+        };
+        if mapped >= self.upper && (0.0..1.0).contains(&unit) {
+            // Take the predecessor in the destination precision. Narrowing
+            // the binary64 predecessor would round back to a binary32 upper.
+            #[expect(
+                clippy::cast_possible_truncation,
+                reason = "upper is already binary32 on this branch"
+            )]
+            let previous = if T::EPSILON > T::from_f64(f64::EPSILON) {
+                f64::from((self.upper.to_f64() as f32).next_down())
+            } else {
+                self.upper.to_f64().next_down()
+            };
+            return T::from_f64(previous).max_scalar(self.lower);
+        }
+        mapped
     }
 }
 

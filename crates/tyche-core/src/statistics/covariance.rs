@@ -293,8 +293,8 @@ impl<T: RealField, const N: usize> Covariance<T, N> {
     /// Signed Pearson correlation between two coordinates.
     ///
     /// Uses power-of-two scaling instead of multiplying the raw variances or
-    /// squaring the covariance. An out-of-range rounded result is rejected
-    /// rather than unconditionally clamped.
+    /// squaring the covariance. Allow one representable step above unity for
+    /// final rounding. Larger overshoots remain errors.
     ///
     /// # Errors
     ///
@@ -333,10 +333,10 @@ impl<T: RealField, const N: usize> Covariance<T, N> {
             (left.scale_binary(-a) * right.scale_binary(-b)).scale_binary(total.rem_euclid(2));
         let result =
             (cross.scale_binary(-c) / mantissa.sqrt()).scale_binary(c - total.div_euclid(2));
-        if !result.is_finite() || result == T::ZERO || result.abs() > T::ONE {
+        if !result.is_finite() || result == T::ZERO || result.abs() > T::ONE + T::EPSILON {
             return Err(CovarianceError::Unrepresentable);
         }
-        Ok(result)
+        Ok(result.clamp(-T::ONE, T::ONE))
     }
 }
 

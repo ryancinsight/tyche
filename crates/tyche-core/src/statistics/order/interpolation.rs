@@ -1,7 +1,7 @@
 //! Type-7 interpolation between adjacent observations without spurious
 //! overflow, cancellation loss or double rounding near the subnormal range.
 
-use eunomia::RealField;
+use eunomia::{FloatElement, RealField};
 
 use super::probability::{binary_parts, binary_ratio};
 
@@ -46,6 +46,13 @@ pub(super) fn interpolate_rational<T: RealField>(
             remainder,
             denominator,
         ));
+    }
+    if lower < T::ZERO
+        && upper > T::ZERO
+        && let Some(value) =
+            opposite_sign_sum(lower.to_f64(), upper.to_f64(), remainder, denominator)
+    {
+        return T::from_f64(value).clamp(lower, upper);
     }
     // Convert the smaller weight, never `1 - rounded_near_one_weight`.
     // Otherwise (d-1)/d can erase the entire contribution of the other end.
@@ -220,4 +227,31 @@ fn interpolate_near_normalized<T: RealField>(lower: T, upper: T, small: T, near_
     } else {
         lower * (T::ONE - small) + upper * small
     }
+}
+
+// Avoid losing a small residual to a rounded span or rounded weights.
+// Each exact weighted significand has <=117 bits. If alignment exceeds
+// 128 bits, the terms differ by > 2^10 and cannot nearly cancel.
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "round only after exact weighted subtraction"
+)]
+fn opposite_sign_sum(lower: f64, upper: f64, numerator: u64, denominator: u64) -> Option<f64> {
+    fn product(value: f64, weight: u64) -> (u128, u32) {
+        let bits = value.to_bits();
+        let exponent = u32::try_from((bits >> 52) & 2047).expect("eleven exponent bits");
+        let mantissa = (bits & ((1 << 52) - 1)) | (u64::from(exponent != 0) << 52);
+        (u128::from(mantissa) * u128::from(weight), exponent.max(1))
+    }
+    let (a, e) = product(lower, denominator - numerator);
+    let (b, f) = product(upper, numerator);
+    let base = e.min(f);
+    if e - base > a.leading_zeros() || f - base > b.leading_zeros() {
+        return None;
+    }
+    let left = a.checked_shl(e - base)?;
+    let right = b.checked_shl(f - base)?;
+    let magnitude = left.abs_diff(right) as f64 / denominator as f64;
+    let signed = if left > right { -magnitude } else { magnitude };
+    Some(signed.scale_binary(i32::try_from(base).ok()? - 1075))
 }

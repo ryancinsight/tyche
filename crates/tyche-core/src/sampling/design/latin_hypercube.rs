@@ -120,7 +120,7 @@ impl<const PARAMETERS: usize, A: StreamAlgorithm> Design<PARAMETERS>
                 counter_coordinate(index),
                 counter_coordinate(dimension),
             );
-            *coordinate = (f64::from(stratum) + jitter) * inverse_count;
+            *coordinate = ((f64::from(stratum) + jitter) * inverse_count).min(1.0_f64.next_down());
         }
         Ok(())
     }
