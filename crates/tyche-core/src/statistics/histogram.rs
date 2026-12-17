@@ -4,7 +4,7 @@
 //! observations are never indexed; the caller chooses whether to reject or
 //! omit them. Finite out-of-range behavior is statically dispatched.
 
-use alloc::{vec::Vec, vec};
+use alloc::{vec, vec::Vec};
 use core::fmt;
 use core::marker::PhantomData;
 use core::ops::AddAssign;
@@ -44,7 +44,9 @@ impl fmt::Display for GridError {
             Self::TooManyBins => {
                 formatter.write_str("histogram bin count exceeds binary64 index precision")
             }
-            Self::NonFiniteRange { min, max } => write!(formatter, "nonfinite range [{min}, {max}]"),
+            Self::NonFiniteRange { min, max } => {
+                write!(formatter, "nonfinite range [{min}, {max}]")
+            }
             Self::InvalidRange { min, max } => write!(formatter, "invalid range [{min}, {max}]"),
             Self::InvalidBinWidth { width } => write!(formatter, "invalid bin width {width}"),
         }
@@ -141,10 +143,7 @@ impl<O: OutOfRange> BinGrid<O> {
     /// [`GridError::ZeroBins`]; [`GridError::InvalidBinWidth`]
     /// for a non-finite or non-positive `width`; or
     /// [`GridError::NonFiniteRange`] for a non-finite `min` or upper edge.
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "bin geometry uses binary64"
-    )]
+    #[expect(clippy::cast_precision_loss, reason = "bin geometry uses binary64")]
     pub fn with_width(min: f64, width: f64, bins: usize) -> Result<Self, GridError> {
         if bins == 0 {
             return Err(GridError::ZeroBins);
