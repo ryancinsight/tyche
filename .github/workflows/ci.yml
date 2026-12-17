@@ -62,6 +62,7 @@ jobs:
           RUSTDOCFLAGS: -D warnings
       - run: cargo run -p tyche-uncertainty --example reproducible_study
       - run: cargo run -p tyche-core --example covariance_reference
+      - run: cargo run --release --locked -p tyche-core --example histogram_throughput
       - name: Covariance throughput and predecessor comparison
         if: github.event_name == 'pull_request' && github.event.pull_request.number == 174
         run: |
