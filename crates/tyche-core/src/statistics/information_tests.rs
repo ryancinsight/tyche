@@ -13,6 +13,8 @@ fn equal_width_edges_and_closed_maximum() {
     let shifted = BinGrid::<DropOutOfRange>::uniform(-1.0, 1.0, 4).expect("valid");
     assert_eq!(shifted.index(-f64::EPSILON / 4.0), Some(1));
     assert_eq!(shifted.index(0.0), Some(2));
+    assert_eq!(shifted.index(f64::from(-f32::from_bits(1))), Some(1));
+    assert!(BinGrid::<DropOutOfRange>::uniform(1e16, 1e16 + 2.0, 4).is_err());
     assert_eq!(grid.index(1.0), Some(3));
     assert_eq!(grid.index(f64::NAN), None);
     assert_eq!(grid.index(-1.0), None);

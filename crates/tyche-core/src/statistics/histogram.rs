@@ -14,6 +14,8 @@ use core::ops::AddAssign;
 pub enum GridError {
     /// Zero bins.
     ZeroBins,
+    /// Bin positions exceed binary64 exact integer precision.
+    TooManyBins,
     /// At least one bound is nonfinite.
     NonFiniteRange {
         /// Lower bound.
@@ -39,6 +41,9 @@ impl fmt::Display for GridError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::ZeroBins => formatter.write_str("histogram requires at least one bin"),
+            Self::TooManyBins => {
+                formatter.write_str("histogram bin count exceeds binary64 index precision")
+            }
             Self::NonFiniteRange { min, max } => write!(formatter, "nonfinite range [{min}, {max}]"),
             Self::InvalidRange { min, max } => write!(formatter, "invalid range [{min}, {max}]"),
             Self::InvalidBinWidth { width } => write!(formatter, "invalid bin width {width}"),
@@ -155,6 +160,9 @@ impl<O: OutOfRange> BinGrid<O> {
     }
 
     fn checked(min: f64, upper: f64, width: f64, bins: usize) -> Result<Self, GridError> {
+        if (bins as u128) > (1_u128 << 53) {
+            return Err(GridError::TooManyBins);
+        }
         if upper <= min {
             return Err(GridError::InvalidRange { min, max: upper });
         }
