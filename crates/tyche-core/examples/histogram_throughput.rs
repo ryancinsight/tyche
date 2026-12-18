@@ -29,33 +29,34 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "constant",
             "synthetic_intensity",
         ] {
-            let mut a = Vec::with_capacity(usize::try_from(N)?);
-            let mut b = Vec::with_capacity(usize::try_from(N)?);
+            let mut first = Vec::with_capacity(usize::try_from(N)?);
+            let mut second = Vec::with_capacity(usize::try_from(N)?);
             for i in 0..N {
                 // Odd multiplication permutes the complete 20-bit domain.
-                let j = i.wrapping_mul(65537) & (N - 1);
-                let x = u16::try_from(j & 1023)?;
-                let y = u16::try_from(j >> 10)?;
+                let permuted = i.wrapping_mul(65537) & (N - 1);
+                let x = u16::try_from(permuted & 1023)?;
+                let y = u16::try_from(permuted >> 10)?;
                 let (x, y) = match workload {
                     "correlated" => (x, 1023 - x),
                     "independent" => (x, y),
                     "constant" => (x, 0),
                     _ => (x / 4 + y / 8, y / 2 + x / 8),
                 };
-                a.push(f32::from(x));
-                b.push(f32::from(y));
+                first.push(f32::from(x));
+                second.push(f32::from(y));
             }
-            let channels = [a.as_slice(), b.as_slice()];
+            let channels = [first.as_slice(), second.as_slice()];
             let histogram = hard_histogram(&channels, bins)?;
             let occupied = histogram.iter().filter(|&&p| p > 0.0).count();
-            let result = hard_pair_entropies(&a, &b, bins)?;
+            let result = hard_pair_entropies(&first, &second, bins)?;
             let mi = result.first + result.second - result.joint;
             assert!(mi.is_finite());
             let single =
                 measure(|| hard_histogram(black_box(&channels[..1]), bins).expect("valid"));
             let joint = measure(|| hard_histogram(black_box(&channels), bins).expect("valid"));
-            let pair =
-                measure(|| hard_pair_entropies(black_box(&a), black_box(&b), bins).expect("valid"));
+            let pair = measure(|| {
+                hard_pair_entropies(black_box(&first), black_box(&second), bins).expect("valid")
+            });
             for (operation, times) in [("single", single), ("joint", joint), ("pair", pair)] {
                 println!(
                     "histogram_release,workload={workload},bins={bins},n={N},occupied={occupied},operation={operation},median_seconds={:.9},min_seconds={:.9},max_seconds={:.9},mi={mi:.15e}",
