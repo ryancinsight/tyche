@@ -121,8 +121,14 @@ fn histogram_counts<T: Copy + Into<f64>, C: Copy + Default + core::ops::AddAssig
             if !value.is_finite() {
                 return Err(InformationError::NonFinite { channel, index });
             }
-            min = min.min(value);
-            max = max.max(value);
+            // Nonfinite values have already been rejected. Ordinary
+            // comparisons suffice for bounds; signed zeros occupy one bin.
+            if value < min {
+                min = value;
+            }
+            if value > max {
+                max = value;
+            }
         }
         // Constant coordinates are a point mass, not an invalid uniform grid.
         let grid = if min < max {
@@ -254,7 +260,14 @@ fn entropy_terms(probabilities: impl Iterator<Item = f64>) -> f64 {
     reason = "normalize exact integer counts once in binary64"
 )]
 fn entropy_of_counts(counts: &[usize], total: usize) -> f64 {
-    entropy_terms(counts.iter().map(|&count| count as f64 / total as f64))
+    let total = total as f64;
+    entropy_terms(
+        counts
+            .iter()
+            .copied()
+            .filter(|&count| count != 0)
+            .map(|count| count as f64 / total),
+    )
 }
 
 /// Hard-assignment Shannon entropy of one or more channels in nats.
@@ -265,7 +278,8 @@ pub fn hard_entropy<T: Copy + Into<f64>>(
     channels: &[&[T]],
     bins: usize,
 ) -> Result<f64, InformationError> {
-    Ok(entropy_of_valid_pmf(&hard_histogram(channels, bins)?))
+    let counts = histogram_counts(channels, bins, 1_usize)?;
+    Ok(entropy_of_counts(&counts, channels[0].len()))
 }
 
 /// Marginal and joint entropies from one bivariate histogram in nats.

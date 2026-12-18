@@ -223,6 +223,11 @@ impl<O: OutOfRange> BinGrid<O> {
         let index = (raw as usize).min(last);
         let edge = |k: usize| self.min + self.width * k as f64;
         if index > 0 && value < edge(index) {
+            // Reciprocal rounding normally moves the estimate by one bin.
+            // Keep the full search for ranges with larger cancellation error.
+            if index == 1 || value >= edge(index - 1) {
+                return O::bin((index - 1) as f64, true, last);
+            }
             let mut lo = 0;
             let mut hi = index;
             while hi - lo > 1 {
@@ -236,6 +241,9 @@ impl<O: OutOfRange> BinGrid<O> {
             return O::bin(lo as f64, true, last);
         }
         if index < last && value >= edge(index + 1) {
+            if index + 1 == last || value < edge(index + 2) {
+                return O::bin((index + 1) as f64, true, last);
+            }
             let mut lo = index + 1;
             let mut hi = self.bins;
             while hi - lo > 1 {
