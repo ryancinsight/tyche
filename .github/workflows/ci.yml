@@ -63,6 +63,28 @@ jobs:
       - run: cargo run -p tyche-uncertainty --example reproducible_study
       - run: cargo run -p tyche-core --example covariance_reference
       - run: cargo run --release --locked -p tyche-core --example histogram_throughput
+      - name: Hard information predecessor comparison
+        if: github.event_name == 'pull_request' && github.event.pull_request.number == 230
+        run: |
+          set -euo pipefail
+          revision=fca50d70cf3cafe005a47fa447e8fe7acdb7ffe1
+          git fetch --no-tags origin "$revision"
+          previous="$RUNNER_TEMP/hard-information-predecessor"
+          git worktree add --detach "$previous" "$revision"
+          cp crates/tyche-core/examples/histogram_throughput.rs "$previous/crates/tyche-core/examples/"
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/hard-information-candidate-target"
+          cargo build --release --locked -p tyche-core --example histogram_throughput
+          (
+            cd "$previous"
+            CARGO_TARGET_DIR="$RUNNER_TEMP/hard-information-predecessor-target" cargo build --release --locked -p tyche-core --example histogram_throughput
+          )
+          rustc -Vv
+          lscpu
+          for order in predecessor candidate predecessor candidate; do
+            echo "Hard information $order; candidate $(git rev-parse HEAD); predecessor $revision"
+            "$RUNNER_TEMP/hard-information-$order-target/release/examples/histogram_throughput"
+          done
+          git worktree remove --force "$previous"
       - name: Covariance throughput and predecessor comparison
         if: github.event_name == 'pull_request' && github.event.pull_request.number == 174
         run: |

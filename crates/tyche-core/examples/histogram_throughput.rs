@@ -3,36 +3,60 @@
 use std::hint::black_box;
 use std::time::Instant;
 
-use tyche_core::statistics::information::hard_histogram;
+use tyche_core::statistics::information::{hard_histogram, hard_pair_entropies};
+
+fn measure<T>(mut run: impl FnMut() -> T) -> [f64; 7] {
+    for _ in 0..3 {
+        black_box(run());
+    }
+    let mut timings = [0.0; 7];
+    for time in &mut timings {
+        let start = Instant::now();
+        let output = black_box(run());
+        *time = start.elapsed().as_secs_f64();
+        drop(output);
+    }
+    timings.sort_by(f64::total_cmp);
+    timings
+}
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    // Deterministic uniform binary32 grid with balanced categories.
-    let values: Vec<f32> = (0_u16..4096)
-        .cycle()
-        .take(1_048_576)
-        .map(f32::from)
-        .collect();
-    let other: Vec<f32> = values.iter().rev().copied().collect();
-    for bins in [32, 256, 1024] {
-        for channels in [
-            &[values.as_slice()][..],
-            &[values.as_slice(), other.as_slice()][..],
-        ] {
-            let mut timings = [0.0; 7];
-            for time in &mut timings {
-                let start = Instant::now();
-                let histogram = hard_histogram(black_box(channels), bins)?;
-                *time = start.elapsed().as_secs_f64();
-                assert!((histogram.iter().sum::<f64>() - 1.0).abs() < 1e-12);
-                black_box(histogram);
+    const N: u32 = 1 << 20;
+    for bins in [32_usize, 256, 1024] {
+        for workload in ["correlated", "independent", "constant", "synthetic_intensity"] {
+            let mut a = Vec::with_capacity(usize::try_from(N)?);
+            let mut b = Vec::with_capacity(usize::try_from(N)?);
+            for i in 0..N {
+                // Odd multiplication permutes the complete 20-bit domain.
+                let j = i.wrapping_mul(65537) & (N - 1);
+                let x = u16::try_from(j & 1023)?;
+                let y = u16::try_from(j >> 10)?;
+                let (x, y) = match workload {
+                    "correlated" => (x, 1023 - x),
+                    "independent" => (x, y),
+                    "constant" => (x, 0),
+                    _ => (x / 4 + y / 8, y / 2 + x / 8),
+                };
+                a.push(f32::from(x));
+                b.push(f32::from(y));
             }
-            timings.sort_by(f64::total_cmp);
-            println!(
-                "bins={bins} axes={} observations={} median_seconds={:.6}",
-                channels.len(),
-                values.len(),
-                timings[3]
-            );
+            let channels = [a.as_slice(), b.as_slice()];
+            let histogram = hard_histogram(&channels, bins)?;
+            let occupied = histogram.iter().filter(|&&p| p > 0.0).count();
+            let result = hard_pair_entropies(&a, &b, bins)?;
+            let mi = result.first + result.second - result.joint;
+            assert!(mi.is_finite());
+            let single = measure(|| hard_histogram(black_box(&channels[..1]), bins).expect("valid"));
+            let joint = measure(|| hard_histogram(black_box(&channels), bins).expect("valid"));
+            let pair = measure(|| {
+                hard_pair_entropies(black_box(&a), black_box(&b), bins).expect("valid")
+            });
+            for (operation, times) in [("single", single), ("joint", joint), ("pair", pair)] {
+                println!(
+                    "histogram_release,workload={workload},bins={bins},n={N},occupied={occupied},operation={operation},median_seconds={:.9},min_seconds={:.9},max_seconds={:.9},mi={mi:.15e}",
+                    times[3], times[0], times[6]
+                );
+            }
         }
     }
     Ok(())
