@@ -190,7 +190,7 @@ fn checked_bin(
     channel: usize,
     index: usize,
 ) -> Result<usize, InformationError> {
-    grid.index(value)
+    grid.count_index(value)
         .ok_or(InformationError::NonFinite { channel, index })
 }
 
