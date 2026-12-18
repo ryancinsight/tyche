@@ -43,7 +43,10 @@ fn named_fixture<T: RealField>() {
             T::from_f64(expected_empirical)
         );
         assert_eq!(selected.floor_rank_quantile(p), T::from_f64(expected_floor));
-        assert_eq!(selected.linear_quantile_with(p), T::from_f64(expected_linear));
+        assert_eq!(
+            selected.linear_quantile_with(p),
+            T::from_f64(expected_linear)
+        );
     }
     let mut scrambled = [values[3], values[0], values[2], values[1]];
     let mut selected = SelectionSample::new(&mut scrambled).expect("finite");

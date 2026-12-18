@@ -23,7 +23,12 @@ fn measure<T>(mut run: impl FnMut() -> T) -> [f64; 7] {
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     const N: u32 = 1 << 20;
     for bins in [32_usize, 256, 1024] {
-        for workload in ["correlated", "independent", "constant", "synthetic_intensity"] {
+        for workload in [
+            "correlated",
+            "independent",
+            "constant",
+            "synthetic_intensity",
+        ] {
             let mut a = Vec::with_capacity(usize::try_from(N)?);
             let mut b = Vec::with_capacity(usize::try_from(N)?);
             for i in 0..N {
@@ -46,11 +51,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let result = hard_pair_entropies(&a, &b, bins)?;
             let mi = result.first + result.second - result.joint;
             assert!(mi.is_finite());
-            let single = measure(|| hard_histogram(black_box(&channels[..1]), bins).expect("valid"));
+            let single =
+                measure(|| hard_histogram(black_box(&channels[..1]), bins).expect("valid"));
             let joint = measure(|| hard_histogram(black_box(&channels), bins).expect("valid"));
-            let pair = measure(|| {
-                hard_pair_entropies(black_box(&a), black_box(&b), bins).expect("valid")
-            });
+            let pair =
+                measure(|| hard_pair_entropies(black_box(&a), black_box(&b), bins).expect("valid"));
             for (operation, times) in [("single", single), ("joint", joint), ("pair", pair)] {
                 println!(
                     "histogram_release,workload={workload},bins={bins},n={N},occupied={occupied},operation={operation},median_seconds={:.9},min_seconds={:.9},max_seconds={:.9},mi={mi:.15e}",
