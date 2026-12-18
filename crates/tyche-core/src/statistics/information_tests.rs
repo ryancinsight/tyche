@@ -113,8 +113,7 @@ fn representable_edges_match_linear_scan_across_scales() {
         (-1e-300, 1e-300, 257),
         (0.0, f64::MIN_POSITIVE, 64),
     ] {
-        let grid =
-            BinGrid::<DropOutOfRange>::uniform(min, max, usize::from(bins)).expect("valid");
+        let grid = BinGrid::<DropOutOfRange>::uniform(min, max, usize::from(bins)).expect("valid");
         let clamp =
             BinGrid::<ClampOutOfRange>::uniform(min, max, usize::from(bins)).expect("valid");
         let width = (max - min) / f64::from(bins);
