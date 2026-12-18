@@ -244,35 +244,32 @@ impl<O: OutOfRange> BinGrid<O> {
             if index == 1 || value >= edge(index - 1) {
                 return index - 1;
             }
-            let mut lo = 0;
-            let mut hi = index;
-            while hi - lo > 1 {
-                let mid = lo + (hi - lo) / 2;
-                if value < edge(mid) {
-                    hi = mid;
-                } else {
-                    lo = mid;
-                }
-            }
-            return lo;
+            return self.search_edges(value, 0, index);
         }
         if index < last && value >= edge(index + 1) {
             if index + 1 == last || value < edge(index + 2) {
                 return index + 1;
             }
-            let mut lo = index + 1;
-            let mut hi = self.bins;
-            while hi - lo > 1 {
-                let mid = lo + (hi - lo) / 2;
-                if value < edge(mid) {
-                    hi = mid;
-                } else {
-                    lo = mid;
-                }
-            }
-            return lo;
+            return self.search_edges(value, index + 1, self.bins);
         }
         index
+    }
+
+    // Large reciprocal-rounding errors are exceptional. Keep the identical
+    // representable-edge search out of the hot classification loop.
+    #[cold]
+    #[inline(never)]
+    #[expect(clippy::cast_precision_loss, reason = "grid edges use binary64")]
+    fn search_edges(&self, value: f64, mut lo: usize, mut hi: usize) -> usize {
+        while hi - lo > 1 {
+            let mid = lo + (hi - lo) / 2;
+            if value < self.min + self.width * mid as f64 {
+                hi = mid;
+            } else {
+                lo = mid;
+            }
+        }
+        lo
     }
 
     /// Add one to `counts[index(v)]` for every binned sample.
