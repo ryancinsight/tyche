@@ -2,12 +2,21 @@
 
 ## Unreleased
 
-- [major] `SortedSample::linear_quantile` and `SelectionSample::linear_quantile`
-  are generic over the sealed `LinearQuantileProbability`, implemented by
-  `EmpiricalProbability` (exact rational rank) and `UnitProbability` (rounded
-  binary64 rank). The probability's type selects the rank contract, so the
-  separate `linear_quantile_f64` methods are removed: replace
-  `linear_quantile_f64(p)` with `linear_quantile(p)`. Results are bit-identical.
+## tyche-core 0.7.2
+
+- Specialize single and bivariate hard histogram traversal, including
+  constant axes; optimize validated equal-width bin classification while
+  retaining representable-edge corrections and the binary-search fallback.
+- Compute entropy directly from integer counts using compensated summation
+  and exact marginal count reductions.
+
+## tyche-core 0.7.1
+
+- Preserve the 0.7.0 concrete `linear_quantile(EmpiricalProbability)` and
+  `linear_quantile_f64(UnitProbability)` methods on sorted and selection
+  samples (#229).
+- Add checked equal-width hard histograms and Shannon information estimators,
+  including compensated entropy summation and exact marginal counts (#230).
 - [internal] Split `statistics/order.rs` into `order/` submodules (errors,
   probabilities, sorted and selection views, interpolation); public paths are
   unchanged.
