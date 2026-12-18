@@ -85,6 +85,29 @@ jobs:
             "$RUNNER_TEMP/hard-information-$order-target/release/examples/histogram_throughput"
           done
           git worktree remove --force "$previous"
+      - name: Hard histogram 0.7.1 optimization comparison
+        if: github.event_name == 'pull_request' && github.head_ref == 'fix/231-specialized-hard-histogram'
+        run: |
+          set -euo pipefail
+          revision=7d81a6a51729f2ea76bc3fe1ecc76726068ad3d2
+          git fetch --no-tags origin "$revision"
+          previous="$RUNNER_TEMP/hard-histogram-071"
+          git worktree add --detach "$previous" "$revision"
+          cp crates/tyche-core/examples/histogram_throughput.rs "$previous/crates/tyche-core/examples/"
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/hard-histogram-candidate-target"
+          cargo build --release --locked -p tyche-core --example histogram_throughput
+          (
+            cd "$previous"
+            CARGO_TARGET_DIR="$RUNNER_TEMP/hard-histogram-predecessor-target" cargo build --release --locked -p tyche-core --example histogram_throughput
+          )
+          rustc -Vv
+          lscpu
+          echo "Candidate $(git rev-parse HEAD); predecessor $revision"
+          for order in predecessor candidate candidate predecessor; do
+            echo "HARD_HISTOGRAM $order"
+            "$RUNNER_TEMP/hard-histogram-$order-target/release/examples/histogram_throughput"
+          done
+          git worktree remove --force "$previous"
       - name: Covariance throughput and predecessor comparison
         if: github.event_name == 'pull_request' && github.event.pull_request.number == 174
         run: |

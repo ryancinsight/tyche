@@ -317,7 +317,6 @@ pub fn hard_pair_entropies<T: Copy + Into<f64>>(
 mod tests {
     use super::*;
 
-
     #[test]
     fn specialized_counts_match_independent_edges_and_generic_layout() {
         let first = [-4.0_f64, -2.0, 0.0, 2.0, 4.0, (-2.0_f64).next_down()];
