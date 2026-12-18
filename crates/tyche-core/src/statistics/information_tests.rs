@@ -130,6 +130,7 @@ fn representable_edges_match_linear_scan_across_scales() {
                     .count();
                 assert_eq!(grid.index(value), Some(expected));
                 assert_eq!(clamp.index(value), Some(expected));
+                assert_eq!(clamp.count_index(value), Some(expected));
             }
         }
     }
@@ -141,4 +142,23 @@ fn direct_count_entropy_matches_independent_skewed_pmf() {
     let expected = 0.75 * <f64 as eunomia::FloatElement>::ln(4.0 / 3.0)
         + 0.25 * <f64 as eunomia::FloatElement>::ln(8.0);
     assert!((hard_entropy(&[&samples], 1024).expect("valid") - expected).abs() < 1e-12);
+}
+
+#[test]
+fn integer_count_index_preserves_policy_for_invalid_and_external_values() {
+    let grid = BinGrid::<ClampOutOfRange>::uniform(-2.0, 2.0, 8).expect("valid");
+    for (value, expected) in [
+        (f64::NEG_INFINITY, None),
+        (f64::INFINITY, None),
+        (f64::NAN, None),
+        (-f64::MAX, Some(0)),
+        (-2.0, Some(0)),
+        (2.0, Some(7)),
+        (f64::MAX, Some(7)),
+    ] {
+        assert_eq!(grid.index(value), expected);
+        assert_eq!(grid.count_index(value), expected);
+    }
+    let single = BinGrid::<ClampOutOfRange>::uniform(-2.0, 2.0, 1).expect("valid");
+    assert_eq!(single.count_index(0.0), Some(0));
 }
