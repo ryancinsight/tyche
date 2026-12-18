@@ -1,0 +1,105 @@
+//! Independent exact-count and information regression cases.
+
+use super::histogram::{BinGrid, ClampOutOfRange, DropOutOfRange};
+use super::information::{InformationError, hard_entropy, hard_histogram, hard_pair_entropies};
+
+#[test]
+fn equal_width_edges_and_closed_maximum() {
+    let grid = BinGrid::<DropOutOfRange>::uniform(0.0, 1.0, 4).expect("valid");
+    let samples = [0.0, 0.24, 0.26, 0.49, 0.51, 0.74, 0.76, 1.0];
+    assert_eq!(grid.count::<u64>(samples), [2, 2, 2, 2]);
+    assert_eq!(grid.index(f64::from(0.25_f32.next_down())), Some(0));
+    assert_eq!(grid.index(0.25), Some(1));
+    let shifted = BinGrid::<DropOutOfRange>::uniform(-1.0, 1.0, 4).expect("valid");
+    assert_eq!(shifted.index(-f64::EPSILON / 4.0), Some(1));
+    assert_eq!(shifted.index(0.0), Some(2));
+    assert_eq!(shifted.index(f64::from(-f32::from_bits(1))), Some(1));
+    assert!(BinGrid::<DropOutOfRange>::uniform(1e16, 1e16 + 2.0, 4).is_err());
+    assert_eq!(grid.index(1.0), Some(3));
+    assert_eq!(grid.index(f64::NAN), None);
+    assert_eq!(grid.index(-1.0), None);
+    let clamp = BinGrid::<ClampOutOfRange>::uniform(0.0, 1.0, 4).expect("valid");
+    assert_eq!(clamp.index(-1.0), Some(0));
+    assert_eq!(clamp.index(2.0), Some(3));
+    assert_eq!(clamp.index(f64::INFINITY), None);
+}
+
+#[test]
+fn hard_entropy_uniform_constant_and_independent() {
+    let x = [0.0_f32, 0.24, 0.26, 0.49, 0.51, 0.74, 0.76, 1.0];
+    let constant = [3.0_f32; 8];
+    let h = hard_entropy(&[&x], 4).expect("valid");
+    assert!((h - core::f64::consts::LN_2 * 2.0).abs() < 1e-12);
+    assert!(hard_entropy(&[&constant], 4).expect("valid").abs() < 1e-12);
+    assert!((hard_entropy(&[&constant, &x], 4).expect("valid") - h).abs() < 1e-12);
+    let a = [0.0_f64, 0.0, 1.0, 1.0];
+    let b = [0.0_f64, 1.0, 0.0, 1.0];
+    assert_eq!(hard_histogram(&[&a, &b], 2).expect("valid"), [0.25; 4]);
+}
+
+#[test]
+fn invalid_shapes_and_samples_are_errors() {
+    let bad = [0.0_f64, f64::NAN];
+    let good = [0.0_f64, 1.0];
+    assert_eq!(
+        hard_histogram(&[&good, &bad], 2),
+        Err(InformationError::NonFinite {
+            channel: 1,
+            index: 1
+        })
+    );
+    assert_eq!(
+        hard_histogram(&[&good, &good[..1]], 2),
+        Err(InformationError::LengthMismatch)
+    );
+    assert_eq!(
+        hard_histogram(&[&good, &good], usize::MAX),
+        Err(InformationError::TooManyCells)
+    );
+    assert_eq!(
+        hard_histogram(&[&good], 1),
+        Err(InformationError::TooFewBins)
+    );
+    assert_eq!(hard_histogram::<f64>(&[], 2), Err(InformationError::Empty));
+    let extremes = [-f32::MAX, f32::MAX];
+    assert_eq!(
+        hard_histogram(&[&extremes], 4).expect("binary64 range"),
+        [0.5, 0.0, 0.0, 0.5]
+    );
+}
+
+#[test]
+fn probability_entropy_rejects_invalid_mass() {
+    use super::information::entropy_from_probabilities;
+    for invalid in [
+        &[][..],
+        &[f64::NAN][..],
+        &[-0.5, 1.5][..],
+        &[2.0][..],
+        &[0.5][..],
+    ] {
+        assert_eq!(
+            entropy_from_probabilities(invalid),
+            Err(InformationError::InvalidProbabilities)
+        );
+    }
+    assert!(
+        (entropy_from_probabilities(&[0.25; 4]).expect("PMF") - core::f64::consts::LN_2 * 2.0)
+            .abs()
+            < 1e-12
+    );
+}
+
+#[test]
+fn pair_entropies_share_one_population() {
+    let a = [0.0_f64, 0.0, 1.0, 1.0];
+    let b = [0.0_f64, 1.0, 0.0, 1.0];
+    let pair = hard_pair_entropies(&a, &b, 2).expect("independent");
+    let ln2 = core::f64::consts::LN_2;
+    assert!((pair.first - ln2).abs() < 1e-12);
+    assert!((pair.second - ln2).abs() < 1e-12);
+    assert!((pair.joint - 2.0 * ln2).abs() < 1e-12);
+    let constant = hard_pair_entropies(&a, &[42.0; 4], 2).expect("constant");
+    assert!(constant.second.abs() < 1e-12);
+    assert!((constant.first - constant.joint).abs() < 1e-12);
+}

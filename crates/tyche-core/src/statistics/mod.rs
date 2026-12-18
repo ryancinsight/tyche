@@ -3,6 +3,10 @@
 mod checked_moments;
 mod covariance;
 mod error;
+/// Shared equal-width bin geometry.
+pub mod histogram;
+/// Hard histogram information estimators.
+pub mod information;
 pub(crate) mod mean;
 mod order;
 mod sensitivity;
@@ -41,3 +45,6 @@ pub use variance::{PopulationVariance, SampleVariance, VariancePolicy};
 pub(crate) fn count_as<T: RealField>(count: u64) -> T {
     T::from_f64(count as f64)
 }
+
+#[cfg(test)]
+mod information_tests;

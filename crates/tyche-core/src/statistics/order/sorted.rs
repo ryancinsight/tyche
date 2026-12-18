@@ -72,6 +72,18 @@ impl<'a, T: RealField> SortedSample<'a, T> {
         self.values[probability.floor_index(self.values.len())]
     }
 
+    /// Type-7 quantile using an exact rational probability (0.7.0 API).
+    #[must_use]
+    pub fn linear_quantile(self, probability: EmpiricalProbability) -> T {
+        self.linear_quantile_with(probability)
+    }
+
+    /// Type-7 quantile using a checked binary64 probability (0.7.0 API).
+    #[must_use]
+    pub fn linear_quantile_f64(self, probability: UnitProbability) -> T {
+        self.linear_quantile_with(probability)
+    }
+
     /// Linearly interpolated quantile (Hyndman-Fan type 7).
     ///
     /// Interpolate the observations adjacent to the rank `(n-1)*p`. The
@@ -92,7 +104,7 @@ impl<'a, T: RealField> SortedSample<'a, T> {
     /// or nonfinite output is introduced for finite inputs, and neither input
     /// scale nor rank semantics are inferred from the numeric value.
     #[must_use]
-    pub fn linear_quantile<P: LinearQuantileProbability>(self, probability: P) -> T {
+    pub fn linear_quantile_with<P: LinearQuantileProbability>(self, probability: P) -> T {
         let (index, weight) = probability.linear_rank(self.values.len());
         match weight {
             None => self.values[index],
@@ -103,7 +115,7 @@ impl<'a, T: RealField> SortedSample<'a, T> {
     /// Type 7 for a binary64 fraction, retaining the 0.6.1 rank contract.
     ///
     /// When the reduced binary fraction has a denominator that fits `u64`,
-    /// its rank is evaluated exactly through [`Self::linear_quantile`]. For
+    /// its rank is evaluated exactly through [`Self::linear_quantile_with`]. For
     /// smaller fractions whose reduced denominator does not fit, this uses
     /// the rounded binary64 rank of a [`UnitProbability`]. Prefer
     /// [`EmpiricalProbability`] or [`UnitProbability`] when choosing a rank
@@ -114,8 +126,8 @@ impl<'a, T: RealField> SortedSample<'a, T> {
     pub fn linear_fraction(self, probability: f64) -> Result<T, OrderError> {
         let checked = UnitProbability::new(probability)?;
         Ok(match binary_ratio(probability) {
-            Some(exact) => self.linear_quantile(exact),
-            None => self.linear_quantile(checked),
+            Some(exact) => self.linear_quantile_with(exact),
+            None => self.linear_quantile_with(checked),
         })
     }
 

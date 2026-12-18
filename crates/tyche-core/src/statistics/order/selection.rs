@@ -4,7 +4,7 @@ use core::{cmp::Ordering, num::NonZeroU64};
 use eunomia::RealField;
 
 use super::OrderError;
-use super::probability::{EmpiricalProbability, LinearQuantileProbability};
+use super::probability::{EmpiricalProbability, LinearQuantileProbability, UnitProbability};
 
 /// Nonempty finite observations borrowed for in-place order selection.
 ///
@@ -77,14 +77,24 @@ impl<'a, T: RealField> SelectionSample<'a, T> {
         output
     }
 
+    /// Type-7 quantile using an exact rational probability (0.7.0 API).
+    pub fn linear_quantile(&mut self, probability: EmpiricalProbability) -> T {
+        self.linear_quantile_with(probability)
+    }
+
+    /// Type-7 quantile using a checked binary64 probability (0.7.0 API).
+    pub fn linear_quantile_f64(&mut self, probability: UnitProbability) -> T {
+        self.linear_quantile_with(probability)
+    }
+
     /// Select the adjacent observations of a type-7 quantile.
     ///
     /// The probability's type fixes the rank contract exactly as for
-    /// [`SortedSample::linear_quantile`](super::SortedSample::linear_quantile):
+    /// [`SortedSample::linear_quantile_with`](super::SortedSample::linear_quantile_with):
     /// an [`EmpiricalProbability`] rank is exact and a
     /// [`UnitProbability`](super::UnitProbability) rank is rounded in binary64.
     /// Only the needed order statistics are selected; no full sort is performed.
-    pub fn linear_quantile<P: LinearQuantileProbability>(&mut self, probability: P) -> T {
+    pub fn linear_quantile_with<P: LinearQuantileProbability>(&mut self, probability: P) -> T {
         let (index, weight) = probability.linear_rank(self.values.len());
         let lower = self.select(index);
         match weight {
@@ -99,7 +109,7 @@ impl<'a, T: RealField> SelectionSample<'a, T> {
             numerator: 1,
             denominator: NonZeroU64::MIN.saturating_add(1),
         };
-        self.linear_quantile(probability)
+        self.linear_quantile_with(probability)
     }
 
     fn select(&mut self, index: usize) -> T {
