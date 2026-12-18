@@ -141,25 +141,67 @@ fn histogram_counts<T: Copy + Into<f64>, C: Copy + Default + core::ops::AddAssig
         .try_reserve_exact(cells)
         .map_err(|_| InformationError::AllocationFailed)?;
     counts.resize(cells, C::default());
-    // No sample-sized allocation; validate ranges once before the counting pass.
-    for index in 0..len {
-        let mut cell = 0;
-        for (axis, (channel, grid)) in channels.iter().zip(&grids).enumerate() {
-            let bin = match grid {
-                Some(grid) => {
-                    grid.index(channel[index].into())
-                        .ok_or(InformationError::NonFinite {
-                            channel: axis,
-                            index,
-                        })?
-                }
-                None => 0,
-            };
-            cell = cell * bins + bin;
+    // Keep the common one- and two-channel paths free of dynamic channel
+    // iteration. All paths still use the same checked edge classifier.
+    match (channels, grids.as_slice()) {
+        ([values], [Some(grid)]) => {
+            count_axis(values, grid, 0, 1, &mut counts, one)?;
         }
-        counts[cell] += one;
+        ([first, second], [Some(first_grid), Some(second_grid)]) => {
+            for (index, (&left, &right)) in first.iter().zip(second.iter()).enumerate() {
+                let row = checked_bin(first_grid, left.into(), 0, index)?;
+                let col = checked_bin(second_grid, right.into(), 1, index)?;
+                counts[row * bins + col] += one;
+            }
+        }
+        ([first, _], [Some(grid), None]) => {
+            count_axis(first, grid, 0, bins, &mut counts, one)?;
+        }
+        ([_, second], [None, Some(grid)]) => {
+            count_axis(second, grid, 1, 1, &mut counts, one)?;
+        }
+        (_, _) => {
+            for index in 0..len {
+                let mut cell = 0;
+                for (axis, (channel, grid)) in channels.iter().zip(&grids).enumerate() {
+                    let bin = match grid {
+                        Some(grid) => checked_bin(grid, channel[index].into(), axis, index)?,
+                        None => 0,
+                    };
+                    cell = cell * bins + bin;
+                }
+                counts[cell] += one;
+            }
+        }
     }
     Ok(counts)
+}
+
+#[inline]
+fn checked_bin(
+    grid: &BinGrid<ClampOutOfRange>,
+    value: f64,
+    channel: usize,
+    index: usize,
+) -> Result<usize, InformationError> {
+    grid.index(value)
+        .ok_or(InformationError::NonFinite { channel, index })
+}
+
+#[inline]
+fn count_axis<T: Copy + Into<f64>, C: Copy + core::ops::AddAssign>(
+    values: &[T],
+    grid: &BinGrid<ClampOutOfRange>,
+    axis: usize,
+    stride: usize,
+    counts: &mut [C],
+    one: C,
+) -> Result<(), InformationError> {
+    for (index, &value) in values.iter().enumerate() {
+        let bin = checked_bin(grid, value.into(), axis, index)?;
+        counts[bin * stride] += one;
+    }
+    Ok(())
 }
 
 /// Shannon entropy of a normalized, nonnegative probability mass function.
@@ -274,6 +316,35 @@ pub fn hard_pair_entropies<T: Copy + Into<f64>>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+
+    #[test]
+    fn specialized_counts_match_independent_edges_and_generic_layout() {
+        let first = [-4.0_f64, -2.0, 0.0, 2.0, 4.0, (-2.0_f64).next_down()];
+        let second = [4.0_f64, 2.0, 0.0, -2.0, -4.0, 0.0];
+        let constant = [7.0_f64; 6];
+        let expected_first = [2_usize, 1, 1, 2];
+        let expected_pair = [0_usize, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1, 0, 1, 1, 0, 0];
+        assert_eq!(
+            histogram_counts(&[&first], 4, 1_usize).expect("single"),
+            expected_first
+        );
+        let pair = histogram_counts(&[&first, &second], 4, 1_usize).expect("pair");
+        assert_eq!(pair, expected_pair);
+        let generic =
+            histogram_counts(&[&first, &second, &constant], 4, 1_usize).expect("generic");
+        for (count, cells) in pair.iter().zip(generic.chunks_exact(4)) {
+            assert_eq!(cells, &[*count, 0, 0, 0]);
+        }
+        let row = histogram_counts(&[&first, &constant], 4, 1_usize).expect("row");
+        let col = histogram_counts(&[&constant, &first], 4, 1_usize).expect("column");
+        for (bin, &count) in expected_first.iter().enumerate() {
+            assert_eq!(row[bin * 4], count);
+            assert_eq!(col[bin], count);
+        }
+        assert_eq!(row.iter().sum::<usize>(), first.len());
+        assert_eq!(col.iter().sum::<usize>(), first.len());
+    }
 
     #[test]
     fn dense_independent_information_at_capacity() {
