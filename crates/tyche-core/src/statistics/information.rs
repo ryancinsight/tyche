@@ -81,6 +81,19 @@ pub fn hard_histogram<T: Copy + Into<f64>>(
     channels: &[&[T]],
     bins: usize,
 ) -> Result<Vec<f64>, InformationError> {
+    let mut probabilities = histogram_counts(channels, bins, 1.0_f64)?;
+    let total = channels[0].len() as f64;
+    for probability in &mut probabilities {
+        *probability /= total;
+    }
+    Ok(probabilities)
+}
+
+fn histogram_counts<T: Copy + Into<f64>, C: Copy + Default + core::ops::AddAssign>(
+    channels: &[&[T]],
+    bins: usize,
+    one: C,
+) -> Result<Vec<C>, InformationError> {
     let len = channels.first().ok_or(InformationError::Empty)?.len();
     if len == 0 {
         return Err(InformationError::Empty);
@@ -123,11 +136,11 @@ pub fn hard_histogram<T: Copy + Into<f64>>(
         grids.push(grid);
     }
 
-    let mut probabilities = Vec::new();
-    probabilities
+    let mut counts = Vec::new();
+    counts
         .try_reserve_exact(cells)
         .map_err(|_| InformationError::AllocationFailed)?;
-    probabilities.resize(cells, 0.0);
+    counts.resize(cells, C::default());
     // No sample-sized allocation; validate ranges once before the counting pass.
     for index in 0..len {
         let mut cell = 0;
@@ -144,13 +157,9 @@ pub fn hard_histogram<T: Copy + Into<f64>>(
             };
             cell = cell * bins + bin;
         }
-        probabilities[cell] += 1.0;
+        counts[cell] += one;
     }
-    let total = len as f64;
-    for probability in &mut probabilities {
-        *probability /= total;
-    }
-    Ok(probabilities)
+    Ok(counts)
 }
 
 /// Shannon entropy of a normalized, nonnegative probability mass function.
@@ -168,10 +177,7 @@ pub fn entropy_from_probabilities(probabilities: &[f64]) -> Result<f64, Informat
         if !(0.0..=1.0 + 1e-10).contains(&p) {
             return Err(InformationError::InvalidProbabilities);
         }
-        let y = p - correction;
-        let next = sum + y;
-        correction = (next - sum) - y;
-        sum = next;
+        compensated_add(&mut sum, &mut correction, p);
     }
     if (sum - 1.0).abs() > 1e-10 {
         return Err(InformationError::InvalidProbabilities);
@@ -180,14 +186,33 @@ pub fn entropy_from_probabilities(probabilities: &[f64]) -> Result<f64, Informat
 }
 
 fn entropy_of_valid_pmf(probabilities: &[f64]) -> f64 {
-    probabilities
-        .iter()
-        .filter(|&&p| p > 0.0)
-        .map(|&p| {
-            let mass = p.min(1.0);
-            -mass * <f64 as eunomia::FloatElement>::ln(mass)
-        })
-        .sum()
+    entropy_terms(probabilities.iter().copied())
+}
+
+fn compensated_add(sum: &mut f64, correction: &mut f64, value: f64) {
+    let y = value - *correction;
+    let next = *sum + y;
+    *correction = (next - *sum) - y;
+    *sum = next;
+}
+
+fn entropy_terms(probabilities: impl Iterator<Item = f64>) -> f64 {
+    let mut sum = 0.0;
+    let mut correction = 0.0;
+    for p in probabilities.filter(|&p| p > 0.0) {
+        let mass = p.min(1.0);
+        let term = -mass * <f64 as eunomia::FloatElement>::ln(mass);
+        compensated_add(&mut sum, &mut correction, term);
+    }
+    sum
+}
+
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "normalize exact integer counts once in binary64"
+)]
+fn entropy_of_counts(counts: &[usize], total: usize) -> f64 {
+    entropy_terms(counts.iter().map(|&count| count as f64 / total as f64))
 }
 
 /// Hard-assignment Shannon entropy of one or more channels in nats.
@@ -221,7 +246,7 @@ pub fn hard_pair_entropies<T: Copy + Into<f64>>(
     b: &[T],
     bins: usize,
 ) -> Result<PairEntropies, InformationError> {
-    let joint = hard_histogram(&[a, b], bins)?;
+    let joint = histogram_counts(&[a, b], bins, 1_usize)?;
     let mut first = Vec::new();
     let mut second = Vec::new();
     first
@@ -230,17 +255,44 @@ pub fn hard_pair_entropies<T: Copy + Into<f64>>(
     second
         .try_reserve_exact(bins)
         .map_err(|_| InformationError::AllocationFailed)?;
-    first.resize(bins, 0.0);
-    second.resize(bins, 0.0);
-    for (row, probabilities) in joint.chunks_exact(bins).enumerate() {
-        first[row] = probabilities.iter().sum();
-        for (col, &p) in probabilities.iter().enumerate() {
-            second[col] += p;
+    first.resize(bins, 0_usize);
+    second.resize(bins, 0_usize);
+    // Every partial count is bounded by the original slice length.
+    for (row, counts) in joint.chunks_exact(bins).enumerate() {
+        first[row] = counts.iter().sum();
+        for (col, &count) in counts.iter().enumerate() {
+            second[col] += count;
         }
     }
     Ok(PairEntropies {
-        first: entropy_of_valid_pmf(&first),
-        second: entropy_of_valid_pmf(&second),
-        joint: entropy_of_valid_pmf(&joint),
+        first: entropy_of_counts(&first, a.len()),
+        second: entropy_of_counts(&second, a.len()),
+        joint: entropy_of_counts(&joint, a.len()),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dense_independent_information_at_capacity() {
+        const BINS: u16 = 2048;
+        let bins = usize::from(BINS);
+        let mut a = Vec::with_capacity(bins * bins);
+        let mut b = Vec::with_capacity(bins * bins);
+        for row in 0..BINS {
+            for col in 0..BINS {
+                a.push(f64::from(row));
+                b.push(f64::from(col));
+            }
+        }
+        let result = hard_pair_entropies(&a, &b, bins).expect("valid dense histogram");
+        // 2048 = 2^11; every joint cell contains exactly one observation.
+        let expected = 11.0 * core::f64::consts::LN_2;
+        assert!((result.first - expected).abs() < 1e-12);
+        assert!((result.second - expected).abs() < 1e-12);
+        assert!((result.joint - 2.0 * expected).abs() < 1e-12);
+        assert!((result.first + result.second - result.joint).abs() < 1e-12);
+    }
 }
