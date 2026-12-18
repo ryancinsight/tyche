@@ -103,3 +103,43 @@ fn pair_entropies_share_one_population() {
     assert!(constant.second.abs() < 1e-12);
     assert!((constant.first - constant.joint).abs() < 1e-12);
 }
+
+#[test]
+fn representable_edges_match_linear_scan_across_scales() {
+    for (min, max, bins) in [
+        (-1.0, 1.0, 257_u16),
+        (-12.3, 42.7, 31),
+        (1e16, 1e16 + 4096.0, 127),
+        (-1e-300, 1e-300, 257),
+        (0.0, f64::MIN_POSITIVE, 64),
+    ] {
+        let grid =
+            BinGrid::<DropOutOfRange>::uniform(min, max, usize::from(bins)).expect("valid");
+        let clamp =
+            BinGrid::<ClampOutOfRange>::uniform(min, max, usize::from(bins)).expect("valid");
+        let width = (max - min) / f64::from(bins);
+        for k in 1..bins {
+            let edge = min + width * f64::from(k);
+            for value in [edge.next_down(), edge, edge.next_up()] {
+                if value < min || value > max {
+                    continue;
+                }
+                // Count all interior edges at or below the sample, rather
+                // than estimating an index using the reciprocal.
+                let expected = (1..bins)
+                    .filter(|&j| value >= min + width * f64::from(j))
+                    .count();
+                assert_eq!(grid.index(value), Some(expected));
+                assert_eq!(clamp.index(value), Some(expected));
+            }
+        }
+    }
+}
+
+#[test]
+fn direct_count_entropy_matches_independent_skewed_pmf() {
+    let samples = [0.0_f64, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 2.0];
+    let expected = 0.75 * <f64 as eunomia::FloatElement>::ln(4.0 / 3.0)
+        + 0.25 * <f64 as eunomia::FloatElement>::ln(8.0);
+    assert!((hard_entropy(&[&samples], 1024).expect("valid") - expected).abs() < 1e-12);
+}
