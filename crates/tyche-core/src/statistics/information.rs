@@ -457,13 +457,28 @@ fn entropy_terms(probabilities: impl Iterator<Item = f64>) -> f64 {
 )]
 fn entropy_of_counts(counts: &[usize], total: usize) -> f64 {
     let total = total as f64;
-    entropy_terms(
-        counts
-            .iter()
-            .copied()
-            .filter(|&count| count != 0)
-            .map(|count| count as f64 / total),
-    )
+    let mut singletons = 0_usize;
+    let mut sum = 0.0;
+    let mut correction = 0.0;
+    for &count in counts {
+        match count {
+            0 => {}
+            1 => singletons += 1,
+            _ => {
+                let p = (count as f64 / total).min(1.0);
+                let term = -p * <f64 as eunomia::FloatElement>::ln(p);
+                compensated_add(&mut sum, &mut correction, term);
+            }
+        }
+    }
+    // Each singleton has identical mass. Count its multiplicity exactly
+    // and evaluate the shared logarithm once, even for dense joint grids.
+    if singletons != 0 {
+        let p = 1.0 / total;
+        let term = -(singletons as f64 / total) * <f64 as eunomia::FloatElement>::ln(p);
+        compensated_add(&mut sum, &mut correction, term);
+    }
+    sum
 }
 
 /// Hard-assignment Shannon entropy of one or more channels in nats.
@@ -634,6 +649,18 @@ mod tests {
         }
         assert_eq!(row.iter().sum::<usize>(), first.len());
         assert_eq!(col.iter().sum::<usize>(), first.len());
+    }
+
+    #[test]
+    fn singleton_entropy_with_mixed_occupancy_matches_closed_form() {
+        let mut counts = alloc::vec![1_usize; 1 << 18];
+        counts.extend([0, 1 << 18, 0, 1 << 19]);
+        // Total 2^20: singleton mass 1/4, two other masses 1/4 and 1/2.
+        let expected = 6.0 * core::f64::consts::LN_2;
+        assert!((entropy_of_counts(&counts, 1 << 20) - expected).abs() < 1e-12);
+        counts.reverse();
+        assert!((entropy_of_counts(&counts, 1 << 20) - expected).abs() < 1e-12);
+        assert!(entropy_of_counts(&[0, 1, 0], 1).abs() < f64::EPSILON);
     }
 
     #[test]
