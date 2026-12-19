@@ -86,12 +86,14 @@ jobs:
           done
           git worktree remove --force "$previous"
       - name: Hard histogram provider optimization comparison
-        if: github.event_name == 'pull_request' && (github.head_ref == 'fix/231-specialized-hard-histogram' || github.head_ref == 'fix/231-direct-integer-bin')
+        if: github.event_name == 'pull_request' && (github.head_ref == 'fix/231-specialized-hard-histogram' || github.head_ref == 'fix/231-direct-integer-bin' || github.head_ref == 'fix/dense-singleton-entropy')
         run: |
           set -euo pipefail
           revision=7d81a6a51729f2ea76bc3fe1ecc76726068ad3d2
           if [[ "$GITHUB_HEAD_REF" == 'fix/231-direct-integer-bin' ]]; then
             revision=868a4b49d9e527fea680a0a51fed3597d208c880
+          elif [[ "$GITHUB_HEAD_REF" == 'fix/dense-singleton-entropy' ]]; then
+            revision=6cd87573fbef67ed91eefe16087fc21141c6504c
           fi
           git fetch --no-tags origin "$revision"
           previous="$RUNNER_TEMP/hard-histogram-provider"
