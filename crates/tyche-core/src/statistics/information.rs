@@ -529,8 +529,7 @@ mod tests {
         let constant = [3.0_f32; 512];
         for second in [&y, &constant] {
             let pair = histogram_counts(&[&x, second], 8, 1_usize).expect("pair");
-            let generic =
-                histogram_counts(&[&x, second, &constant], 8, 1_usize).expect("generic");
+            let generic = histogram_counts(&[&x, second, &constant], 8, 1_usize).expect("generic");
             for (count, cells) in pair.iter().zip(generic.chunks_exact(8)) {
                 assert_eq!(cells[0], *count);
                 assert!(cells[1..].iter().all(|&value| value == 0));
