@@ -93,15 +93,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             });
             // The consumer calls hard_entropy, not hard_histogram, for
             // marginal and joint entropy. Measure those exact entry points.
-            let marginal_entropy = measure(|| {
-                hard_entropy(black_box(&channels[..1]), bins).expect("valid")
-            });
+            let marginal_entropy =
+                measure(|| hard_entropy(black_box(&channels[..1]), bins).expect("valid"));
             let joint_entropy =
                 measure(|| hard_entropy(black_box(&channels), bins).expect("valid"));
             let range_scan = measure(|| finite_range(black_box(&first)).expect("finite"));
-            let pmf_entropy = measure(|| {
-                entropy_from_probabilities(black_box(&histogram)).expect("normalized")
-            });
+            let pmf_entropy =
+                measure(|| entropy_from_probabilities(black_box(&histogram)).expect("normalized"));
             for (operation, times) in [
                 ("single", single),
                 ("joint", joint),
