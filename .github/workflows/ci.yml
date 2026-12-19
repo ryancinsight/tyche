@@ -85,13 +85,16 @@ jobs:
             "$RUNNER_TEMP/hard-information-$order-target/release/examples/histogram_throughput"
           done
           git worktree remove --force "$previous"
-      - name: Hard histogram 0.7.1 optimization comparison
-        if: github.event_name == 'pull_request' && github.head_ref == 'fix/231-specialized-hard-histogram'
+      - name: Hard histogram provider optimization comparison
+        if: github.event_name == 'pull_request' && (github.head_ref == 'fix/231-specialized-hard-histogram' || github.head_ref == 'fix/231-direct-integer-bin')
         run: |
           set -euo pipefail
           revision=7d81a6a51729f2ea76bc3fe1ecc76726068ad3d2
+          if [[ "$GITHUB_HEAD_REF" == 'fix/231-direct-integer-bin' ]]; then
+            revision=868a4b49d9e527fea680a0a51fed3597d208c880
+          fi
           git fetch --no-tags origin "$revision"
-          previous="$RUNNER_TEMP/hard-histogram-071"
+          previous="$RUNNER_TEMP/hard-histogram-provider"
           git worktree add --detach "$previous" "$revision"
           cp crates/tyche-core/examples/histogram_throughput.rs "$previous/crates/tyche-core/examples/"
           export CARGO_TARGET_DIR="$RUNNER_TEMP/hard-histogram-candidate-target"

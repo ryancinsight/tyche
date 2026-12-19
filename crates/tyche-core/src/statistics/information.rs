@@ -89,7 +89,189 @@ pub fn hard_histogram<T: Copy + Into<f64>>(
     Ok(probabilities)
 }
 
-fn histogram_counts<T: Copy + Into<f64>, C: Copy + Default + core::ops::AddAssign>(
+// For integer labels spanning 0..bins the equal-width grid maps every
+// label to itself: floor(k * bins / (bins - 1)) = k below the maximum.
+// Prove both endpoints occur on each axis before accepting the counts.
+// Any fractional, nonfinite or shifted observation uses the general path.
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    clippy::float_cmp,
+    reason = "exact integer round trip tests category membership"
+)]
+#[inline]
+fn category(value: f64, bins: usize) -> Option<usize> {
+    let label = value as u32;
+    ((label as usize) < bins && f64::from(label) == value).then_some(label as usize)
+}
+
+fn count_categories<T: Copy + Into<f64>, C: Copy + core::ops::AddAssign>(
+    channels: &[&[T]],
+    bins: usize,
+    counts: &mut [C],
+    one: C,
+) -> Option<bool> {
+    let last = bins - 1;
+    match channels {
+        [values] => {
+            let mut low = false;
+            let mut high = false;
+            for &value in *values {
+                let label = category(value.into(), bins)?;
+                low |= label == 0;
+                high |= label == last;
+                counts[label] += one;
+            }
+            Some(low && high)
+        }
+        [first, second] => {
+            let mut seen = [false; 4];
+            for (&x, &y) in first.iter().zip(second.iter()) {
+                let row = category(x.into(), bins)?;
+                let col = category(y.into(), bins)?;
+                seen[0] |= row == 0;
+                seen[1] |= row == last;
+                seen[2] |= col == 0;
+                seen[3] |= col == last;
+                counts[row * bins + col] += one;
+            }
+            Some(seen.into_iter().all(core::convert::identity))
+        }
+        _ => None,
+    }
+}
+
+// A completed category scan already owns exact counts, even when the
+// observed range did not span the entire category domain. Rebin the
+// occupied categories using the same BinGrid rather than rereading samples.
+fn category_map(min: usize, max: usize, bins: usize) -> Option<Vec<usize>> {
+    let mut map = Vec::new();
+    map.try_reserve_exact(max - min + 1).ok()?;
+    if min == max {
+        map.push(0);
+    } else {
+        let low = f64::from(u32::try_from(min).ok()?);
+        let high = f64::from(u32::try_from(max).ok()?);
+        let grid = BinGrid::<ClampOutOfRange>::uniform(low, high, bins).ok()?;
+        for label in min..=max {
+            map.push(grid.count_index(f64::from(u32::try_from(label).ok()?))?);
+        }
+    }
+    Some(map)
+}
+
+fn rebin_categories<C: Copy + Default + PartialEq + core::ops::AddAssign>(
+    counts: &mut [C],
+    bins: usize,
+    axes: usize,
+) -> Option<()> {
+    let zero = C::default();
+    let mut lo = [bins; 2];
+    let mut hi = [0; 2];
+    for (index, &count) in counts.iter().enumerate() {
+        if count == zero {
+            continue;
+        }
+        let (row, col) = if axes == 1 {
+            (index, 0)
+        } else {
+            (index / bins, index % bins)
+        };
+        lo[0] = lo[0].min(row);
+        hi[0] = hi[0].max(row);
+        lo[1] = lo[1].min(col);
+        hi[1] = hi[1].max(col);
+    }
+    if lo[0] > hi[0] || lo[1] > hi[1] {
+        return None;
+    }
+    let rows = category_map(lo[0], hi[0], bins)?;
+    let cols = category_map(lo[1], hi[1], bins)?;
+    // The observed integer labels occupy a range no wider than bins - 1.
+    // The maps must therefore be strictly increasing. Verify this before
+    // mutating the buffer, falling back to the general estimator otherwise.
+    if rows.windows(2).any(|w| w[0] >= w[1]) || cols.windows(2).any(|w| w[0] >= w[1]) {
+        return None;
+    }
+    let stride = if axes == 1 { 1 } else { bins };
+    // Flattened destinations increase strictly with source indices. If a
+    // destination is another source, its move must be in the same direction.
+    // Move decreasing indices forward and increasing indices backward so
+    // each destination is vacant before it is written. No second dense
+    // histogram is needed; cells outside the observed rectangle are zero.
+    for (row, &mapped_row) in rows.iter().enumerate() {
+        for (col, &mapped_col) in cols.iter().enumerate() {
+            let source = (lo[0] + row) * stride + lo[1] + col;
+            let dest = mapped_row * stride + mapped_col;
+            if dest < source {
+                counts.swap(source, dest);
+            }
+        }
+    }
+    for (row, &mapped_row) in rows.iter().enumerate().rev() {
+        for (col, &mapped_col) in cols.iter().enumerate().rev() {
+            let source = (lo[0] + row) * stride + lo[1] + col;
+            let dest = mapped_row * stride + mapped_col;
+            if dest > source {
+                counts.swap(source, dest);
+            }
+        }
+    }
+    Some(())
+}
+
+fn point_mass_count<T: Copy + Into<f64>, C: Copy + Default + core::ops::AddAssign>(
+    channels: &[&[T]],
+    one: C,
+) -> Option<C> {
+    // A finite point mass has one occupied cell irrespective of its value.
+    // For varying data this check stops at the first unequal observation.
+    if channels.iter().all(|values| {
+        let first = values[0].into();
+        first.is_finite()
+            && values.iter().all(|&sample| {
+                let value = sample.into();
+                (first..=first).contains(&value)
+            })
+    }) {
+        // Form the count in either supported accumulator without narrowing.
+        let mut remaining = channels[0].len();
+        let mut total = C::default();
+        let mut weight = one;
+        while remaining > 0 {
+            if remaining & 1 != 0 {
+                total += weight;
+            }
+            remaining >>= 1;
+            if remaining > 0 {
+                weight += weight;
+            }
+        }
+        return Some(total);
+    }
+    None
+}
+
+// Reject obvious non-category ranges before a speculative scan. This is
+// only a cheap rejection filter: the scan still validates every observation.
+#[inline]
+fn should_scan_categories<T: Copy + Into<f64>>(
+    channels: &[&[T]],
+    bins: usize,
+    len: usize,
+    cells: usize,
+) -> bool {
+    channels.len() <= 2
+        && len >= bins
+        && len >= 256
+        && cells <= len
+        && channels.iter().all(|values| {
+            category(values[0].into(), bins).is_some()
+                && category(values[len - 1].into(), bins).is_some()
+        })
+}
+
+fn histogram_counts<T: Copy + Into<f64>, C: Copy + Default + PartialEq + core::ops::AddAssign>(
     channels: &[&[T]],
     bins: usize,
     one: C,
@@ -106,14 +288,33 @@ fn histogram_counts<T: Copy + Into<f64>, C: Copy + Default + core::ops::AddAssig
             .filter(|&count| count <= MAX_HISTOGRAM_CELLS)
             .ok_or(InformationError::TooManyCells)
     })?;
+    if channels.iter().any(|values| values.len() != len) {
+        return Err(InformationError::LengthMismatch);
+    }
+    let mut counts = Vec::new();
+    counts
+        .try_reserve_exact(cells)
+        .map_err(|_| InformationError::AllocationFailed)?;
+    counts.resize(cells, C::default());
+    if let Some(total) = point_mass_count(channels, one) {
+        counts[0] = total;
+        return Ok(counts);
+    }
+    if should_scan_categories(channels, bins, len, cells) {
+        match count_categories(channels, bins, &mut counts, one) {
+            Some(true) => return Ok(counts),
+            Some(false) if rebin_categories(&mut counts, bins, channels.len()).is_some() => {
+                return Ok(counts);
+            }
+            _ => {}
+        }
+        counts.fill(C::default());
+    }
     let mut grids = Vec::new();
     grids
         .try_reserve_exact(channels.len())
         .map_err(|_| InformationError::AllocationFailed)?;
     for (channel, values) in channels.iter().enumerate() {
-        if values.len() != len {
-            return Err(InformationError::LengthMismatch);
-        }
         let mut min = f64::INFINITY;
         let mut max = f64::NEG_INFINITY;
         for (index, &sample) in values.iter().enumerate() {
@@ -142,11 +343,6 @@ fn histogram_counts<T: Copy + Into<f64>, C: Copy + Default + core::ops::AddAssig
         grids.push(grid);
     }
 
-    let mut counts = Vec::new();
-    counts
-        .try_reserve_exact(cells)
-        .map_err(|_| InformationError::AllocationFailed)?;
-    counts.resize(cells, C::default());
     // Keep the common one- and two-channel paths free of dynamic channel
     // iteration. All paths still use the same checked edge classifier.
     match (channels, grids.as_slice()) {
@@ -190,7 +386,7 @@ fn checked_bin(
     channel: usize,
     index: usize,
 ) -> Result<usize, InformationError> {
-    grid.index(value)
+    grid.count_index(value)
         .ok_or(InformationError::NonFinite { channel, index })
 }
 
@@ -330,6 +526,88 @@ pub fn hard_pair_entropies<T: Copy + Into<f64>>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn category_scan_requires_endpoints_and_discards_partial_counts() {
+        let constant = [-3.5_f32; 513];
+        let point = histogram_counts(&[&constant], 4, 1_usize).expect("point mass");
+        assert_eq!(point, [513, 0, 0, 0]);
+        assert!(hard_entropy(&[&[f32::INFINITY; 513]], 4).is_err());
+        let mut x = [0.0_f32; 512];
+        x[511] = 3.0;
+        let mut y = [1.0_f32; 512];
+        y[0] = 0.0;
+        y[511] = 3.0;
+        let pair = histogram_counts(&[&x, &y], 4, 1_usize).expect("valid pair");
+        assert_eq!((pair[0], pair[1], pair[15]), (1, 510, 1));
+        x[511] = 2.0;
+        let shifted = histogram_counts(&[&x], 4, 1_usize).expect("reduced range");
+        assert_eq!(shifted, [511, 0, 0, 1]);
+        x[510] = 0.75;
+        let mixed = histogram_counts(&[&x], 4, 1_usize).expect("fractional");
+        assert_eq!(mixed, [510, 1, 0, 1]);
+        x[511] = f32::NAN;
+        assert!(hard_entropy(&[&x], 4).is_err());
+    }
+
+    #[test]
+    fn category_rebin_matches_general_grid_for_reduced_and_constant_axes() {
+        let mut x = [0.0_f32; 512];
+        let mut y = [0.0_f32; 512];
+        for (i, (left, right)) in x.iter_mut().zip(&mut y).enumerate() {
+            *left = f32::from(u16::try_from(i % 3 + 2).expect("label"));
+            *right = f32::from(u16::try_from(i % 2 + 3).expect("label"));
+        }
+        let constant = [3.0_f32; 512];
+        for second in [&y, &constant] {
+            let pair = histogram_counts(&[&x, second], 8, 1_usize).expect("pair");
+            let generic = histogram_counts(&[&x, second, &constant], 8, 1_usize).expect("generic");
+            for (count, cells) in pair.iter().zip(generic.chunks_exact(8)) {
+                assert_eq!(cells[0], *count);
+                assert!(cells[1..].iter().all(|&value| value == 0));
+            }
+            assert_eq!(pair.iter().sum::<usize>(), x.len());
+        }
+        let single = histogram_counts(&[&x], 8, 1_usize).expect("single");
+        assert_eq!(single, [171, 0, 0, 0, 171, 0, 0, 170]);
+    }
+
+    #[test]
+    fn in_place_rebin_matches_independent_scatter_for_all_small_ranges() {
+        for bins in 2_usize..=9 {
+            for xlo in 0..bins {
+                for xhi in xlo..bins {
+                    for ylo in 0..bins {
+                        for yhi in ylo..bins {
+                            let rows = category_map(xlo, xhi, bins).expect("rows");
+                            let cols = category_map(ylo, yhi, bins).expect("cols");
+                            let mut counts = alloc::vec![0_usize; bins * bins];
+                            let mut expected = counts.clone();
+                            for (row, &mapped_row) in rows.iter().enumerate() {
+                                for (col, &mapped_col) in cols.iter().enumerate() {
+                                    let source = (xlo + row) * bins + ylo + col;
+                                    let weight = source + 1;
+                                    counts[source] = weight;
+                                    expected[mapped_row * bins + mapped_col] += weight;
+                                }
+                            }
+                            assert_eq!(rebin_categories(&mut counts, bins, 2), Some(()));
+                            assert_eq!(counts, expected);
+                        }
+                    }
+                    let map = category_map(xlo, xhi, bins).expect("map");
+                    let mut counts = alloc::vec![0_usize; bins];
+                    let mut expected = counts.clone();
+                    for (i, &dest) in map.iter().enumerate() {
+                        counts[xlo + i] = i + 1;
+                        expected[dest] += i + 1;
+                    }
+                    assert_eq!(rebin_categories(&mut counts, bins, 1), Some(()));
+                    assert_eq!(counts, expected);
+                }
+            }
+        }
+    }
 
     #[test]
     fn specialized_counts_match_independent_edges_and_generic_layout() {

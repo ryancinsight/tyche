@@ -42,9 +42,14 @@ jobs:
           git rev-parse HEAD
           python3 scripts/qualification/test_registry_receipt.py -v
           rustc -Vv
+          # Regenerate the workspace lock with actual Cargo before packaging.
+          cargo check -p tyche-core --no-default-features
+          git diff -- Cargo.lock
+          git hash-object Cargo.lock
+          git diff --exit-code -- Cargo.lock
           cargo package --locked -p tyche-core
           cargo publish --dry-run --locked -p tyche-core
-          archive="$PWD/target/package/tyche-core-0.7.2.crate"
+          archive="$PWD/target/package/tyche-core-0.7.3.crate"
           sha256sum "$archive"
           checkout="$PWD"
           scratch="$(mktemp -d)"
@@ -57,7 +62,7 @@ jobs:
           version = "0.0.0"
           edition = "2024"
           [dependencies]
-          tyche-core = { path = "../tyche-core-0.7.2", version = "=0.7.2", default-features = false }
+          tyche-core = { path = "../tyche-core-0.7.3", version = "=0.7.3", default-features = false }
           TOML
           cp "$checkout/tests/consumer/release_reference.rs" consumer/src/main.rs
           cd consumer

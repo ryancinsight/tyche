@@ -207,56 +207,69 @@ impl<O: OutOfRange> BinGrid<O> {
             return None;
         }
         let inside = (self.min..=self.upper).contains(&value);
-        let delta = value - self.min;
-        let raw = if self.inverse_width.is_finite() {
-            delta * self.inverse_width
-        } else {
-            delta / self.width
-        };
+        let raw = self.raw_position(value);
         let last = self.bins - 1;
         if !inside || last == 0 {
             return O::bin(raw, inside, last);
         }
-        // Division may round an observation immediately below an edge onto
-        // that edge (especially after subtracting a negative origin). Check
-        // the actual representable edges before accepting the candidate.
         let index = (raw as usize).min(last);
+        let corrected = self.corrected_index(value, index);
+        // Preserve the public policy contract, including fractional raw
+        // positions when the estimate does not need edge correction.
+        let position = if corrected == index {
+            raw
+        } else {
+            corrected as f64
+        };
+        O::bin(position, true, last)
+    }
+
+    #[inline]
+    fn raw_position(&self, value: f64) -> f64 {
+        let delta = value - self.min;
+        if self.inverse_width.is_finite() {
+            delta * self.inverse_width
+        } else {
+            delta / self.width
+        }
+    }
+
+    #[inline]
+    #[expect(clippy::cast_precision_loss, reason = "grid edges use binary64")]
+    fn corrected_index(&self, value: f64, index: usize) -> usize {
+        let last = self.bins - 1;
+        // Check the representable edges, including cancellation near zero.
         let edge = |k: usize| self.min + self.width * k as f64;
         if index > 0 && value < edge(index) {
-            // Reciprocal rounding normally moves the estimate by one bin.
-            // Keep the full search for ranges with larger cancellation error.
             if index == 1 || value >= edge(index - 1) {
-                return O::bin((index - 1) as f64, true, last);
+                return index - 1;
             }
-            let mut lo = 0;
-            let mut hi = index;
-            while hi - lo > 1 {
-                let mid = lo + (hi - lo) / 2;
-                if value < edge(mid) {
-                    hi = mid;
-                } else {
-                    lo = mid;
-                }
-            }
-            return O::bin(lo as f64, true, last);
+            return self.search_edges(value, 0, index);
         }
         if index < last && value >= edge(index + 1) {
             if index + 1 == last || value < edge(index + 2) {
-                return O::bin((index + 1) as f64, true, last);
+                return index + 1;
             }
-            let mut lo = index + 1;
-            let mut hi = self.bins;
-            while hi - lo > 1 {
-                let mid = lo + (hi - lo) / 2;
-                if value < edge(mid) {
-                    hi = mid;
-                } else {
-                    lo = mid;
-                }
-            }
-            return O::bin(lo as f64, true, last);
+            return self.search_edges(value, index + 1, self.bins);
         }
-        O::bin(raw, true, last)
+        index
+    }
+
+    // Large reciprocal-rounding errors are exceptional. Keep the identical
+    // representable-edge search out of the hot classification loop.
+    #[cold]
+    #[inline(never)]
+    #[expect(clippy::cast_precision_loss, reason = "grid edges use binary64")]
+    fn search_edges(&self, value: f64, mut lo: usize, mut hi: usize) -> usize {
+        while hi - lo > 1 {
+            let mid = lo + (hi - lo) / 2;
+            if value < self.min + self.width * mid as f64 {
+                hi = mid;
+            } else {
+                lo = mid;
+            }
+        }
+        lo
     }
 
     /// Add one to `counts[index(v)]` for every binned sample.
@@ -286,5 +299,25 @@ impl<O: OutOfRange> BinGrid<O> {
         let mut counts = vec![C::default(); self.bins];
         self.accumulate(samples, &mut counts);
         counts
+    }
+}
+
+impl BinGrid<ClampOutOfRange> {
+    /// Integer count index with the same edge correction as the public policy.
+    /// The common in-range case avoids converting a corrected index back to
+    /// binary64 and dispatching through the policy. Out-of-range or nonfinite
+    /// inputs retain the public behavior, even for custom sample conversions.
+    #[inline]
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "in-range position is saturated and bounded by the grid"
+    )]
+    pub(crate) fn count_index(&self, value: f64) -> Option<usize> {
+        if !(self.min..=self.upper).contains(&value) {
+            return self.index(value);
+        }
+        let index = (self.raw_position(value) as usize).min(self.bins - 1);
+        Some(self.corrected_index(value, index))
     }
 }
