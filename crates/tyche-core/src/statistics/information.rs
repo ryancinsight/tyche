@@ -190,9 +190,7 @@ fn rebin_categories<C: Copy + Default + PartialEq + core::ops::AddAssign>(
     // The observed integer labels occupy a range no wider than bins - 1.
     // The maps must therefore be strictly increasing. Verify this before
     // mutating the buffer, falling back to the general estimator otherwise.
-    if rows.windows(2).any(|w| w[0] >= w[1])
-        || cols.windows(2).any(|w| w[0] >= w[1])
-    {
+    if rows.windows(2).any(|w| w[0] >= w[1]) || cols.windows(2).any(|w| w[0] >= w[1]) {
         return None;
     }
     let stride = if axes == 1 { 1 } else { bins };
