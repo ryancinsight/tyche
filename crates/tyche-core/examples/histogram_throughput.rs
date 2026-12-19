@@ -71,9 +71,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     "constant" => (x, 0),
                     "ritk_independent" => (row, col),
                     "ritk_correlated" => (row, row),
-                    "ritk_constant" => (0, 0),
                     "ritk_skewed" if i.is_multiple_of(8) || i < categories => (row, col),
-                    "ritk_skewed" => (0, 0),
+                    "ritk_constant" | "ritk_skewed" => (0, 0),
                     _ => (x / 4 + y / 8, y / 2 + x / 8),
                 };
                 first.push(f32::from(x));
