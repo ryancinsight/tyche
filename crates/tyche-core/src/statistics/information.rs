@@ -141,6 +141,70 @@ fn count_categories<T: Copy + Into<f64>, C: Copy + core::ops::AddAssign>(
     }
 }
 
+// A completed category scan already owns exact counts, even when the
+// observed range did not span the entire category domain. Rebin the
+// occupied categories using the same BinGrid rather than rereading samples.
+fn category_map(min: usize, max: usize, bins: usize) -> Option<Vec<usize>> {
+    let mut map = Vec::new();
+    map.try_reserve_exact(max - min + 1).ok()?;
+    if min == max {
+        map.push(0);
+    } else {
+        let low = f64::from(u32::try_from(min).ok()?);
+        let high = f64::from(u32::try_from(max).ok()?);
+        let grid = BinGrid::<ClampOutOfRange>::uniform(low, high, bins).ok()?;
+        for label in min..=max {
+            map.push(grid.count_index(f64::from(u32::try_from(label).ok()?))?);
+        }
+    }
+    Some(map)
+}
+
+fn rebin_categories<C: Copy + Default + PartialEq + core::ops::AddAssign>(
+    counts: &[C],
+    bins: usize,
+    axes: usize,
+) -> Option<Vec<C>> {
+    let zero = C::default();
+    let mut lo = [bins; 2];
+    let mut hi = [0; 2];
+    for (index, &count) in counts.iter().enumerate() {
+        if count == zero {
+            continue;
+        }
+        let (row, col) = if axes == 1 {
+            (index, 0)
+        } else {
+            (index / bins, index % bins)
+        };
+        lo[0] = lo[0].min(row);
+        hi[0] = hi[0].max(row);
+        lo[1] = lo[1].min(col);
+        hi[1] = hi[1].max(col);
+    }
+    if lo[0] > hi[0] || lo[1] > hi[1] {
+        return None;
+    }
+    let rows = category_map(lo[0], hi[0], bins)?;
+    let cols = category_map(lo[1], hi[1], bins)?;
+    let mut result = Vec::new();
+    result.try_reserve_exact(counts.len()).ok()?;
+    result.resize(counts.len(), zero);
+    if axes == 1 {
+        for (row, &mapped) in rows.iter().enumerate() {
+            result[mapped] += counts[lo[0] + row];
+        }
+    } else {
+        for (row, &mapped_row) in rows.iter().enumerate() {
+            let offset = (lo[0] + row) * bins + lo[1];
+            for (col, &mapped_col) in cols.iter().enumerate() {
+                result[mapped_row * bins + mapped_col] += counts[offset + col];
+            }
+        }
+    }
+    Some(result)
+}
+
 fn point_mass_count<T: Copy + Into<f64>, C: Copy + Default + core::ops::AddAssign>(
     channels: &[&[T]],
     one: C,
@@ -173,7 +237,7 @@ fn point_mass_count<T: Copy + Into<f64>, C: Copy + Default + core::ops::AddAssig
     None
 }
 
-fn histogram_counts<T: Copy + Into<f64>, C: Copy + Default + core::ops::AddAssign>(
+fn histogram_counts<T: Copy + Into<f64>, C: Copy + Default + PartialEq + core::ops::AddAssign>(
     channels: &[&[T]],
     bins: usize,
     one: C,
@@ -203,8 +267,14 @@ fn histogram_counts<T: Copy + Into<f64>, C: Copy + Default + core::ops::AddAssig
         return Ok(counts);
     }
     if channels.len() <= 2 && len >= bins && len >= 256 && cells <= len {
-        if count_categories(channels, bins, &mut counts, one) == Some(true) {
-            return Ok(counts);
+        match count_categories(channels, bins, &mut counts, one) {
+            Some(true) => return Ok(counts),
+            Some(false) => {
+                if let Some(rebinned) = rebin_categories(&counts, bins, channels.len()) {
+                    return Ok(rebinned);
+                }
+            }
+            None => {}
         }
         counts.fill(C::default());
     }
@@ -446,6 +516,29 @@ mod tests {
         assert_eq!(mixed, [510, 1, 0, 1]);
         x[511] = f32::NAN;
         assert!(hard_entropy(&[&x], 4).is_err());
+    }
+
+    #[test]
+    fn category_rebin_matches_general_grid_for_reduced_and_constant_axes() {
+        let mut x = [0.0_f32; 512];
+        let mut y = [0.0_f32; 512];
+        for (i, (left, right)) in x.iter_mut().zip(&mut y).enumerate() {
+            *left = f32::from(u16::try_from(i % 3 + 2).expect("label"));
+            *right = f32::from(u16::try_from(i % 2 + 3).expect("label"));
+        }
+        let constant = [3.0_f32; 512];
+        for second in [&y, &constant] {
+            let pair = histogram_counts(&[&x, second], 8, 1_usize).expect("pair");
+            let generic =
+                histogram_counts(&[&x, second, &constant], 8, 1_usize).expect("generic");
+            for (count, cells) in pair.iter().zip(generic.chunks_exact(8)) {
+                assert_eq!(cells[0], *count);
+                assert!(cells[1..].iter().all(|&value| value == 0));
+            }
+            assert_eq!(pair.iter().sum::<usize>(), x.len());
+        }
+        let single = histogram_counts(&[&x], 8, 1_usize).expect("single");
+        assert_eq!(single, [171, 0, 0, 0, 171, 0, 0, 170]);
     }
 
     #[test]
