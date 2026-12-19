@@ -252,6 +252,25 @@ fn point_mass_count<T: Copy + Into<f64>, C: Copy + Default + core::ops::AddAssig
     None
 }
 
+// Reject obvious non-category ranges before a speculative scan. This is
+// only a cheap rejection filter: the scan still validates every observation.
+#[inline]
+fn should_scan_categories<T: Copy + Into<f64>>(
+    channels: &[&[T]],
+    bins: usize,
+    len: usize,
+    cells: usize,
+) -> bool {
+    channels.len() <= 2
+        && len >= bins
+        && len >= 256
+        && cells <= len
+        && channels.iter().all(|values| {
+            category(values[0].into(), bins).is_some()
+                && category(values[len - 1].into(), bins).is_some()
+        })
+}
+
 fn histogram_counts<T: Copy + Into<f64>, C: Copy + Default + PartialEq + core::ops::AddAssign>(
     channels: &[&[T]],
     bins: usize,
@@ -281,18 +300,7 @@ fn histogram_counts<T: Copy + Into<f64>, C: Copy + Default + PartialEq + core::o
         counts[0] = total;
         return Ok(counts);
     }
-    // Reject obvious non-category ranges before allocating work to a
-    // speculative scan. This is only a cheap rejection filter: the scan
-    // still validates every observation before accepting any counts.
-    if channels.len() <= 2
-        && len >= bins
-        && len >= 256
-        && cells <= len
-        && channels.iter().all(|values| {
-            category(values[0].into(), bins).is_some()
-                && category(values[len - 1].into(), bins).is_some()
-        })
-    {
+    if should_scan_categories(channels, bins, len, cells) {
         match count_categories(channels, bins, &mut counts, one) {
             Some(true) => return Ok(counts),
             Some(false) if rebin_categories(&mut counts, bins, channels.len()).is_some() => {
