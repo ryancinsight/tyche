@@ -161,10 +161,10 @@ fn category_map(min: usize, max: usize, bins: usize) -> Option<Vec<usize>> {
 }
 
 fn rebin_categories<C: Copy + Default + PartialEq + core::ops::AddAssign>(
-    counts: &[C],
+    counts: &mut [C],
     bins: usize,
     axes: usize,
-) -> Option<Vec<C>> {
+) -> Option<()> {
     let zero = C::default();
     let mut lo = [bins; 2];
     let mut hi = [0; 2];
@@ -187,22 +187,39 @@ fn rebin_categories<C: Copy + Default + PartialEq + core::ops::AddAssign>(
     }
     let rows = category_map(lo[0], hi[0], bins)?;
     let cols = category_map(lo[1], hi[1], bins)?;
-    let mut result = Vec::new();
-    result.try_reserve_exact(counts.len()).ok()?;
-    result.resize(counts.len(), zero);
-    if axes == 1 {
-        for (row, &mapped) in rows.iter().enumerate() {
-            result[mapped] += counts[lo[0] + row];
-        }
-    } else {
-        for (row, &mapped_row) in rows.iter().enumerate() {
-            let offset = (lo[0] + row) * bins + lo[1];
-            for (col, &mapped_col) in cols.iter().enumerate() {
-                result[mapped_row * bins + mapped_col] += counts[offset + col];
+    // The observed integer labels occupy a range no wider than bins - 1.
+    // The maps must therefore be strictly increasing. Verify this before
+    // mutating the buffer, falling back to the general estimator otherwise.
+    if rows.windows(2).any(|w| w[0] >= w[1])
+        || cols.windows(2).any(|w| w[0] >= w[1])
+    {
+        return None;
+    }
+    let stride = if axes == 1 { 1 } else { bins };
+    // Flattened destinations increase strictly with source indices. If a
+    // destination is another source, its move must be in the same direction.
+    // Move decreasing indices forward and increasing indices backward so
+    // each destination is vacant before it is written. No second dense
+    // histogram is needed; cells outside the observed rectangle are zero.
+    for (row, &mapped_row) in rows.iter().enumerate() {
+        for (col, &mapped_col) in cols.iter().enumerate() {
+            let source = (lo[0] + row) * stride + lo[1] + col;
+            let dest = mapped_row * stride + mapped_col;
+            if dest < source {
+                counts.swap(source, dest);
             }
         }
     }
-    Some(result)
+    for (row, &mapped_row) in rows.iter().enumerate().rev() {
+        for (col, &mapped_col) in cols.iter().enumerate().rev() {
+            let source = (lo[0] + row) * stride + lo[1] + col;
+            let dest = mapped_row * stride + mapped_col;
+            if dest > source {
+                counts.swap(source, dest);
+            }
+        }
+    }
+    Some(())
 }
 
 fn point_mass_count<T: Copy + Into<f64>, C: Copy + Default + core::ops::AddAssign>(
@@ -270,8 +287,8 @@ fn histogram_counts<T: Copy + Into<f64>, C: Copy + Default + PartialEq + core::o
         match count_categories(channels, bins, &mut counts, one) {
             Some(true) => return Ok(counts),
             Some(false) => {
-                if let Some(rebinned) = rebin_categories(&counts, bins, channels.len()) {
-                    return Ok(rebinned);
+                if rebin_categories(&mut counts, bins, channels.len()).is_some() {
+                    return Ok(counts);
                 }
             }
             None => {}
@@ -538,6 +555,43 @@ mod tests {
         }
         let single = histogram_counts(&[&x], 8, 1_usize).expect("single");
         assert_eq!(single, [171, 0, 0, 0, 171, 0, 0, 170]);
+    }
+
+    #[test]
+    fn in_place_rebin_matches_independent_scatter_for_all_small_ranges() {
+        for bins in 2_usize..=9 {
+            for xlo in 0..bins {
+                for xhi in xlo..bins {
+                    for ylo in 0..bins {
+                        for yhi in ylo..bins {
+                            let rows = category_map(xlo, xhi, bins).expect("rows");
+                            let cols = category_map(ylo, yhi, bins).expect("cols");
+                            let mut counts = alloc::vec![0_usize; bins * bins];
+                            let mut expected = counts.clone();
+                            for (row, &mapped_row) in rows.iter().enumerate() {
+                                for (col, &mapped_col) in cols.iter().enumerate() {
+                                    let source = (xlo + row) * bins + ylo + col;
+                                    let weight = source + 1;
+                                    counts[source] = weight;
+                                    expected[mapped_row * bins + mapped_col] += weight;
+                                }
+                            }
+                            assert_eq!(rebin_categories(&mut counts, bins, 2), Some(()));
+                            assert_eq!(counts, expected);
+                        }
+                    }
+                    let map = category_map(xlo, xhi, bins).expect("map");
+                    let mut counts = alloc::vec![0_usize; bins];
+                    let mut expected = counts.clone();
+                    for (i, &dest) in map.iter().enumerate() {
+                        counts[xlo + i] = i + 1;
+                        expected[dest] += i + 1;
+                    }
+                    assert_eq!(rebin_categories(&mut counts, bins, 1), Some(()));
+                    assert_eq!(counts, expected);
+                }
+            }
+        }
     }
 
     #[test]
