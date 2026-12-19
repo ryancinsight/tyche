@@ -8,7 +8,7 @@ use super::estimator::OnlineEstimator;
 use super::private::Sealed;
 use super::report::MorrisReport;
 use crate::statistics::mean::CheckedMean;
-use crate::statistics::{CheckedMoments, CovarianceError, InsufficientSamples, PopulationVariance};
+use crate::statistics::{CheckedMoments, CovarianceError, InsufficientSamples, SampleVariance};
 
 /// Morris trajectory elementary-effect batch.
 ///
@@ -168,7 +168,7 @@ impl core::error::Error for ElementaryEffectsError {}
 /// mean `mu`, the mean absolute `mu_star`, and the standard deviation
 /// `sigma` of each parameter's effects: `mu_star` ranks influence, while a
 /// large `sigma` marks nonlinear or interaction-driven parameters.
-/// `sigma` uses the population denominator (the existing screening policy).
+/// `sigma` is the sample standard deviation (denominator `n - 1`).
 /// Signed effects reuse checked translated moments; absolute effects reuse the
 /// mean-only kernel, without requiring representable raw sums or squares.
 #[must_use]
@@ -290,9 +290,12 @@ impl<T: RealField, const PARAMETERS: usize, const OUTPUTS: usize>
                     // empty accumulator can fail these mean queries.
                     *mu = moments.mean().unwrap_or(T::ZERO);
                     *mu_star = absolute_mean.mean().unwrap_or(T::ZERO);
-                    *sigma = moments
-                        .standard_deviation::<PopulationVariance>()
-                        .expect("accepted finite nonnegative sum and positive count");
+                    // Preserve the zero placeholder for direct, unchecked finish.
+                    if self.count >= Self::MINIMUM_SAMPLES {
+                        *sigma = moments
+                            .standard_deviation::<SampleVariance>()
+                            .expect("accepted finite nonnegative sum and at least two effects");
+                    }
                 }
             }
         }
