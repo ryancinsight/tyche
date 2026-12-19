@@ -284,12 +284,10 @@ fn histogram_counts<T: Copy + Into<f64>, C: Copy + Default + PartialEq + core::o
     if channels.len() <= 2 && len >= bins && len >= 256 && cells <= len {
         match count_categories(channels, bins, &mut counts, one) {
             Some(true) => return Ok(counts),
-            Some(false) => {
-                if rebin_categories(&mut counts, bins, channels.len()).is_some() {
-                    return Ok(counts);
-                }
+            Some(false) if rebin_categories(&mut counts, bins, channels.len()).is_some() => {
+                return Ok(counts);
             }
-            None => {}
+            _ => {}
         }
         counts.fill(C::default());
     }
