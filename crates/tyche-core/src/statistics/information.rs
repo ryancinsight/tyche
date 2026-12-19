@@ -89,6 +89,58 @@ pub fn hard_histogram<T: Copy + Into<f64>>(
     Ok(probabilities)
 }
 
+// For integer labels spanning 0..bins the equal-width grid maps every
+// label to itself: floor(k * bins / (bins - 1)) = k below the maximum.
+// Prove both endpoints occur on each axis before accepting the counts.
+// Any fractional, nonfinite or shifted observation uses the general path.
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    clippy::float_cmp,
+    reason = "exact integer round trip tests category membership"
+)]
+#[inline]
+fn category(value: f64, bins: usize) -> Option<usize> {
+    let label = value as u32;
+    ((label as usize) < bins && f64::from(label) == value).then_some(label as usize)
+}
+
+fn count_categories<T: Copy + Into<f64>, C: Copy + core::ops::AddAssign>(
+    channels: &[&[T]],
+    bins: usize,
+    counts: &mut [C],
+    one: C,
+) -> Option<bool> {
+    let last = bins - 1;
+    match channels {
+        [values] => {
+            let mut low = false;
+            let mut high = false;
+            for &value in *values {
+                let label = category(value.into(), bins)?;
+                low |= label == 0;
+                high |= label == last;
+                counts[label] += one;
+            }
+            Some(low && high)
+        }
+        [first, second] => {
+            let mut seen = [false; 4];
+            for (&x, &y) in first.iter().zip(second.iter()) {
+                let row = category(x.into(), bins)?;
+                let col = category(y.into(), bins)?;
+                seen[0] |= row == 0;
+                seen[1] |= row == last;
+                seen[2] |= col == 0;
+                seen[3] |= col == last;
+                counts[row * bins + col] += one;
+            }
+            Some(seen.into_iter().all(core::convert::identity))
+        }
+        _ => None,
+    }
+}
+
 fn histogram_counts<T: Copy + Into<f64>, C: Copy + Default + core::ops::AddAssign>(
     channels: &[&[T]],
     bins: usize,
@@ -106,14 +158,25 @@ fn histogram_counts<T: Copy + Into<f64>, C: Copy + Default + core::ops::AddAssig
             .filter(|&count| count <= MAX_HISTOGRAM_CELLS)
             .ok_or(InformationError::TooManyCells)
     })?;
+    if channels.iter().any(|values| values.len() != len) {
+        return Err(InformationError::LengthMismatch);
+    }
+    let mut counts = Vec::new();
+    counts
+        .try_reserve_exact(cells)
+        .map_err(|_| InformationError::AllocationFailed)?;
+    counts.resize(cells, C::default());
+    if channels.len() <= 2 && len >= bins && len >= 256 && cells <= len {
+        if count_categories(channels, bins, &mut counts, one) == Some(true) {
+            return Ok(counts);
+        }
+        counts.fill(C::default());
+    }
     let mut grids = Vec::new();
     grids
         .try_reserve_exact(channels.len())
         .map_err(|_| InformationError::AllocationFailed)?;
     for (channel, values) in channels.iter().enumerate() {
-        if values.len() != len {
-            return Err(InformationError::LengthMismatch);
-        }
         let mut min = f64::INFINITY;
         let mut max = f64::NEG_INFINITY;
         for (index, &sample) in values.iter().enumerate() {
@@ -142,11 +205,6 @@ fn histogram_counts<T: Copy + Into<f64>, C: Copy + Default + core::ops::AddAssig
         grids.push(grid);
     }
 
-    let mut counts = Vec::new();
-    counts
-        .try_reserve_exact(cells)
-        .map_err(|_| InformationError::AllocationFailed)?;
-    counts.resize(cells, C::default());
     // Keep the common one- and two-channel paths free of dynamic channel
     // iteration. All paths still use the same checked edge classifier.
     match (channels, grids.as_slice()) {
@@ -330,6 +388,25 @@ pub fn hard_pair_entropies<T: Copy + Into<f64>>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn category_scan_requires_endpoints_and_discards_partial_counts() {
+        let mut x = [0.0_f32; 512];
+        x[511] = 3.0;
+        let mut y = [1.0_f32; 512];
+        y[0] = 0.0;
+        y[511] = 3.0;
+        let pair = histogram_counts(&[&x, &y], 4, 1_usize).expect("valid pair");
+        assert_eq!((pair[0], pair[1], pair[15]), (1, 510, 1));
+        x[511] = 2.0;
+        let shifted = histogram_counts(&[&x], 4, 1_usize).expect("reduced range");
+        assert_eq!(shifted, [511, 0, 0, 1]);
+        x[510] = 0.75;
+        let mixed = histogram_counts(&[&x], 4, 1_usize).expect("fractional");
+        assert_eq!(mixed, [510, 1, 0, 1]);
+        x[511] = f32::NAN;
+        assert!(hard_entropy(&[&x], 4).is_err());
+    }
 
     #[test]
     fn specialized_counts_match_independent_edges_and_generic_layout() {
