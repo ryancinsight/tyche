@@ -141,6 +141,38 @@ fn count_categories<T: Copy + Into<f64>, C: Copy + core::ops::AddAssign>(
     }
 }
 
+fn point_mass_count<T: Copy + Into<f64>, C: Copy + Default + core::ops::AddAssign>(
+    channels: &[&[T]],
+    one: C,
+) -> Option<C> {
+    // A finite point mass has one occupied cell irrespective of its value.
+    // For varying data this check stops at the first unequal observation.
+    if channels.iter().all(|values| {
+        let first = values[0].into();
+        first.is_finite()
+            && values.iter().all(|&sample| {
+                let value = sample.into();
+                (first..=first).contains(&value)
+            })
+    }) {
+        // Form the count in either supported accumulator without narrowing.
+        let mut remaining = channels[0].len();
+        let mut total = C::default();
+        let mut weight = one;
+        while remaining > 0 {
+            if remaining & 1 != 0 {
+                total += weight;
+            }
+            remaining >>= 1;
+            if remaining > 0 {
+                weight += weight;
+            }
+        }
+        return Some(total);
+    }
+    None
+}
+
 fn histogram_counts<T: Copy + Into<f64>, C: Copy + Default + core::ops::AddAssign>(
     channels: &[&[T]],
     bins: usize,
@@ -166,6 +198,10 @@ fn histogram_counts<T: Copy + Into<f64>, C: Copy + Default + core::ops::AddAssig
         .try_reserve_exact(cells)
         .map_err(|_| InformationError::AllocationFailed)?;
     counts.resize(cells, C::default());
+    if let Some(total) = point_mass_count(channels, one) {
+        counts[0] = total;
+        return Ok(counts);
+    }
     if channels.len() <= 2 && len >= bins && len >= 256 && cells <= len {
         if count_categories(channels, bins, &mut counts, one) == Some(true) {
             return Ok(counts);
@@ -391,6 +427,10 @@ mod tests {
 
     #[test]
     fn category_scan_requires_endpoints_and_discards_partial_counts() {
+        let constant = [-3.5_f32; 513];
+        let point = histogram_counts(&[&constant], 4, 1_usize).expect("point mass");
+        assert_eq!(point, [513, 0, 0, 0]);
+        assert!(hard_entropy(&[&[f32::INFINITY; 513]], 4).is_err());
         let mut x = [0.0_f32; 512];
         x[511] = 3.0;
         let mut y = [1.0_f32; 512];
