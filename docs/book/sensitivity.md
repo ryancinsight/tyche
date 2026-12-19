@@ -65,7 +65,7 @@ standard deviation `sigma`. `mu_star` ranks influence; a large `sigma` relative
 to `mu_star` marks a parameter whose effect is nonlinear or interaction-driven.
 The default single-output form uses `update`; multi-output studies use
 `update_outputs`. Two effects per parameter are required so `sigma` is defined.
-The population denominator is retained. Signed effects share checked translated
+The sample denominator is `n - 1`, matching SALib. Signed effects share checked translated
 moments; absolute effects share the checked mean-only kernel. Invalid rows
 return `CovarianceError` without changing any output. Native scalar centered
 sum range remains a limit, even where a normalized standard deviation fits.

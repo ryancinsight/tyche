@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Correct Morris screening's `sigma` to use the sample denominator `n - 1`
+  (#219), matching SALib. For the same nonconstant effects, `sigma` increases
+  by a factor of `sqrt(n / (n - 1))`; recalibrate thresholds based on the
+  old population statistic. `mu`, `mu_star`, and Saltelli are unchanged.
+
 ## tyche-core 0.7.2
 
 - Specialize single and bivariate hard histogram traversal, including
