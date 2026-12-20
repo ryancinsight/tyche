@@ -37,7 +37,7 @@ jobs:
           edition = "2024"
           rust-version = "1.95"
           [dependencies]
-          eunomia = { version = "=0.13.0", default-features = false }
+          eunomia = { version = "=0.13.6", default-features = false }
           TOML
           export CARGO_HOME="$scratch/cargo-home"
           export CARGO_TARGET_DIR="$scratch/target"
@@ -51,7 +51,7 @@ jobs:
               return [(p["version"], p["source"], p["checksum"]) for p in packages if p["name"] == "eunomia"]
           expected = identity(sys.argv[1])
           assert expected == identity(sys.argv[2]), (expected, identity(sys.argv[2]))
-          assert expected == [("0.13.0", "registry+https://github.com/rust-lang/crates.io-index", "602c8f4215e0869681cee0ad6107f84df243e21999764ea95fec66d7dfa5e32a")]
+          assert expected == [("0.13.6", "registry+https://github.com/rust-lang/crates.io-index", "12f4f8f581d6b2b831ab7b3df301391efeab795c5436c176f13851893a1eb785")]
           print("F01 registry identity:", expected)
           PY
           rustc +1.95.0 -Vv
@@ -70,7 +70,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           repository: ryancinsight/Moirai
-          ref: cc31ce4e6c6e48955f9bcc57fb5ccef7b232b21a
+          ref: 1766f6e3633c38d0067732a27678e4a11e4066e6
           path: provider
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@a5f673d0ba8626c3977bb416a1612774bc82181b
@@ -79,9 +79,9 @@ jobs:
         run: |
           set -euo pipefail
           git rev-parse HEAD
-          grep -F 'git+https://github.com/ryancinsight/Moirai#cc31ce4e6c6e48955f9bcc57fb5ccef7b232b21a' Cargo.lock
+          grep -F 'git+https://github.com/ryancinsight/Moirai#1766f6e3633c38d0067732a27678e4a11e4066e6' Cargo.lock
           cd provider
-          test "$(git rev-parse HEAD)" = cc31ce4e6c6e48955f9bcc57fb5ccef7b232b21a
+          test "$(git rev-parse HEAD)" = 1766f6e3633c38d0067732a27678e4a11e4066e6
           rustc -Vv
           cargo tree --locked -p moirai-executor -e features
           cargo test --locked -p moirai-executor --lib
@@ -94,7 +94,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           repository: ryancinsight/consus
-          ref: 1fdb74640922f91d5e4d09f64de138414bc3559c
+          ref: 4a8489c6f111bebb5ab8634ce003e401769abe07
           path: provider
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@a5f673d0ba8626c3977bb416a1612774bc82181b
@@ -103,9 +103,9 @@ jobs:
         run: |
           set -euo pipefail
           git rev-parse HEAD
-          grep -F 'git+https://github.com/ryancinsight/consus.git#1fdb74640922f91d5e4d09f64de138414bc3559c' Cargo.lock
+          grep -F 'git+https://github.com/ryancinsight/consus.git#4a8489c6f111bebb5ab8634ce003e401769abe07' Cargo.lock
           cd provider
-          test "$(git rev-parse HEAD)" = 1fdb74640922f91d5e4d09f64de138414bc3559c
+          test "$(git rev-parse HEAD)" = 4a8489c6f111bebb5ab8634ce003e401769abe07
           rustc -Vv
           cargo tree --locked -p consus-zarr --no-default-features --features std -e features
           cargo test --locked -p consus-zarr --no-default-features --features std --test unit_zlib_codec

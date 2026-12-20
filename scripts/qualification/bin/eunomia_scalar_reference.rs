@@ -1,4 +1,4 @@
-//! Independent exact-dyadic and rational F01 consumer probe for registry Eunomia 0.12.1.
+//! Independent exact-dyadic and rational F01 consumer probe for registry Eunomia 0.13.6.
 use eunomia::{Bf16, FloatElement, NumericElement, F16, F32, F64};
 
 fn exact<T: FloatElement>(exponent: i32, expected: f64) {
