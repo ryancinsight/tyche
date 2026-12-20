@@ -12,6 +12,9 @@
   result changes. Moirai's main still requires `mnemosyne-memory` 0.12.0 from
   crates.io, so the lock carries that copy beside Tyche's 1.0.0-rc.1 until
   Moirai moves.
+- Prepare `tyche-core` 0.7.5: the dependency requirements above and the
+  Morris `sigma` correction differ from the published 0.7.4, so the release
+  gate requires a new version.
 
 ## tyche-core 0.7.2
 
