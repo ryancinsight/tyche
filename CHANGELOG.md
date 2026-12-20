@@ -6,6 +6,12 @@
   (#219), matching SALib. For the same nonconstant effects, `sigma` increases
   by a factor of `sqrt(n / (n - 1))`; recalibrate thresholds based on the
   old population statistic. `mu`, `mu_star`, and Saltelli are unchanged.
+- Require Moirai (`moirai-core`, `moirai-executor`) and Mnemosyne
+  (`mnemosyne-memory`) 1.0.0-rc.1 from their git mains, `eunomia` 0.13.6 and
+  `proptest` 1.12.0, and re-lock onto the provider heads. No Tyche source or
+  result changes. Moirai's main still requires `mnemosyne-memory` 0.12.0 from
+  crates.io, so the lock carries that copy beside Tyche's 1.0.0-rc.1 until
+  Moirai moves.
 
 ## tyche-core 0.7.2
 
