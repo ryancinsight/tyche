@@ -36,7 +36,7 @@ fn checked_root<T: RealField>(variance: T, centered_sum: T) -> Result<T, Covaria
     Ok(variance.sqrt())
 }
 
-fn denominator_root<T: RealField>(sum: T, denominator: T) -> Result<T, CovarianceError> {
+pub(super) fn denominator_root<T: RealField>(sum: T, denominator: T) -> Result<T, CovarianceError> {
     if !sum.is_finite() || sum < T::ZERO {
         return Err(CovarianceError::Unrepresentable);
     }

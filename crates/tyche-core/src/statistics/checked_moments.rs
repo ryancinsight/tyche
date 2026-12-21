@@ -3,7 +3,10 @@
 use core::num::NonZeroU64;
 use eunomia::RealField;
 
-use super::{Covariance, CovarianceError, InsufficientSamples, VariancePolicy};
+use super::{
+    Covariance, CovarianceError, InsufficientSamples, SampleVariance, VariancePolicy,
+    variance::denominator_root,
+};
 
 /// Translation-stable, checked scalar moments.
 ///
@@ -125,5 +128,34 @@ impl<T: RealField> CheckedMoments<T> {
             ));
         }
         P::standard_deviation(self.count(), self.centered_sum())
+    }
+
+    /// Estimated standard error of the arithmetic mean for IID observations.
+    ///
+    /// Returns `sqrt(sum((x - mean)^2) / ((n - 1) * n))`, the sample standard
+    /// deviation (denominator `n - 1`) over the square root of `n`. The
+    /// product `(n - 1) * n` is formed exactly in integers, so the result
+    /// takes the stored centered sum through one division and one square
+    /// root (instead of two roots and a division), with the same subnormal guard as the standard deviation. This
+    /// is not a confidence bound or an estimator for correlated or
+    /// reliability-weighted observations. Frequency counts denote literal
+    /// observations; the caller must establish independence.
+    ///
+    /// # Errors
+    /// Rejects fewer than two observations or unrepresentable arithmetic.
+    pub fn iid_mean_standard_error(&self) -> Result<T, CovarianceError> {
+        let count = self.count();
+        let minimum = <SampleVariance as VariancePolicy<T>>::MINIMUM_SAMPLES;
+        if count < minimum {
+            return Err(CovarianceError::InsufficientSamples(
+                InsufficientSamples::new(minimum, count),
+            ));
+        }
+        let denominator = u128::from(count - 1) * u128::from(count);
+        // The integer product is exact; converting it rounds to nearest,
+        // exactly whenever the product fits the scalar's significand.
+        #[allow(clippy::cast_precision_loss)]
+        let denominator = T::from_f64(denominator as f64);
+        denominator_root(self.centered_sum(), denominator)
     }
 }

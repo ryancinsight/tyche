@@ -56,7 +56,7 @@ Mnemosyne 0.11 and `proptest` 1.11.
 | --- | --- | --- |
 | M-statistics | `statistics_reference::certified_moments_and_covariance` + example | exit present on `main`; standing gates open (#209, open bugs below) |
 | M-study-schema | `study_schema_roundtrip_and_corruption` + `study_schema` example | present on `main` |
-| M-study-schema | `resampling_reference::enumerated_bootstrap_interval` + example | absent; intervals live only in draft #208 |
+| M-study-schema | `resampling_reference::enumerated_bootstrap_interval` + example | present from 0.7.8 |
 | M-propagation | `propagation_reference::correlated_joint_output_covariance` | absent; first slice in draft #214 |
 | M-nonlinear | `monte_carlo_reference::nonlinear_normal_square_moments` | absent |
 | M-inference | `inference_reference::certified_regression_and_anova` | absent |
