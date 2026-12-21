@@ -7,6 +7,7 @@ on:
       - Cargo.toml
       - crates/tyche-core/Cargo.toml
       - scripts/qualification/bin/eunomia_scalar_reference.rs
+      - scripts/qualification/bin/aequitas_coordinate_reference.rs
       - .github/workflows/incoming-provider-qualification.yml
   workflow_dispatch:
 
@@ -114,3 +115,70 @@ jobs:
           cargo test --locked -p consus-zarr --no-default-features --features std --test unit_zlib_codec
           cargo test --locked -p consus-compression --no-default-features --features std,gzip,zstd,lz4 --lib pipeline::executor::tests::reverse_order_is_correct -- --exact
           sha256sum Cargo.lock
+
+  aequitas-registry:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@a5f673d0ba8626c3977bb416a1612774bc82181b
+      - name: Published coordinate contract at Rust 1.95
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$PWD"
+          consumer="$(mktemp -d)"
+          trap 'rm -rf "$consumer"' EXIT
+          rustup toolchain install 1.95.0 --profile minimal
+          rustc +1.95.0 -Vv
+          mkdir -p "$consumer/src"
+          cp scripts/qualification/bin/aequitas_coordinate_reference.rs "$consumer/src/main.rs"
+          cd "$consumer"
+          cat > Cargo.toml <<'TOML'
+          [package]
+          name = "tyche-aequitas-provider-probe"
+          version = "0.0.0"
+          edition = "2024"
+          [dependencies]
+          aequitas = { version = "=0.12.0", default-features = false }
+          TOML
+          export CARGO_HOME="$consumer/cargo-home"
+          export CARGO_TARGET_DIR="$consumer/target"
+          cargo +1.95.0 generate-lockfile
+          cargo +1.95.0 run --locked
+          python3 - "$CARGO_HOME" "$root/Cargo.lock" <<'PY'
+          import hashlib
+          import json
+          import pathlib
+          import sys
+          import tarfile
+          import tomllib
+
+          packages = tomllib.loads(pathlib.Path("Cargo.lock").read_text())["package"]
+          provider = [p for p in packages if p["name"] == "aequitas"]
+          assert len(provider) == 1 and provider[0]["version"] == "0.12.0", provider
+          for package in packages:
+              if package["name"] != "tyche-aequitas-provider-probe":
+                  assert package.get("source") == "registry+https://github.com/rust-lang/crates.io-index", package
+                  assert package.get("checksum"), package
+          archives = list(pathlib.Path(sys.argv[1]).glob("registry/cache/*/aequitas-0.12.0.crate"))
+          assert len(archives) == 1, archives
+          digest = hashlib.sha256(archives[0].read_bytes()).hexdigest()
+          assert digest == provider[0]["checksum"] == "fe41f8003444281beb1724a105e7e98b991978a581474588614d9fb23fa4fff8", (digest, provider)
+          workspace = [p for p in tomllib.loads(pathlib.Path(sys.argv[2]).read_text())["package"] if p["name"] == "aequitas"]
+          assert len(workspace) == 1, workspace
+          for key in ("version", "source", "checksum"):
+              assert workspace[0].get(key) == provider[0].get(key), (key, workspace, provider)
+          with tarfile.open(archives[0], "r:gz") as archive:
+              source = archive.extractfile("aequitas-0.12.0/.cargo_vcs_info.json")
+              assert source is not None
+              vcs = json.load(source)
+          # The provider revision tyche-consus records for coordinate metadata.
+          assert vcs["git"]["sha1"] == "23a050d6f4fe4209361418c116c1fd601f746e7a", vcs
+          assert not vcs["git"].get("dirty", False), vcs
+          print("Aequitas registry receipt:", digest, vcs)
+          PY
+          sha256sum Cargo.lock
+          cargo +1.95.0 tree --locked
