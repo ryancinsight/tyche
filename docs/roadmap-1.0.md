@@ -79,16 +79,14 @@ and information estimators, but not the resampling intervals.
 
 ### Owner-held items
 
-- #236 (open): move to Moirai and Mnemosyne 1.0.0-rc.1 from git, or to the
-  newest published 0.13 / 0.12. Its package check fails until the release
-  candidates are on crates.io. The owner's answer sets 0.7.5's dependency line.
+- #236 is closed: the owner chose the newest published Moirai 0.13 and
+  Mnemosyne 0.12 (#242). The 0.8.0 row moves to their next lines.
 - #209 and #211: installed-state receipts and the isolated correlation
   benchmark need the registered Atlas workstation and a clean checkout.
 - ADR 0007 acceptance (`TYCHE-ADR-0007-ACCEPT`) needs the owner's confirmation.
 - Drafts #208 (0.7.0 integration: intervals, structured study metadata) and
-  #214 (first-order propagation) carry real work on stale bases. Their content
-  is carried forward into 0.7.7, 0.7.8 and 0.7.9 below on fresh branches from
-  `main`; each draft is closed as superseded only after its content is merged.
+  #214 (first-order propagation) were carried forward into 0.7.8, 0.7.9 and
+  0.7.10 and closed as superseded once that work merged.
 
 ### Monomorphization and duplication
 
@@ -153,7 +151,7 @@ bumps the version. Exit checks are the named tests and examples in
 | 0.7.7 | RNG helpers that RITK needs to drop `rand` (ritk #220 / tyche #220): bounded integer draw, permutation and sampling without replacement on versioned counter streams, with frozen replay vectors. | exact known-answer vectors; uniformity laws |
 | 0.7.8 | Bootstrap intervals from #208: percentile and basic intervals, paired rows, moving-block design. | `resampling_reference::enumerated_bootstrap_interval` + `resampling_reference` example (closes M-study-schema) |
 | 0.7.9 | BCa (all scalar types; AS 241 normal quantile) and stratified resampling from #208. Structured study metadata and the `study_reader` example from #208 follow as an adapter-only change (`tyche-consus`, no core release). | `bca_reference` + `resampling_reference`; M-1.0 reader exit runnable once the adapter change lands |
-| 0.7.10 | First-order propagation from #214 on Eunomia's correctly rounded `fused_dot` (eunomia #316, 0.13.9/0.13.10): `J C Jᵀ` with symmetric PSD validation and rank (rank-deficient allowed), the factor form `(J L)(J L)ᵀ`, and signed variance budgets. | `propagation_reference::correlated_joint_output_covariance` + `propagation_reference` example (M-propagation) |
+| 0.7.10 | Shipped (#247). First-order propagation from #214 on Eunomia's correctly rounded `fused_dot` (eunomia #316, 0.13.9/0.13.10): correctly rounded dense `J C Jᵀ` with shifted-Cholesky PSD validation and rank (rank-deficient allowed), the factor form `(J L)(J L)ᵀ`, and signed variance budgets. Follow-up before 0.7.11: a correctly rounded quadratic form in Eunomia, so the dense form stops paying one software-split product per term (about 0.2 ms at 16×16 against 1.6 µs naive). | `propagation_reference::correlated_joint_output_covariance` + `propagation_reference` example (M-propagation) |
 | 0.7.11 | Joint Monte Carlo propagation: correlated Gaussian via caller-supplied factor, Monte Carlo standard error, bounded stopping, first-order vs sampled diagnostics. | `monte_carlo_reference::nonlinear_normal_square_moments` + `monte_carlo_reference` example (M-nonlinear) |
 | 0.7.12 | Distribution functions (normal, uniform, Bernoulli/binomial, Poisson, exponential, gamma, beta, Student-t, chi-square, F) on Eunomia special functions; missing kernels go into Eunomia first. | SciPy-pinned tail and quantile fixtures |
 | 0.7.13 | Inference and regression: t tests (Welch and pooled), proportion, chi-square, one-way ANOVA, rank tests, Holm/BH; OLS/WLS on a caller-supplied QR. | `inference_reference::certified_regression_and_anova` + `inference_reference` example (M-inference) |
