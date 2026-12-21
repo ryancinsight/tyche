@@ -9,9 +9,10 @@
   of opposite signs, the weighted sum `l·c + u·r` now goes through Eunomia
   0.13.7's correctly rounded `RealElement::fused_product_sum` instead of a
   rounded endpoint sum or difference: binary64 results are correctly rounded
-  for power-of-two denominators with weights of at most 53 bits, within one
-  ulp with the sign kept for other denominators below 2^53, and keep the exact
-  signed midpoint imbalance beyond that. Same-sign endpoints, which cannot
+  for power-of-two denominators where either weight has at most 53 bits (every
+  binary64 probability, including those below one half), within one ulp with
+  the sign kept for other denominators below 2^53, and keep the exact signed
+  midpoint imbalance with a correctly rounded weight beyond that. Same-sign endpoints, which cannot
   cancel, take one fused multiply-add and are 25% faster than 0.7.4 on the
   new `quantile_interpolation` benchmark; the pair straddling zero costs about
   41 ns instead of 17 ns. binary32 is evaluated in binary64 and rounded once

@@ -67,7 +67,66 @@ fn interpolate_binary64(
     if let Some(value) = interpolate_quotient(lower, upper, complement, remainder, denominator) {
         return value;
     }
+    if let Some(value) =
+        interpolate_exact_single_weight(lower, upper, complement, remainder, denominator)
+    {
+        return value;
+    }
     interpolate_rounded_weight(lower, upper, complement, remainder, denominator)
+}
+
+// Opposite-sign endpoints, power-of-two denominator of 2^54 or more where only
+// one weight has at most 53 significant bits. This is the common case of a
+// binary64 probability below one half: `binary_ratio` yields a numerator of at
+// most 53 bits whose complement needs more. That one exact weight `w` gives
+// `anchor + w·(other - anchor)` as one provider sum, rounded once.
+fn interpolate_exact_single_weight(
+    lower: f64,
+    upper: f64,
+    complement: u64,
+    remainder: u64,
+    denominator: u64,
+) -> Option<f64> {
+    if !denominator.is_power_of_two() {
+        return None;
+    }
+    let shift = i32::try_from(denominator.trailing_zeros()).expect("at most 63");
+    if let Some(weight) = exact_weight(remainder) {
+        let weight = weight.scale_binary(-shift);
+        return Some(
+            f64::fused_product_difference([upper, lower], [weight, weight], lower)
+                .clamp(lower, upper),
+        );
+    }
+    let weight = exact_weight(complement)?.scale_binary(-shift);
+    Some(f64::fused_product_difference([lower, upper], [weight, weight], upper).clamp(lower, upper))
+}
+
+// `numerator / denominator` for `numerator <= denominator`, rounded once to
+// binary64. Otherwise the integer quotient keeps at least 63 significant bits
+// plus a sticky bit, so the single integer-to-float conversion rounds
+// correctly.
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "one correctly rounded conversion of the extended quotient"
+)]
+fn rounded_ratio(numerator: u64, denominator: u64) -> f64 {
+    // Below 2^53 both integers convert exactly and the division rounds once;
+    // a power-of-two divisor rounds only the numerator's conversion. Both are
+    // the common binary64 probabilities and avoid a 128-bit division.
+    if denominator < 1 << 53 || denominator.is_power_of_two() {
+        return numerator as f64 / denominator as f64;
+    }
+    if numerator == 0 {
+        return 0.0;
+    }
+    let numerator = u128::from(numerator);
+    let shift = numerator.leading_zeros() - 1;
+    let shifted = numerator << shift;
+    let divisor = u128::from(denominator);
+    let sticky = u128::from(shifted % divisor != 0);
+    let quotient = (shifted / divisor) | sticky;
+    (quotient as f64).scale_binary(-i32::try_from(shift).expect("below 128"))
 }
 
 // An integer weight converts to binary64 exactly when it has at most 53
@@ -167,8 +226,7 @@ fn interpolate_quotient(
 }
 
 // Opposite-sign endpoints with a denominator of 2^53 or more that is not a
-// power of two, or a weight with more than 53 significant bits. Only one
-// weight is rounded, and never as `1 - rounded_near_one_weight`, which can
+// power of two. Only one weight is rounded (correctly, by `rounded_ratio`), and never as `1 - rounded_near_one_weight`, which can
 // erase the other endpoint's contribution.
 //
 // Around the midpoint, two independently rounded near-half weights can both
@@ -179,10 +237,6 @@ fn interpolate_quotient(
 // provider sum, rounded once. Elsewhere evaluate `anchor + w·(other - anchor)`
 // with the smaller weight `w` as one provider sum. These rounded weights carry
 // no sign or near-zero guarantee.
-#[expect(
-    clippy::cast_precision_loss,
-    reason = "only the interpolation weight is rounded; rank and complementary numerator were computed exactly"
-)]
 fn interpolate_rounded_weight(
     lower: f64,
     upper: f64,
@@ -193,12 +247,12 @@ fn interpolate_rounded_weight(
     let near_upper = remainder > complement;
     let imbalance = remainder.abs_diff(complement);
     if imbalance <= denominator / 2 {
-        let magnitude = (imbalance as f64 / denominator as f64) * 0.5;
+        let magnitude = rounded_ratio(imbalance, denominator) * 0.5;
         let signed = if near_upper { magnitude } else { -magnitude };
         let offset = f64::fused_product_difference([upper, lower], [signed, signed], 0.0);
         return f64::fused_product_sum([lower, upper], [0.5, 0.5], offset).clamp(lower, upper);
     }
-    let weight = remainder.min(complement) as f64 / denominator as f64;
+    let weight = rounded_ratio(remainder.min(complement), denominator);
     if near_upper {
         f64::fused_product_difference([lower, upper], [weight, weight], upper)
     } else {
@@ -212,10 +266,6 @@ fn interpolate_rounded_weight(
 // difference of same-sign finite values cannot overflow, and the fused
 // product cannot underflow before the addition. The result is within two
 // units in the last place.
-#[expect(
-    clippy::cast_precision_loss,
-    reason = "only the interpolation weight is rounded; rank and complementary numerator were computed exactly"
-)]
 fn interpolate_anchored(
     lower: f64,
     upper: f64,
@@ -224,7 +274,7 @@ fn interpolate_anchored(
     denominator: u64,
 ) -> f64 {
     let difference = upper - lower;
-    let weight = remainder.min(complement) as f64 / denominator as f64;
+    let weight = rounded_ratio(remainder.min(complement), denominator);
     if remainder > complement {
         difference.scalar_fmadd(-weight, upper)
     } else {

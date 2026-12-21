@@ -538,3 +538,89 @@ fn opposite_sign_near_zero_interpolation_keeps_residual_and_sign() {
         }
     }
 }
+
+#[test]
+fn binary_probabilities_below_one_half_keep_near_zero_results() {
+    // A binary64 probability such as 0.3 reduces to r/2^54 with a 53-bit r
+    // whose complement needs 54 bits (judge repro on #238).
+    let values = [-0.428_571_428_571_428_7_f64, 1.000_000_000_000_000_4];
+    let sample = SortedSample::new(&values).expect("finite sorted");
+    let (numerator, shift) = (5_404_319_552_844_595_u64, 54);
+    #[expect(clippy::cast_precision_loss, reason = "53-bit numerator")]
+    let p = numerator as f64 * 2.0_f64.powi(-shift);
+    assert_eq!(p.to_bits(), 0.3_f64.to_bits());
+    // Exact l + p(u - l): both endpoints are integer multiples of 2^-54.
+    let fine = 2.0_f64.powi(-54);
+    #[expect(clippy::cast_possible_truncation, reason = "exact integer multiples")]
+    let (a, b) = ((values[0] / fine) as i128, (values[1] / fine) as i128);
+    let exact = a * ((1_i128 << shift) - i128::from(numerator)) + b * i128::from(numerator);
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "one rounding of the exact numerator"
+    )]
+    let expected = exact as f64 * 2.0_f64.powi(-54 - shift);
+    let unit = 2.0_f64.powi(-52);
+    assert!(expected != 0.0 && expected.is_sign_positive());
+    let unit_probability = UnitProbability::new(0.3).expect("in range");
+    assert_eq!(
+        sample.linear_quantile_with(unit_probability).to_bits(),
+        expected.to_bits()
+    );
+    assert_eq!(
+        sample.linear_fraction(0.3).expect("in range").to_bits(),
+        expected.to_bits()
+    );
+    assert_eq!(
+        sample
+            .linear_quantile(probability(numerator, 1 << shift))
+            .to_bits(),
+        expected.to_bits()
+    );
+
+    // Randomized: 53-bit numerators over 2^54 (probabilities below one half)
+    // and 2^53, opposite-sign near-cancelling endpoints, against the exact
+    // numerator rounded once. Every result is correctly rounded.
+    let mut state = 0x6A09_E667_F3BC_C909_u64;
+    let mut next = move || {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        state
+    };
+    for _ in 0..50_000 {
+        let shift = 53 + (next() % 2) as i32;
+        let numerator = (next() >> 11) | 1;
+        let denominator = 1_u64 << shift;
+        if numerator >= denominator {
+            continue;
+        }
+        let complement = denominator - numerator;
+        #[expect(clippy::cast_possible_wrap, reason = "53-bit value")]
+        let b = ((next() >> 11) | (1 << 52)) as i64;
+        let Ok(balance) =
+            i64::try_from(i128::from(b) * i128::from(numerator) / i128::from(complement))
+        else {
+            continue;
+        };
+        let a = i64::try_from(next() % 7).expect("small") - 3 - balance;
+        if a >= b || a.unsigned_abs() >= 1 << 53 {
+            continue;
+        }
+        #[expect(clippy::cast_precision_loss, reason = "below 2^53")]
+        let (lower, upper) = (a as f64 * unit, b as f64 * unit);
+        let exact = i128::from(a) * i128::from(complement) + i128::from(b) * i128::from(numerator);
+        #[expect(
+            clippy::cast_precision_loss,
+            reason = "one rounding of the exact numerator"
+        )]
+        let expected = exact as f64 * 2.0_f64.powi(-52 - shift);
+        let values = [lower, upper];
+        let sample = SortedSample::new(&values).expect("finite sorted");
+        let actual = sample.linear_quantile(probability(numerator, denominator));
+        assert_eq!(
+            actual.to_bits(),
+            expected.to_bits(),
+            "{a} {b} {numerator}/2^{shift}"
+        );
+    }
+}
