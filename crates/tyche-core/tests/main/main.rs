@@ -30,6 +30,7 @@ mod layout_allocation;
 mod morris_checked_reference;
 mod order_reference;
 mod permutation_laws;
+mod propagation_reference;
 mod quantile_reference;
 mod reliability_reference;
 mod resampling_reference;

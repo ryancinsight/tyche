@@ -12,6 +12,42 @@
   commit the published 0.13.0 crate was built from, and `deny.toml` allows
   only the consus git source. Supersedes #236.
 
+## tyche-core 0.7.10
+
+- Add first-order uncertainty propagation in `uncertainty` (re-exported at
+  the root): `propagate_covariance` (`J C Jᵀ` for a dense covariance),
+  `propagate_factor_covariance` (`(J L)(J L)ᵀ` for a factor whose columns
+  are independent unit sources, rectangular or rank-deficient),
+  `variance_budget` / `VarianceBudget` (the signed direct and cross terms
+  `g_k C_kl g_l` of one output's variance and each input's correctly rounded
+  share, with a total equal to the propagated variance bit for bit), `validate_covariance` /
+  `CovarianceRank` (finite, exactly symmetric, positive semidefinite to
+  rounding, with the numerical rank) and
+  `PropagationError`.
+- Every contraction goes through Eunomia's correctly rounded `fused_dot`
+  (added in 0.13.9 and made cheap for short rows in 0.13.10, the new floor).
+  Each dense output entry is one correctly rounded sum of the exact
+  products `J_ak C_kl J_bl`; the factor form rounds `B = J L` entry by entry
+  and then each Gram entry `B_a · B_b` once. Cancellation keeps the exact residual
+  (`J = [2^53, 1, -2^53]`, `L = [1, 1, 1]ᵀ` gives variance 1, not 0), and
+  products that overflow alone but cancel are kept rather than refused; a
+  term whose pair product `J_ak J_bl` overflows or underflows is split on
+  another pair of its three factors, so a term is refused only when all
+  three pairwise products overflow. `variance_budget` also refuses an
+  out-of-range individual term or share.
+  This replaces draft #214's interim policy of refusing absorbed summands
+  (eunomia #316).
+- Validation scales the covariance to its correlation matrix `R` and accepts
+  it when Cholesky of `R + δI`, `δ = n (n + 5) ε`, completes: by Higham's
+  backward error bound this refuses only eigenvalues below about `-δ/2`, so
+  rounded rank-deficient covariances pass, and the test is scale-free. The
+  rank comes from pivoted Cholesky of `R` with the same tolerance. NaN is
+  refused in every comparison and a zero-variance input's whole row must be
+  zero. The propagated matrix itself is not certified PSD.
+- Shapes are const generics over shape-independent slice kernels; nothing
+  is allocated. A `propagation` benchmark compares naive, dense and factor
+  forms at 3, 8 and 16 inputs.
+
 ## tyche-core 0.7.9
 
 - Add `BootstrapIntervalPolicy::bca` and `BcaInterval`: bias-corrected and
