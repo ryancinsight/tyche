@@ -225,9 +225,12 @@ fn interpolate_quotient(
     Some(value.scale_binary(-scale).clamp(lower, upper))
 }
 
-// Opposite-sign endpoints with a denominator of 2^53 or more that is not a
-// power of two. Only one weight is rounded (correctly, by `rounded_ratio`), and never as `1 - rounded_near_one_weight`, which can
-// erase the other endpoint's contribution.
+// Opposite-sign endpoints with a denominator of 2^53 or more whose weights
+// are not exact: a non-power-of-two denominator, or a power of two where both
+// weights need more than 53 bits (only an explicit `EmpiricalProbability`
+// reaches either). Only one weight is rounded, correctly by `rounded_ratio`,
+// and never as `1 - rounded_near_one_weight`, which can erase the other
+// endpoint's contribution. Exact handling is tracked in tyche #239.
 //
 // Around the midpoint, two independently rounded near-half weights can both
 // become 1/2 and erase a representable cancellation residual. Keep the signed

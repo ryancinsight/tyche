@@ -95,8 +95,8 @@ impl<'a, T: RealField> SortedSample<'a, T> {
     ///
     /// - [`EmpiricalProbability`] computes the rank exactly; rank arithmetic
     ///   never passes through floating point. Interpolation is evaluated in
-    ///   binary64 for binary32 samples and in the native scalar otherwise,
-    ///   then rounded into the sample type. Midpoint interpolation agrees
+    ///   binary64 for every scalar format (exact for binary64), then rounded
+    ///   into the sample type. Midpoint interpolation agrees
     ///   with [`Self::median`].
     /// - [`UnitProbability`] is a checked floating-settings bridge: both
     ///   `(n-1)*p` and the interpolation are computed in binary64, then
