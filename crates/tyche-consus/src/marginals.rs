@@ -67,6 +67,7 @@ impl StudyMarginal {
 
 /// Invalid marginal descriptor or record framing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum StudyMarginalError {
     /// Missing or incorrect header.
     InvalidFormat,

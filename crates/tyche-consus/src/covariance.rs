@@ -9,6 +9,7 @@ const HEADER: usize = 24;
 /// Interpretation of the recorded covariance entries.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u32)]
+#[non_exhaustive]
 pub enum StudyCovarianceKind {
     /// Model-supplied covariance estimate.
     Model = 1,
@@ -20,6 +21,7 @@ pub enum StudyCovarianceKind {
 
 /// Invalid covariance record or caller-owned encoding buffer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum StudyCovarianceError {
     /// Invalid magic or truncated header.
     InvalidFormat,

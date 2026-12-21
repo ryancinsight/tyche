@@ -30,6 +30,7 @@ pub struct StudyProvenance<'a> {
 
 /// Invalid provenance framing or caller-owned buffer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum StudyProvenanceError {
     /// Missing magic, truncated framing or unexpected trailing bytes.
     InvalidFormat,

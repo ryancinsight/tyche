@@ -13,6 +13,7 @@ const OVERHEAD: usize = 36;
 
 /// Invalid framing or a rejected nested statistical record.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum StudyStatisticsError {
     /// Incorrect magic, truncated record or trailing bytes.
     InvalidFormat,
