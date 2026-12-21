@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Move the Moirai adapter and the test-only Mnemosyne dependency from git
+  mains to the newest crates.io releases: `moirai-core` and `moirai-executor`
+  0.13.0, `mnemosyne-memory` 0.12.0 (Moirai 0.13 uses the same Mnemosyne line,
+  so the lock holds one copy). `proptest` moves to 1.12.0 and consus re-locks
+  to its current main. `tyche-core`'s runtime dependencies are unchanged.
+  Incoming provider qualification now runs Moirai's executor tests on the
+  commit the published 0.13.0 crate was built from, and `deny.toml` allows
+  only the consus git source. Supersedes #236.
+
 ## tyche-core 0.7.7
 
 - Add `Permutation` (Fisher–Yates `shuffle_in_place` and `fill_into`) and
