@@ -9,6 +9,9 @@ use crate::sampling::counter::{
     StreamAlgorithm,
 };
 
+/// The largest binary64 value below one.
+const ONE_BELOW: f64 = 1.0 - f64::EPSILON / 2.0;
+
 /// A deterministic Latin hypercube with `PARAMETERS` compile-time dimensions.
 ///
 /// Each dimension uses an affine permutation `a*i+b (mod n)` whose stride is
@@ -120,10 +123,19 @@ impl<const PARAMETERS: usize, A: StreamAlgorithm> Design<PARAMETERS>
                 counter_coordinate(index),
                 counter_coordinate(dimension),
             );
-            *coordinate = (f64::from(stratum) + jitter) * inverse_count;
+            *coordinate = unit_coordinate(stratum, jitter, inverse_count);
         }
         Ok(())
     }
+}
+
+// `(stratum + jitter)/n` in `[0, 1)`. For the top stratum the product rounds
+// to one when the jitter is within about `n·2^-54` of one; clamp to the
+// largest binary64 value below one to keep the documented half-open interval
+// (#218). In-range coordinates are unchanged.
+#[inline]
+fn unit_coordinate(stratum: u32, jitter: f64, inverse_count: f64) -> f64 {
+    ((f64::from(stratum) + jitter) * inverse_count).min(ONE_BELOW)
 }
 
 fn coprime_stride(candidate: u32, modulus: u32) -> u32 {
@@ -169,6 +181,25 @@ mod tests {
 
             assert_ne!(first_jitter, stride);
             assert_ne!(second_jitter, offset);
+        }
+    }
+}
+
+#[cfg(test)]
+mod unit_interval_tests {
+    use super::{ONE_BELOW, unit_coordinate};
+
+    #[test]
+    fn top_stratum_with_largest_jitter_stays_below_one() {
+        assert_eq!(ONE_BELOW.to_bits(), 1.0_f64.next_down().to_bits());
+        for count in (2_u32..2_000).chain([1 << 20, 1_000_000_007, u32::MAX]) {
+            let inverse = 1.0 / f64::from(count);
+            let unclamped = (f64::from(count - 1) + ONE_BELOW) * inverse;
+            let coordinate = unit_coordinate(count - 1, ONE_BELOW, inverse);
+            assert!(coordinate < 1.0, "{count}");
+            if unclamped < 1.0 {
+                assert_eq!(coordinate.to_bits(), unclamped.to_bits());
+            }
         }
     }
 }

@@ -107,6 +107,66 @@ fn elementary_effects_reject_invalid_trajectories() {
 }
 
 #[test]
+fn signed_steps_recover_linear_coefficients_in_either_direction() {
+    // #215: y = 3·x0 - 2·x1 on a grid of quarters, four trajectories mixing
+    // upward and downward steps. Every effect is the exact coefficient, so
+    // Morris mu is (3, -2), mu* is (3, 2) and sigma is zero.
+    let model = |x: [f64; 2]| 3.0 * x[0] - 2.0 * x[1];
+    let mut screening = MorrisScreening::<f64, 2>::new();
+    for (start, order, steps) in [
+        ([0.25, 0.5], [0, 1], [0.25, -0.25]),
+        ([0.75, 0.25], [1, 0], [0.5, -0.5]),
+        ([0.5, 0.75], [0, 1], [-0.25, -0.5]),
+        ([0.0, 0.0], [1, 0], [0.25, 0.75]),
+    ] {
+        let mut point = start;
+        let responses: [f64; 2] = core::array::from_fn(|step| {
+            point[order[step]] += steps[step];
+            model(point)
+        });
+        let effects = ElementaryEffects::<f64, 2>::from_signed_steps(
+            &order,
+            model(start),
+            &responses,
+            &steps,
+        )
+        .expect("valid trajectory");
+        assert_eq!(
+            (*effects.effects()).map(f64::to_bits),
+            [(3.0_f64).to_bits(), (-2.0_f64).to_bits()]
+        );
+        screening.update(effects.effects()).expect("valid effect");
+    }
+    let report = screening.report().expect("defined");
+    assert_eq!(
+        (*report.mu()).map(f64::to_bits),
+        [(3.0_f64).to_bits(), (-2.0_f64).to_bits()]
+    );
+    assert_eq!(
+        (*report.mu_star()).map(f64::to_bits),
+        [(3.0_f64).to_bits(), (2.0_f64).to_bits()]
+    );
+    assert_eq!(
+        (*report.sigma()).map(f64::to_bits),
+        [(0.0_f64).to_bits(), (0.0_f64).to_bits()]
+    );
+
+    // A uniform positive delta through the signed form matches from_steps.
+    let uniform = ElementaryEffects::<f64, 2>::from_steps(&[1, 0], 0.0, &[0.25, 0.5], 0.25)
+        .expect("valid trajectory");
+    let signed =
+        ElementaryEffects::<f64, 2>::from_signed_steps(&[1, 0], 0.0, &[0.25, 0.5], &[0.25; 2])
+            .expect("valid trajectory");
+    assert_eq!(uniform, signed);
+    for steps in [[0.25, 0.0], [f64::NAN, 0.25], [0.25, f64::NEG_INFINITY]] {
+        assert!(matches!(
+            ElementaryEffects::<f64, 2>::from_signed_steps(&[1, 0], 0.0, &[0.25, 0.5], &steps),
+            Err(ElementaryEffectsError::NonPositiveStep)
+        ));
+    }
+}
+
+#[test]
 fn morris_linear_model_has_unit_effects_and_zero_sigma() {
     let effects = ElementaryEffects::<f64, 2>::from_steps(&[1, 0], 0.0, &[0.25, 0.5], 0.25)
         .expect("valid trajectory");

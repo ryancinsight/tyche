@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+## tyche-core 0.7.6
+
+- `Parameter::map_unit` keeps the documented exclusive upper bound: a
+  coordinate just below one that rounds to `upper` (binary32 narrowing or the
+  affine map) now returns the largest value below `upper`, via Eunomia
+  0.13.8's `RealField::next_down`. Latin hypercube unit coordinates are
+  clamped below one for the top stratum's largest jitters (#218). In-range
+  values and replay vectors are unchanged. Requires `eunomia` 0.13.8.
+- Add `ElementaryEffects::from_signed_steps` and `from_signed_steps_outputs`,
+  which divide each response difference by that step's signed size, so
+  trajectories with `-delta` steps give correctly signed effects (#215). The
+  uniform-`delta` constructors are documented as the all-positive case.
+- Add `ConformalQuantile` and `ConformalCalibrator::quantile_in_place` and
+  `quantile_sorted`, which return `Unbounded` when `ceil((n+1)(1-alpha)) > n`
+  instead of under-covering with the largest score, and compute the rank
+  exactly in integers (#217). The capped `calibrate_in_place` and
+  `calibrate_sorted` keep their values, now with the exact rank (fixing a
+  binary32 rank one too high), and are documented as superseded.
+
 ## tyche-core 0.7.5
 
 - Fix type-7 `linear_quantile` interpolation losing or flipping the sign of

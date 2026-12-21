@@ -15,8 +15,11 @@ use crate::statistics::{CheckedMoments, CovarianceError, InsufficientSamples, Sa
 /// A Morris trajectory walks `PARAMETERS + 1` design points: a shared start
 /// point followed by one step per parameter. Each step changes exactly one
 /// coordinate by `+delta` or `-delta`, and the response difference divided by
-/// the step size is that parameter's elementary effect. This type validates
-/// the trajectory contract and reduces one trajectory to its effect vector.
+/// that signed step is that parameter's elementary effect. This type
+/// validates the trajectory contract and reduces one trajectory to its effect
+/// vector. [`Self::from_signed_steps_outputs`] takes each step's signed size;
+/// [`Self::from_steps_outputs`] is the special case where every step moves by
+/// the same positive `delta`.
 #[must_use]
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ElementaryEffects<T, const PARAMETERS: usize, const OUTPUTS: usize = 1> {
@@ -39,7 +42,8 @@ pub enum ElementaryEffectsError {
         /// Repeated parameter index.
         parameter: usize,
     },
-    /// The step size must be strictly positive.
+    /// A step size is zero or nonfinite: the uniform `delta` must be strictly
+    /// positive and each signed step must have a strictly positive magnitude.
     NonPositiveStep,
 }
 
@@ -52,8 +56,10 @@ impl<T: RealField, const PARAMETERS: usize, const OUTPUTS: usize>
     /// `PARAMETERS` steps and must name every parameter exactly once;
     /// `start_responses` is the model output vector at the trajectory start,
     /// and `step_responses[step]` is the output vector immediately after the
-    /// step that perturbed `perturbed[step]`. `delta` is the perturbation
-    /// magnitude used for every step.
+    /// step that perturbed `perturbed[step]`. Every step moves its parameter
+    /// by the same positive `delta`; a trajectory with `-delta` steps uses
+    /// [`Self::from_signed_steps_outputs`], since dividing a downward step's
+    /// response difference by `+delta` reverses the effect's sign (#215).
     ///
     /// # Errors
     ///
@@ -85,6 +91,56 @@ impl<T: RealField, const PARAMETERS: usize, const OUTPUTS: usize>
         if !delta.is_finite() || delta <= T::ZERO {
             return Err(ElementaryEffectsError::NonPositiveStep);
         }
+        Self::from_signed_steps_outputs(
+            perturbed,
+            start_responses,
+            step_responses,
+            &[delta; PARAMETERS],
+        )
+    }
+
+    /// Reduce a trajectory with per-step signed sizes to elementary effects.
+    ///
+    /// `steps[step]` is the signed change applied to parameter
+    /// `perturbed[step]` (`+delta` or `-delta` in the classical design, or any
+    /// nonzero finite size), and each effect is the response difference
+    /// divided by that signed step. A linear model therefore yields its exact
+    /// coefficient whichever direction each step takes. The other arguments
+    /// are as in [`Self::from_steps_outputs`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ElementaryEffectsError::NonPositiveStep`] when a step is zero
+    /// or nonfinite (its magnitude is not strictly positive), and the
+    /// trajectory errors of [`Self::from_steps_outputs`].
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tyche_core::statistics::ElementaryEffects;
+    ///
+    /// // y = 2·x0 - x1, start (0.5, 0.5): x0 steps down, x1 steps up.
+    /// let effects = ElementaryEffects::<f64, 2>::from_signed_steps(
+    ///     &[0, 1],
+    ///     0.5,
+    ///     &[0.0, -0.25],
+    ///     &[-0.25, 0.25],
+    /// )
+    /// .expect("valid trajectory");
+    /// assert_eq!(effects.effects(), &[2.0, -1.0]);
+    /// ```
+    pub fn from_signed_steps_outputs(
+        perturbed: &[usize; PARAMETERS],
+        start_responses: &[T; OUTPUTS],
+        step_responses: &[[T; OUTPUTS]; PARAMETERS],
+        steps: &[T; PARAMETERS],
+    ) -> Result<Self, ElementaryEffectsError> {
+        if steps
+            .iter()
+            .any(|&step| !step.is_finite() || step == T::ZERO)
+        {
+            return Err(ElementaryEffectsError::NonPositiveStep);
+        }
         let mut seen = [false; PARAMETERS];
         let mut effects = [[T::ZERO; PARAMETERS]; OUTPUTS];
         for (step, &parameter) in perturbed.iter().enumerate() {
@@ -104,7 +160,8 @@ impl<T: RealField, const PARAMETERS: usize, const OUTPUTS: usize>
                 } else {
                     step_responses[step - 1][output]
                 };
-                effects[output][parameter] = (step_responses[step][output] - previous) / delta;
+                effects[output][parameter] =
+                    (step_responses[step][output] - previous) / steps[step];
             }
         }
         Ok(Self { effects })
@@ -135,6 +192,24 @@ impl<T: RealField, const PARAMETERS: usize> ElementaryEffects<T, PARAMETERS, 1> 
         Self::from_steps_outputs(perturbed, &[start_response], &step_responses, delta)
     }
 
+    /// Reduce a scalar-response trajectory with per-step signed sizes.
+    ///
+    /// The scalar form of [`Self::from_signed_steps_outputs`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ElementaryEffectsError`] when a step is zero or nonfinite or
+    /// the trajectory is malformed.
+    pub fn from_signed_steps(
+        perturbed: &[usize; PARAMETERS],
+        start_response: T,
+        step_responses: &[T; PARAMETERS],
+        steps: &[T; PARAMETERS],
+    ) -> Result<Self, ElementaryEffectsError> {
+        let step_responses = core::array::from_fn(|step| [step_responses[step]]);
+        Self::from_signed_steps_outputs(perturbed, &[start_response], &step_responses, steps)
+    }
+
     /// Borrow the scalar elementary effects.
     #[must_use]
     pub const fn effects(&self) -> &[T; PARAMETERS] {
@@ -153,9 +228,9 @@ impl fmt::Display for ElementaryEffectsError {
                 formatter,
                 "trajectory perturbed parameter {parameter} more than once"
             ),
-            Self::NonPositiveStep => {
-                formatter.write_str("trajectory step size must be strictly positive")
-            }
+            Self::NonPositiveStep => formatter.write_str(
+                "trajectory step size must be finite with a strictly positive magnitude",
+            ),
         }
     }
 }
