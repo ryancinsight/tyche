@@ -53,7 +53,8 @@
 //! propagated variance can be slightly negative.
 //!
 //! The kernels allocate nothing. [`propagate_covariance`] keeps `3mn + m²`
-//! scalars on the stack for the double words, bounds and output, `n²` for
+//! scalars on the stack for the double words, bounds and output (and `mn`
+//! flags for the correlated supports), `n²` for
 //! validation before them, and `4n²` more while an entry takes the exact
 //! path: at most about 64 KiB for `f64` at `n = m = 32` and 1 MiB at 128,
 //! so use [`propagate_factor_covariance`] or a larger stack for wide

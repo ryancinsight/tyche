@@ -605,4 +605,8 @@ fn guarded_overflow_and_structural_zeros() {
     .expect("valid");
     assert_eq!(output, [[4.0, 0.0, 0.0], [0.0, 36.0, 0.0], [0.0, 0.0, 9.0]]);
     assert!(output[1][0].is_sign_positive() && output[2][1].is_sign_positive());
+    // With negative zeros the exact path would give -0; a structural zero is +0.
+    let output = propagate_covariance(&[[1.0_f64, -0.0], [-0.0, 1.0]], &[[1.0, -0.0], [-0.0, 1.0]])
+        .expect("valid");
+    assert!(output[1][0] == 0.0 && output[1][0].is_sign_positive());
 }
