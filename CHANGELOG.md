@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+## tyche-core 0.7.7
+
+- Add `Permutation` (Fisher–Yates `shuffle_in_place` and `fill_into`) and
+  `Subsample` (`scan_into`, selection sampling in `O(n)` draws with `O(1)`
+  storage, and `floyd_into`, Floyd's algorithm in exactly `k` draws), with
+  `PermutationError`. Every draw is an exact multiply-high rejection of a
+  counter word at a stable `(seed, replicate, draw)` address in its own stream
+  domain, so shuffles and samples without replacement replay bit for bit, are
+  exactly uniform, and allocate nothing. Frozen replay vectors pin stream
+  version 2. Together with `Counter::unit`, `Categorical` and `Bootstrap`
+  these cover the generators RITK needs to retire `rand` (#220).
+
 ## tyche-core 0.7.6
 
 - `Parameter::map_unit` keeps the documented exclusive upper bound: a

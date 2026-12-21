@@ -143,7 +143,10 @@ impl<D: StreamDomain, A: StreamAlgorithm> Counter<D, A> {
 mod tests {
     use alloc::vec::Vec;
 
-    use super::super::domain::{BootstrapIndex, CategoricalSelection, INTERNAL_TAGS};
+    use super::super::domain::{
+        BootstrapIndex, CategoricalSelection, FloydSelection, INTERNAL_TAGS, PermutationSwap,
+        SelectionScan,
+    };
     use super::*;
 
     // Solve for the draw offset modulo 2^64 rather than enumerating it.
@@ -210,17 +213,24 @@ mod tests {
         let first = translated_offsets(0, 1 << 16, inverse);
         check_box(&first, &[0], 1 << 30, inverse);
         let second = translated_offsets(16, 1 << 12, inverse);
+        // Every domain that reduces through retry words, each unordered pair
+        // of them once, and each against every other internal domain.
+        let sources = [
+            BootstrapIndex::TAG,
+            CategoricalSelection::TAG,
+            PermutationSwap::TAG,
+            SelectionScan::TAG,
+            FloydSelection::TAG,
+        ];
         let mut offsets = Vec::from([0_u64]);
-        for source in [BootstrapIndex::TAG, CategoricalSelection::TAG] {
+        for (position, &source) in sources.iter().enumerate() {
             for other in INTERNAL_TAGS {
-                if source != other
-                    && !(source == CategoricalSelection::TAG && other == BootstrapIndex::TAG)
-                {
+                if source != other && !sources[..position].contains(&other) {
                     offsets.push(source.wrapping_sub(other));
                 }
             }
         }
-        assert_eq!(offsets.len(), 16);
+        assert_eq!(offsets.len(), 1 + 11 + 10 + 9 + 8 + 7);
         check_box(&second, &offsets, 1 << 25, inverse);
 
         for attempt in 1_u64..=64 {
