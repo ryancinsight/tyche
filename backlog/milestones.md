@@ -1,5 +1,7 @@
 # Milestone ladder ([ADR 0006](../docs/adr/0006-release-scope-1-0.md))
 
+Version targets in parentheses are superseded by the patch-level release train in [roadmap-1.0](../docs/roadmap-1.0.md); the named exits below are unchanged.
+
 All version targets are planned for Core; adapters version separately. Full standing release gates apply to every milestone. Named tests/examples not present yet are assigned deliverables in the [backlog](../backlog.md), not evidence of success.
 
 <a id="M-uq-closure"></a> <a id="M-statistics"></a> **M-statistics** (0.6.0) needs: (none) — qualify retained UQ and stream contracts before accepting descriptive statistics and covariance.

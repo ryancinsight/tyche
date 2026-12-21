@@ -8,6 +8,7 @@
 - Revised: 2026-11-24, installed-state condition added to M-uq-closure `standing:`, because the roadmap rules put the installed-state assertion on the first milestone and the ladder had none once TYCHE-BAGGING-001 removed the last open correctness item; the conformance scan has no row reading git configuration (`scripts/atlas-conformance.py` at Atlas 3272746: `member_gate_versions` compares hook file contents, `cache_retention_policy_missing` reads the root `.cargo/config.toml`), so the line names the direct commands; evidence: `backlog/milestones.md:4`
 
 - Revised: 2026-12-05, proposed expanded statistics, inference and error-propagation scope per maintainer direction; retain original UQ/schema and release gates. The expanded targets are planned, not verified releases.
+- Revised: 2026-12-21, version targets replaced by the patch-level train in [roadmap-1.0](../roadmap-1.0.md): `tyche-core` 0.7.0 through 0.7.4 are published, additive capability now ships in 0.7.x patches, and all breaking changes are collected into one 0.8.0; scope, ownership and gates in this ADR are unchanged.
 
 ## Context
 

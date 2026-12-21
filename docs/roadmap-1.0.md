@@ -1,0 +1,166 @@
+# Tyche path to 1.0.0 (patch-level roadmap)
+
+Audit date: 2026-12-21. Basis: `main` at `4083400` (#235). This document is the
+executable plan; [ADR 0006](adr/0006-release-scope-1-0.md) keeps the release
+scope, [statistics-uq-v1](statistics-uq-v1.md) keeps the estimator contracts and
+acceptance fixtures, [milestones](../backlog/milestones.md) keeps the named exit
+checks and [checklist](checklist.md) keeps the release gates. Where the version
+numbers here differ from those documents, this file wins and they are updated
+in the same change as the release they describe.
+
+## Versioning rule used by this plan
+
+- Additive, compatible work ships in a patch (`0.x.y+1`): new estimators, new
+  types and new methods, correctness repairs that keep the public signature and
+  replay vectors, documentation and qualified optimizations.
+- A breaking change ships in a pre-1.0 minor (`0.x+1.0`), and every consumer is
+  moved in the same train. Breaking changes are collected and shipped once,
+  in 0.8.0, so consumers migrate once.
+- A correctness bug whose real fix needs a different signature is fixed in a
+  patch with a new, correct API beside the old one; the old one is deprecated
+  in that patch and removed in 0.8.0.
+- Every minor is followed by at least one patch (consumer migration and
+  qualification). No version is skipped silently and none is yanked: breakage
+  is fixed forward.
+- Dependencies move to their newest published versions. A move of a normal
+  dependency to a new pre-1.0 line is a minor for the crate that carries it
+  (Atlas version guard, Atlas #984).
+- A merged manifest version bump on `main` publishes itself
+  (`.github/workflows/rust-release.yml`, Atlas ADR 0068). 1.0.0 pre-releases
+  and 1.0.0 itself are published only after the owner's explicit approval.
+
+## Readiness audit (state at the basis)
+
+### Packages
+
+| Package | Workspace | crates.io | Publish | Runtime dependencies |
+| --- | --- | --- | --- | --- |
+| `tyche-core` | 0.7.4 | 0.7.4 | yes | `eunomia` 0.13 (no_std + alloc) |
+| `tyche-moirai` | 0.5.0 | 0.2.0 | `publish = false` | `moirai-core`/`-executor` 0.12 (git) |
+| `tyche-consus` | 0.5.0 | 0.2.0 | `publish = false` | `consus-*` 0.5/0.6 (git) |
+| `tyche-uncertainty` (facade, lib `tyche`) | 0.5.0 | 0.2.0 | `publish = false` | the three above |
+
+The `tyche` name on crates.io belongs to another project; the facade publishes
+as `tyche-uncertainty`. The registry copies of the adapters and facade (0.2.0)
+are four minors behind the workspace.
+
+Newest published providers at the basis: `eunomia` 0.13.6, `moirai-core` and
+`moirai-executor` 0.13.0, `mnemosyne-memory` 0.12.0, `consus-core` 0.5.0,
+`consus-zarr` 0.6.0, `consus-compression` 0.5.0, `proptest` 1.12.0,
+`criterion` 0.8.2. The workspace requires `eunomia` 0.13.0, Moirai 0.12,
+Mnemosyne 0.11 and `proptest` 1.11.
+
+### Milestone exits
+
+| Milestone | Named exit | State |
+| --- | --- | --- |
+| M-statistics | `statistics_reference::certified_moments_and_covariance` + example | present on `main` |
+| M-study-schema | `study_schema_roundtrip_and_corruption` + `study_schema` example | present on `main` |
+| M-study-schema | `resampling_reference::enumerated_bootstrap_interval` + example | absent; intervals live only in draft #208 |
+| M-propagation | `propagation_reference::correlated_joint_output_covariance` | absent; first slice in draft #214 |
+| M-nonlinear | `monte_carlo_reference::nonlinear_normal_square_moments` | absent |
+| M-inference | `inference_reference::certified_regression_and_anova` | absent |
+| M-consumer-closure | `consumer_reference::kwavers_bootstrap_and_covariance_contract` | absent |
+| M-1.0 | `independent_reader_rejects_inconsistent_archive` | test present; `study_reader` example absent |
+
+So 0.7.x shipped the archive half of M-study-schema plus quantiles, histograms
+and information estimators, but not the resampling intervals.
+
+### Open correctness items
+
+| Issue | Defect | Fix class |
+| --- | --- | --- |
+| #224 | type-7 `linear_quantile` rounds the endpoint sum before the exact weight, losing or flipping near-zero results | patch |
+| #216 | `Covariance::pearson` returns `Unrepresentable` for exactly linear data rounding to 1 + 1 ulp; `CorrelationScreening` clamps the same quantity | patch |
+| #218 | `map_unit` / LHS can return the documented-exclusive upper bound (f32 often, f64 rarely) | patch if every frozen replay vector is unchanged, otherwise 0.8.0 |
+| #215 | Morris elementary effects ignore step direction (magnitude-only input) | patch: signed-step API added, magnitude API deprecated; removal in 0.8.0 |
+| #217 | `ConformalCalibrator` caps rank `k > n` at the largest score (under-covers); f32 rank rounding | patch: exact integer rank and an explicit unbounded result added, old method deprecated; removal in 0.8.0 |
+| #231 | hard-information throughput for the RITK consumer | 0.7.3 and 0.7.4 shipped the specialization; needs the consumer re-measurement to close |
+
+### Owner-held items
+
+- #236 (open): move to Moirai and Mnemosyne 1.0.0-rc.1 from git, or to the
+  newest published 0.13 / 0.12. Its package check fails until the release
+  candidates are on crates.io. The owner's answer sets 0.7.5's dependency line.
+- #209 and #211: installed-state receipts and the isolated correlation
+  benchmark need the registered Atlas workstation and a clean checkout.
+- ADR 0007 acceptance (`TYCHE-ADR-0007-ACCEPT`) needs the owner's confirmation.
+- Drafts #208 (0.7.0 integration: intervals, structured study metadata) and
+  #214 (first-order propagation) carry real work on stale bases. Their content
+  is carried forward into 0.7.7, 0.7.8 and 0.7.9 below on fresh branches from
+  `main`; each draft is closed as superseded only after its content is merged.
+
+### Monomorphization and duplication
+
+- `linear_quantile_f64` duplicates `linear_quantile` on `SortedSample` and
+  `SelectionSample` (Atlas counts it among the two type-suffixed clones). One
+  generic method over a sealed probability type replaces both in 0.8.0;
+  0.7.5 adds the generic method and deprecates the suffixed one.
+- No `dyn` dispatch exists outside `Error::source`. The one- and two-channel
+  histogram kernels are deliberate specializations of the N-channel kernel and
+  stay.
+- eunomia #316 (provider-owned sum-of-products accumulation) and eunomia #326
+  (shared `assert_close`) are the root fixes for Tyche's propagation
+  contractions and test helpers; Tyche adopts them, never copies them.
+
+### Atlas position
+
+- Atlas ADR 0026 makes Tyche the stack's domain-neutral statistics, probability,
+  inference and uncertainty-propagation provider; ADR 0077 and consolidation
+  decision 11 assign Tyche nothing new.
+- Atlas wave 0 moves every member to one provider line (Moirai, Aequitas 0.12,
+  Eunomia 0.13.6). Atlas's critical features for Tyche are
+  `seeded-stream-and-state` and `study-persistence-and-scheduling` (handoff
+  F22; incoming F01, F04, F11).
+- Consumers sit on three Tyche lines: Kwavers and CFDrs on 0.6, Helios on
+  0.7.0, RITK on 0.7.4. Atlas does not yet record RITK as a consumer.
+- Atlas `backlog/atlas-pub-010.md`: Tyche still carries an inline copy of the
+  shared release workflow.
+
+## Release train
+
+Each row is one release. The PRs inside a row merge in order; the last one
+bumps the version. Exit checks are the named tests and examples in
+[milestones](../backlog/milestones.md).
+
+### 0.7.x — compatible repairs and additive capability
+
+| Release | Contents | Exit |
+| --- | --- | --- |
+| 0.7.5 | Fix #224 and #216 at the root (shared exact interpolation and a derived-bound correlation clamp shared by `Covariance::pearson` and `CorrelationScreening`). Add generic `linear_quantile` over a sealed probability type; deprecate `linear_quantile_f64`. Backfill CHANGELOG for 0.7.3 and 0.7.4. Dependency line per the owner's #236 answer (`eunomia` 0.13.6 and `proptest` 1.12 either way). | regressions red on 0.7.4, green on head; NumPy/exact references |
+| 0.7.6 | #218 exclusive upper bound (frozen vectors unchanged, else defer to 0.8.0). #215 signed Morris steps and #217 exact conformal rank with an explicit unbounded result, both additive with deprecations. RNG helpers that RITK needs to drop `rand` (ritk #220 / tyche #220): bounded integer draw, shuffle and sampling without replacement on counter streams. | independent oracles; replay vectors unchanged |
+| 0.7.7 | Bootstrap intervals from #208: percentile and basic intervals, paired rows, moving-block design. | `resampling_reference::enumerated_bootstrap_interval` + example (closes M-study-schema) |
+| 0.7.8 | BCa (jackknife acceleration, degeneracy rejection), stratified resampling, structured study metadata and the `study_reader` example from #208. | M-1.0 reader exit runnable |
+| 0.7.9 | First-order propagation from #214: J C Jᵀ, signed cross terms, budgets, covariance validation (symmetric PSD, rank-deficient allowed), on eunomia's sum-of-products kernel (eunomia #316). | `propagation_reference::correlated_joint_output_covariance` (M-propagation) |
+| 0.7.10 | Joint Monte Carlo propagation: correlated Gaussian via caller-supplied factor, Monte Carlo standard error, bounded stopping, first-order vs sampled diagnostics. | `monte_carlo_reference::nonlinear_normal_square_moments` (M-nonlinear) |
+| 0.7.11 | Distribution functions (normal, uniform, Bernoulli/binomial, Poisson, exponential, gamma, beta, Student-t, chi-square, F) on Eunomia special functions; missing kernels go into Eunomia first. | SciPy-pinned tail and quantile fixtures |
+| 0.7.12 | Inference and regression: t tests (Welch and pooled), proportion, chi-square, one-way ANOVA, rank tests, Holm/BH; OLS/WLS on a caller-supplied QR. | `inference_reference::certified_regression_and_anova` (M-inference) |
+
+### 0.8.x — the one breaking minor, then consolidation
+
+| Release | Contents | Exit |
+| --- | --- | --- |
+| 0.8.0 | Remove everything deprecated in 0.7.x (`linear_quantile_f64`, magnitude-only Morris, capped conformal). #218 if it changed a replay vector. Move adapters to the Atlas wave-0 Moirai line. Final public API review: `#[non_exhaustive]` on errors and reports, sealed extension traits, consistent names. Every consumer PR (RITK, Kwavers, CFDrs, Helios) opened in the same train. | `cargo-semver-checks` major report matches the change list |
+| 0.8.1 | Consumer migration lands: all four consumers on 0.8; gaps found are fixed in Tyche. | consumers' own suites green on 0.8.1 |
+| 0.8.2 | Atlas statistics inventory (M-consumer-closure): migrate duplicated estimators out of consumers (Kwavers bootstrap and covariance, CFDrs statistics, RITK estimators and RNG), record RITK in Atlas. | `consumer_reference::kwavers_bootstrap_and_covariance_contract` |
+| 0.8.3 | Release engineering: call Atlas's shared release workflow (atlas-pub-010), make the adapters and facade publishable from crates.io dependencies and publish them at the core's line, platform matrix (x86_64/aarch64 Linux, macOS, Windows), isolated benchmarks, mdBook and rustdoc completeness. | fresh external consumer installs all four packages |
+| 0.8.4 | Repairs found by 0.8.3 qualification, if any. | full standing gates |
+
+### 1.0.0
+
+| Release | Contents | Gate |
+| --- | --- | --- |
+| 1.0.0-beta.1 | Scope freeze: documented surface, unit/shape/error/replay contracts, supported package graph. | owner approval to publish |
+| 1.0.0-rc.1 | Re-run every gate on the exact archived artifacts and clean consumers; rc.2 only if repaired. | owner approval to publish |
+| 1.0.0 | Stable release. | owner approval to publish |
+
+## Per-release gates
+
+Every release in the train passes, on its exact head: `cargo fmt --all -- --check`,
+`cargo clippy --workspace --locked --all-targets --all-features -- -D warnings`,
+`cargo test --workspace --locked --all-features` (doctests included), no_std
+check of `tyche-core`, `cargo doc` with warnings denied, the release workflow's
+mutation and SemVer gates, and the package check. Before merging, a separate
+reviewer checks overlap with other open PRs and monomorphization opportunities.
+Performance-sensitive changes carry a comparison against the published
+predecessor on the same runner.
