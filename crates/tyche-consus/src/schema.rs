@@ -55,6 +55,7 @@ pub struct StudyRecord {
 
 /// Failure to write or recover a complete study.
 #[derive(Debug)]
+#[non_exhaustive]
 pub enum StudyArchiveError {
     /// Derived artifact key is invalid.
     Key(ArtifactKeyError),
