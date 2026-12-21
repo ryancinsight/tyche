@@ -3,7 +3,10 @@
 use core::num::NonZeroU64;
 use eunomia::RealField;
 
-use super::{Covariance, CovarianceError, InsufficientSamples, VariancePolicy};
+use super::{
+    Covariance, CovarianceError, InsufficientSamples, SampleVariance, VariancePolicy,
+    variance::denominator_root,
+};
 
 /// Translation-stable, checked scalar moments.
 ///
@@ -125,5 +128,47 @@ impl<T: RealField> CheckedMoments<T> {
             ));
         }
         P::standard_deviation(self.count(), self.centered_sum())
+    }
+
+    /// Estimated standard error of the arithmetic mean for IID observations.
+    ///
+    /// Returns `sqrt(sum((x - mean)^2) / ((n - 1) * n))`, the sample standard
+    /// deviation (denominator `n - 1`) over the square root of `n`. The
+    /// product `(n - 1) * n` is formed exactly in integers and rounded once
+    /// to binary64, so outside the subnormal guard shared with the standard
+    /// deviation the stored centered sum goes through one division and one
+    /// square root. If the product exceeds the scalar's range (binary32
+    /// within about `2^38` of the largest `u64` count) it is scaled by
+    /// `2^-64` and the root by `2^-32`. This is not a confidence bound or an
+    /// estimator for correlated or
+    /// reliability-weighted observations. Frequency counts denote literal
+    /// observations; the caller must establish independence.
+    ///
+    /// # Errors
+    /// Rejects fewer than two observations or unrepresentable arithmetic.
+    pub fn iid_mean_standard_error(&self) -> Result<T, CovarianceError> {
+        let count = self.count();
+        let minimum = <SampleVariance as VariancePolicy<T>>::MINIMUM_SAMPLES;
+        if count < minimum {
+            return Err(CovarianceError::InsufficientSamples(
+                InsufficientSamples::new(minimum, count),
+            ));
+        }
+        let denominator = u128::from(count - 1) * u128::from(count);
+        // The integer product is exact; `as f64` rounds it to nearest once.
+        #[allow(clippy::cast_precision_loss)]
+        let wide = denominator as f64;
+        let centered = self.centered_sum();
+        let converted = T::from_f64(wide);
+        if converted.is_finite() {
+            return denominator_root(centered, converted);
+        }
+        // 2^-64: power-of-two scaling keeps the quotient and root exact.
+        let scaled = T::from_f64(wide * f64::from_bits(0x3bf0_0000_0000_0000));
+        let root = denominator_root(centered, scaled)?.scale_binary(-32);
+        if root == T::ZERO && centered != T::ZERO {
+            return Err(CovarianceError::Unrepresentable);
+        }
+        Ok(root)
     }
 }

@@ -1,0 +1,78 @@
+# Bootstrap confidence intervals
+
+`uncertainty::BootstrapIntervalPolicy` turns finite, sorted bootstrap
+replicate statistics into an equal-tail interval using Tyche's exact
+rational empirical inverse-CDF rank (type 1). Tyche owns the rank
+convention; the caller chooses the estimand and a resampling design that
+fits the data. A nominal 95% interval uses a tail probability of 1/40.
+
+For tail probability p and original statistic t, the percentile interval is
+[Q(p), Q(1-p)] and the basic interval is [2t-Q(1-p), 2t-Q(p)]. The two
+differ for skewed or discrete samples. Both are approximate confidence
+intervals, not conformal prediction intervals, and neither guarantees
+finite-sample coverage. A constant replicate distribution gives a point
+percentile interval; that is not evidence of certainty.
+
+Example: enumerate the four ordered size-two samples from {0,2}. Their sorted
+means are [0,1,1,2]. With p=1/4 the type-1 ranks are 1 and 3, so the
+percentile interval is [0,1] and the basic interval around the original
+mean 1 is [1,2]. This small discrete fixture tests ranks and reflection,
+not coverage.
+
+The policy validates the borrowed sorted slice in O(n) and never sorts or
+allocates. Each basic endpoint is correctly rounded: when 2t is finite the
+doubling is exact and one subtraction rounds; when 2t overflows the
+endpoint is computed as 2(t - Q/2), where halving Q only drops bits far
+below the result's last place, so it still rounds once and a finite
+endpoint is never rejected. For spacing u above one, t=1-3u and Q=-2-4u
+give exactly 4-2u, where the nested form t+(t-Q) returns 4-4u. Randomized
+bit-exact tests pin the overflow path, in binary64 and binary32, against
+single-rounding oracles. Nonfinite or
+unrepresentable endpoints return typed errors.
+
+Run `cargo run --locked -p tyche-core --example resampling_reference`.
+
+## Evaluating replicate statistics
+
+`Bootstrap::evaluate_into` evaluates a caller-supplied statistic over
+borrowed observation rows and reusable index scratch. A complete row is
+the resampling unit, so paired or multivariate observations are sampled
+together. Disjoint replicate ranges reproduce the same counter addresses
+whatever the scheduling, and a failure keeps only the successful output
+prefix. This covers paired IID row resampling, not temporal or stratified
+designs.
+
+Exact finite-sample coverage counterexample: for two IID Bernoulli
+observations with true success probability 1/4 and nominal 50% intervals,
+enumerate all sixteen equally likely ordered latent outcomes. Only the six
+mixed samples cover the truth under the percentile rule; none do under the
+basic rule. At true probability 3/4 the roles reverse. This is a property
+of the discrete type-1 convention, not simulation error. The regression
+runs on all four supported scalar types with exact dyadic arithmetic.
+
+## Ordered observations: moving blocks
+
+`sampling::MovingBlockBootstrap` selects contiguous length-L blocks with
+replacement from the N-L+1 possible starts, without wrapping, and emits
+exactly block_count × L indices into caller storage. The caller chooses the
+length and count for an approximately stationary, weakly dependent series;
+the design does not select a block length or guarantee coverage.
+
+For N=5, L=2, three blocks, seed 17 and replicate zero, independent integer
+counter arithmetic gives starts [0,2,2], hence [0,1,2,3,2,3]. Block starts
+reuse the ordinary bootstrap's counter addresses, so length one replays the
+IID design exactly. Record the design kind, N, L, count and stream version,
+and do not assume two designs on the same seed are independent. A fill
+takes one bounded draw per block and O(count × L) writes, with no scratch
+or allocation.
+
+## IID standard error of the mean
+
+`CheckedMoments::iid_mean_standard_error` returns
+sqrt(M2 / ((n-1) n)), the sample standard deviation over √n. The product
+(n-1) n is formed exactly in 128-bit integers, so the stored centered sum
+goes through one division and one square root, with the same subnormal
+guard as the standard deviation. If the product exceeds the scalar's
+range (binary32 within about 2^38 of the largest u64 count) both are rescaled by exact
+powers of two. It assumes independent observations; it
+is not a confidence bound or an estimator for correlated data.

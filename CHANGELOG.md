@@ -12,6 +12,29 @@
   commit the published 0.13.0 crate was built from, and `deny.toml` allows
   only the consus git source. Supersedes #236.
 
+## tyche-core 0.7.8
+
+- Add `BootstrapIntervalPolicy` with equal-tail `percentile` and `basic`
+  bootstrap confidence intervals over borrowed sorted replicate statistics,
+  using the exact type-1 empirical rank, plus `BootstrapConfidenceInterval`
+  and `BootstrapIntervalError` (`#[non_exhaustive]`, so BCa can add its
+  refusals in a patch). Basic endpoints are correctly rounded, including when
+  doubling the estimate overflows: that path computes `2(t - Q/2)` with one
+  rounding instead of a nested subtraction.
+- Add `Bootstrap::evaluate_into` and `BootstrapEvaluationError`: evaluate a
+  caller statistic over whole rows (paired data stays paired) into
+  caller-owned output, with replay-stable replicate addresses and a
+  committed success prefix on failure.
+- Add `MovingBlockBootstrap` and `MovingBlockError` (also at the root): non-circular
+  fixed-length moving blocks for ordered series. Starts reuse the ordinary
+  bootstrap counter addresses, so length one replays the IID design.
+- Add `CheckedMoments::iid_mean_standard_error`, computed as
+  `sqrt(M2 / ((n - 1) n))` with the count product formed exactly in `u128`
+  (one division and one root, valid past `n = 2^32`; exact power-of-two
+  rescaling keeps binary32 finite up to the largest count).
+- Salvaged from draft #208 and reviewed against current `main`; closes the
+  M-study-schema interval exit (`resampling_reference` test and example).
+
 ## tyche-core 0.7.7
 
 - Add `Permutation` (Fisher–Yates `shuffle_in_place` and `fill_into`) and

@@ -29,12 +29,13 @@ pub use ensemble::{
     StudyModel, TrainableModel,
 };
 pub use sampling::{
-    Bootstrap, BootstrapError, Categorical, CategoryCount, CategoryIndex, Counter, Design,
-    DigitalShift, DiscreteImportance, DiscreteWeights, ImportanceError, ImportanceSample,
-    LatinHypercube, Permutation, PermutationError, RuntimeSampleError, RuntimeSobol,
-    SampleIndexError, SampleScalar, Seed, Sobol, SobolDimensionError, SobolDimensions, SobolRange,
-    SobolRangeError, SobolScramble, SplitMix64, StandardNormal, StreamAlgorithm, StreamDomain,
-    StreamVersion, Subsample, Unscrambled, UserDomain, WeightError, WeightedCategorical,
+    Bootstrap, BootstrapError, BootstrapEvaluationError, Categorical, CategoryCount, CategoryIndex,
+    Counter, Design, DigitalShift, DiscreteImportance, DiscreteWeights, ImportanceError,
+    ImportanceSample, LatinHypercube, MovingBlockBootstrap, MovingBlockError, Permutation,
+    PermutationError, RuntimeSampleError, RuntimeSobol, SampleIndexError, SampleScalar, Seed,
+    Sobol, SobolDimensionError, SobolDimensions, SobolRange, SobolRangeError, SobolScramble,
+    SplitMix64, StandardNormal, StreamAlgorithm, StreamDomain, StreamVersion, Subsample,
+    Unscrambled, UserDomain, WeightError, WeightedCategorical,
 };
 pub use statistics::{
     CheckedMean, CheckedMoments, CorrelationKind, CorrelationScreening, Covariance,
@@ -43,4 +44,7 @@ pub use statistics::{
     SensitivityKind, SensitivityReport, SobolIndices, SobolKind, SobolReport, VariancePolicy,
 };
 pub use study::{Sample, Study, StudyError};
-pub use uncertainty::{ConformalCalibrator, ConformalError, ConformalQuantile, PredictionInterval};
+pub use uncertainty::{
+    BootstrapConfidenceInterval, BootstrapIntervalError, BootstrapIntervalPolicy,
+    ConformalCalibrator, ConformalError, ConformalQuantile, PredictionInterval,
+};
