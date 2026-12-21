@@ -44,7 +44,7 @@ impl fmt::Display for BootstrapIntervalError {
             Self::InsufficientJackknife => {
                 formatter.write_str("BCa requires three jackknife estimates")
             }
-            Self::Jackknife(error) => fmt::Display::fmt(error, formatter),
+            Self::Jackknife(error) => write!(formatter, "BCa jackknife: {error}"),
             Self::DegenerateBias => formatter.write_str("BCa bias probability is zero or one"),
             Self::SingularAdjustment => {
                 formatter.write_str("BCa adjustment is singular or saturated")

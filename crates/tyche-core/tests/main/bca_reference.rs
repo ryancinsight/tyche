@@ -160,3 +160,21 @@ fn exhaustive_bernoulli_bca_coverage_and_refusals() {
     assert_eq!(refused, [82, 2]);
     assert_eq!(missed, [12, 0]);
 }
+
+// One outlying jackknife value gives skewness about sqrt(n), so the
+// acceleration nears -1/6; with the estimate at the bottom of 100 000
+// replicates z0 is about -4.1, and 1 - a (z0 + z) crosses zero for the
+// lower tail. The pole must be refused, not clipped.
+#[test]
+fn bca_refuses_an_adjustment_that_crosses_the_pole() {
+    let reps: Vec<f64> = (0..100_000).map(f64::from).collect();
+    let mut jackknife = vec![0.0_f64; 1000];
+    jackknife[0] = 1000.0;
+    let result = policy().bca(1.5, &reps, &jackknife);
+    assert_eq!(result, Err(BootstrapIntervalError::SingularAdjustment));
+    // Without the outlier's skew the same bias is a defined interval.
+    jackknife[0] = 0.0;
+    jackknife[1] = 1.0;
+    jackknife[2] = -1.0;
+    assert!(policy().bca(1.5, &reps, &jackknife).is_ok());
+}

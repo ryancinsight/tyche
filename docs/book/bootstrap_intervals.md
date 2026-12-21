@@ -92,7 +92,8 @@ of those binary64 probabilities, computed exactly from their bits. When z0
 and a are both exactly zero the policy's rational ranks are kept, so the
 interval equals the percentile interval (for ten replicates and tails 1/10
 and 9/10, ranks 1 and 9, where rounded binary64 ranks would give 2 and 10).
-Degenerate bias, a jackknife without skewness, a crossed pole, a saturated
+Degenerate bias, a jackknife whose skewness is undefined (constant
+values), a crossed pole, a saturated
 probability and reversed endpoints are refused with typed errors rather
 than clipped.
 
@@ -102,10 +103,12 @@ over the whole open unit interval, down to the smallest subnormal. It
 replaces a bisection of up to 80 `erfc` calls with one logarithm, one
 `erfc` and one exponential.
 
-Independent SciPy 1.17 reference: the 256 ordered means of [1,2,4,8] give
-z0 = 0.0784124127331122, a = 0.054733977874974894, adjusted probabilities
-[0.05181969691729895, 0.9911722849290548], ranks 14 and 254 and the
-interval [1.75, 7], in binary64, binary32 and both Eunomia wrappers.
+Independent reference: for the 256 ordered means of [1,2,4,8], SciPy 1.17
+`ndtri`/`ndtr` give z0 = 0.0784124127331122, a = 0.054733977874974894 and
+adjusted probabilities [0.05181969691729895, 0.9911722849290548]. The
+type-1 ranks 14 and 254 and the interval [1.75, 7] are computed separately
+(SciPy's own bootstrap interpolates), and hold in binary64, binary32 and
+both Eunomia wrappers.
 
 Exhaustive Bernoulli check: all 16 ordered four-observation samples with
 all 256 ordered resamples each, nominal 75%. At p = 1/4 the exact
