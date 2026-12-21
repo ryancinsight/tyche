@@ -52,7 +52,7 @@ jobs:
           grep -F 'ReliabilityMoments' "$root/red.log"
           export CARGO_TARGET_DIR="$root/green-target"
           cargo test -p tyche-core --locked --all-features --test main reliability_reference:: | tee "$root/green.log"
-          grep -F 'test result: ok. 5 passed;' "$root/green.log"
+          grep -F 'test result: ok. 6 passed;' "$root/green.log"
           # Actual production denominator mutation; no test edits. The
           # population denominator cannot substitute for the reliability one.
           python3 - "$mutant" <<'PY'
