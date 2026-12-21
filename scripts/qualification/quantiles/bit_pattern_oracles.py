@@ -180,6 +180,20 @@ def main():
                 pbits=int.from_bytes(struct.pack(">d",p),"big")
                 float_rows.append([name,width,",".join(hex_bits(b,width) for b in bits),hex_bits(pbits,64),
                                    hex_bits(exact,width),hex_bits(narrowed,width)])
+        # tyche #224: opposite-sign endpoints whose exact type-7 result is a
+        # representable value near zero; a rounded endpoint sum erases it.
+        if width == 64:
+            near_zero_cases = {
+                "opposite_near_zero_1": [0xC008000000000003, 0x3FF0000000000001],
+                "opposite_near_zero_2": [0xC008000000000003, 0x3FF0000000000003],
+                "opposite_near_zero_3": [0xC008000000000000, 0x3FF0000000000001],
+            }
+            for name, bits in near_zero_cases.items():
+                for p in [Fraction(1, 4), Fraction(3, 4), Fraction(3, 8), Fraction(5, 8)]:
+                    q1, qfloor, q7 = expected(bits, width, p)
+                    rational_rows.append([name, width, ",".join(hex_bits(b, width) for b in bits),
+                                          p.numerator, p.denominator, hex_bits(q1, width),
+                                          hex_bits(qfloor, width), hex_bits(q7, width)])
         # Counterexamples for double rounding after subnormal normalization.
         # Dyadic denominators extend past u64, so u64-only coefficient routing
         # cannot qualify the complete binary64-weight contract.

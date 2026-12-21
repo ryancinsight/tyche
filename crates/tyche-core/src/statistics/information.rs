@@ -9,6 +9,7 @@ use alloc::vec::Vec;
 use core::fmt;
 
 use super::histogram::{BinGrid, ClampOutOfRange, GridError};
+use super::shape::add_compensated;
 
 /// Maximum dense histogram length (32 MiB of binary64 entries).
 pub const MAX_HISTOGRAM_CELLS: usize = 4_194_304;
@@ -421,7 +422,7 @@ pub fn entropy_from_probabilities(probabilities: &[f64]) -> Result<f64, Informat
         if !(0.0..=1.0 + 1e-10).contains(&p) {
             return Err(InformationError::InvalidProbabilities);
         }
-        compensated_add(&mut sum, &mut correction, p);
+        add_compensated(&mut sum, &mut correction, p);
     }
     if (sum - 1.0).abs() > 1e-10 {
         return Err(InformationError::InvalidProbabilities);
@@ -433,20 +434,13 @@ fn entropy_of_valid_pmf(probabilities: &[f64]) -> f64 {
     entropy_terms(probabilities.iter().copied())
 }
 
-fn compensated_add(sum: &mut f64, correction: &mut f64, value: f64) {
-    let y = value - *correction;
-    let next = *sum + y;
-    *correction = (next - *sum) - y;
-    *sum = next;
-}
-
 fn entropy_terms(probabilities: impl Iterator<Item = f64>) -> f64 {
     let mut sum = 0.0;
     let mut correction = 0.0;
     for p in probabilities.filter(|&p| p > 0.0) {
         let mass = p.min(1.0);
         let term = -mass * <f64 as eunomia::FloatElement>::ln(mass);
-        compensated_add(&mut sum, &mut correction, term);
+        add_compensated(&mut sum, &mut correction, term);
     }
     sum
 }
@@ -467,7 +461,7 @@ fn entropy_of_counts(counts: &[usize], total: usize) -> f64 {
             _ => {
                 let p = (count as f64 / total).min(1.0);
                 let term = -p * <f64 as eunomia::FloatElement>::ln(p);
-                compensated_add(&mut sum, &mut correction, term);
+                add_compensated(&mut sum, &mut correction, term);
             }
         }
     }
@@ -476,7 +470,7 @@ fn entropy_of_counts(counts: &[usize], total: usize) -> f64 {
     if singletons != 0 {
         let p = 1.0 / total;
         let term = -(singletons as f64 / total) * <f64 as eunomia::FloatElement>::ln(p);
-        compensated_add(&mut sum, &mut correction, term);
+        add_compensated(&mut sum, &mut correction, term);
     }
     sum
 }

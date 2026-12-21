@@ -2,10 +2,44 @@
 
 ## Unreleased
 
+## tyche-core 0.7.5
+
+- Fix type-7 `linear_quantile` interpolation losing or flipping the sign of
+  results near zero between opposite-sign endpoints (#224). The weighted sum
+  `l·c + u·r` now goes through Eunomia 0.13.7's correctly rounded
+  `RealElement::fused_product_sum` instead of a rounded endpoint sum or
+  difference: power-of-two denominators are correctly rounded, other
+  denominators below 2^53 are within one ulp with the sign kept, and larger
+  denominators keep the exact signed midpoint imbalance. Applies to
+  `SortedSample` and `SelectionSample`, `median`, `linear_quantile_with` and
+  `linear_fraction`. Requires `eunomia` 0.13.7.
+- `Covariance::pearson` clamps a finite rounded correlation beyond `[-1, 1]`
+  to `±1` instead of returning `Unrepresentable` (#216). Exactly linear data
+  returns `±1`, matching NumPy `corrcoef` and `CorrelationScreening`.
+- Deprecate `linear_quantile_f64` on `SortedSample` and `SelectionSample` in
+  favour of `linear_quantile_with`, which takes either probability type; it is
+  removed in 0.8.0.
+- [internal] One compensated-summation step serves the shape and entropy
+  estimators.
 - Correct Morris screening's `sigma` to use the sample denominator `n - 1`
   (#219), matching SALib. For the same nonconstant effects, `sigma` increases
   by a factor of `sqrt(n / (n - 1))`; recalibrate thresholds based on the
   old population statistic. `mu`, `mu_star`, and Saltelli are unchanged.
+
+## tyche-core 0.7.4
+
+- Aggregate singleton entropy contributions with exact multiplicities, so dense
+  label histograms with many single-count bins stay compensated and fast
+  (#234).
+
+## tyche-core 0.7.3
+
+- Count validated equal-width histograms through a direct integer classifier:
+  dense integer labels are counted in one pass with verified endpoints,
+  bounded integer histograms are remapped in place, completed counts are reused
+  for reduced-range and constant axes, and finite point masses are recognized
+  before speculative category counting (#231, #233). Equal-width semantics,
+  nonfinite error positions and results are unchanged.
 
 ## tyche-core 0.7.2
 

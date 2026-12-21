@@ -54,11 +54,23 @@ Exact rank arithmetic does not imply arbitrary-precision interpolation. The
 rational interpolation path widens binary32 inputs into binary64; other scalar
 formats retain their native arithmetic. The output is rounded into the sample
 type. This prevents narrowing a coefficient first from magnifying its rounding
-error near cancellation. Near endpoints
-it converts the smaller rational remainder, and near the midpoint it converts
-the exact signed difference between the two rational weights. Thus rounding both
-near-half weights to one half cannot erase a representable cancellation
-residual. In and below the smallest normal binade, rational interpolation uses
+error near cancellation. Above the smallest normal binade the weighted sum
+`l·c + u·r` is never formed from a rounded endpoint sum or difference
+(tyche #224); it goes through Eunomia's correctly rounded two-product sum
+(`RealElement::fused_product_sum`):
+
+- a power-of-two denominator gives exact weights `c/d` and `r/d`, so the result
+  is `l·c/d + u·r/d` rounded once;
+- any other denominator below 2^53 forms the exact numerator rounded once,
+  divides, and adds back the division remainder and the numerator's rounding
+  error, which is within one unit in the last place and keeps the sign of a
+  near-zero result;
+- larger denominators round one weight: near an endpoint the smaller rational
+  remainder, near the midpoint the exact signed difference between the two
+  rational weights, so rounding both near-half weights to one half cannot
+  erase a representable cancellation residual.
+
+In and below the smallest normal binade, rational interpolation uses
 exact signed integer multiples of the smallest subnormal and an `i128` weighted
 sum. Integer quotient/remainder arithmetic decides rounding ties before the
 single conversion back to a float. Floating interpolation reuses this exact

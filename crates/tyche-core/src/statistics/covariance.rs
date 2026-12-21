@@ -293,13 +293,18 @@ impl<T: RealField, const N: usize> Covariance<T, N> {
     /// Signed Pearson correlation between two coordinates.
     ///
     /// Uses power-of-two scaling instead of multiplying the raw variances or
-    /// squaring the covariance. An out-of-range rounded result is rejected
-    /// rather than unconditionally clamped.
+    /// squaring the covariance. The exact correlation of the accumulated data
+    /// lies in `[-1, 1]` (Cauchy-Schwarz), so a finite rounded quotient beyond
+    /// that interval can only come from roundoff in the centered sums or the
+    /// final division, and is clamped to `-1` or `1`. Exactly linear data
+    /// therefore returns `±1`, matching `NumPy` `corrcoef` and the unit-interval
+    /// clamp of [`CorrelationScreening`](crate::CorrelationScreening).
     ///
     /// # Errors
     ///
     /// Rejects an invalid index, fewer than two observations, a constant
-    /// coordinate, or a result outside the selected scalar's range.
+    /// coordinate, or a nonzero correlation whose magnitude is below the
+    /// selected scalar's range.
     pub fn pearson(&self, row: usize, col: usize) -> Result<T, CovarianceError> {
         if row >= N || col >= N {
             return Err(CovarianceError::IndexOutOfBounds);
@@ -333,10 +338,10 @@ impl<T: RealField, const N: usize> Covariance<T, N> {
             (left.scale_binary(-a) * right.scale_binary(-b)).scale_binary(total.rem_euclid(2));
         let result =
             (cross.scale_binary(-c) / mantissa.sqrt()).scale_binary(c - total.div_euclid(2));
-        if !result.is_finite() || result == T::ZERO || result.abs() > T::ONE {
+        if !result.is_finite() || result == T::ZERO {
             return Err(CovarianceError::Unrepresentable);
         }
-        Ok(result)
+        Ok(result.clamp(-T::ONE, T::ONE))
     }
 }
 

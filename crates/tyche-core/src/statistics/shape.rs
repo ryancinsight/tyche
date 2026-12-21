@@ -60,9 +60,11 @@ impl<T: Copy> ShapeStatistics<T> {
     }
 }
 
-// Compensated accumulation of the two new standardized power sums.
-// Second moments and mean remain owned by CheckedMoments.
-fn add_compensated<T: RealField>(sum: &mut T, correction: &mut T, value: T) {
+// Kahan-compensated accumulation step, shared by the standardized power sums
+// here and the entropy terms in `information`. Second moments and mean remain
+// owned by CheckedMoments.
+#[inline]
+pub(super) fn add_compensated<T: RealField>(sum: &mut T, correction: &mut T, value: T) {
     let adjusted = value - *correction;
     let next = *sum + adjusted;
     *correction = (next - *sum) - adjusted;
