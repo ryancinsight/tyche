@@ -21,9 +21,9 @@ pub enum MonteCarloError {
     /// An input mean, factor or first-order covariance entry is NaN or
     /// infinite.
     NonFinite,
-    /// The policy is invalid: fewer than two draws per batch or two batches,
-    /// a draw count beyond `u64`, or a tolerance that is not finite and
-    /// positive.
+    /// The policy is invalid: fewer than two draws per batch or two batches
+    /// (fewer than [`MIN_ADAPTIVE_BATCHES`] for an adaptive policy), a draw
+    /// count beyond `u64`, or a tolerance that is not finite and positive.
     InvalidPolicy,
     /// The model returned a NaN or infinite output, at draw `sample`, or at
     /// the input mean when `sample` is `None`.
@@ -31,8 +31,17 @@ pub enum MonteCarloError {
         /// Zero-based draw, or `None` for the evaluation at the mean.
         sample: Option<u64>,
     },
-    /// A sampled moment or standard error is outside the scalar's range.
-    Overflow,
+    /// A draw of the inputs is NaN or infinite at draw `sample` (a factor or
+    /// mean near the scalar's range).
+    NonFiniteInput {
+        /// Zero-based draw.
+        sample: u64,
+    },
+    /// A sampled moment or standard error cannot be represented in the
+    /// scalar: it overflows, or an output's spread is so small that its
+    /// centered products round to zero (for example a spread near `1e-20`
+    /// in `f32`). Rescale such outputs before propagating them.
+    Unrepresentable,
 }
 
 impl fmt::Display for MonteCarloError {
@@ -49,7 +58,10 @@ impl fmt::Display for MonteCarloError {
             Self::NonFiniteOutput { sample: None } => {
                 formatter.write_str("nonfinite model output at the input mean")
             }
-            Self::Overflow => formatter.write_str("Monte Carlo moment out of range"),
+            Self::NonFiniteInput { sample } => {
+                write!(formatter, "nonfinite input draw {sample}")
+            }
+            Self::Unrepresentable => formatter.write_str("Monte Carlo moment not representable"),
         }
     }
 }
@@ -167,19 +179,25 @@ impl<T: RealField, A: StreamAlgorithm> MonteCarloPolicy<T, A> {
     /// `max_batches` at most.
     ///
     /// JCGM 101 §7.9.2 sets `tolerance` from the number of significant
-    /// digits wanted in the standard uncertainty, for example
-    /// `δ = ½ 10^(l-1)` for two significant digits of `u = c × 10^l`.
+    /// digits wanted in the standard uncertainty: write `u = c × 10^l` with
+    /// `c` an integer of that many digits, then `δ = ½ × 10^l`. For two
+    /// digits of `u ≈ 1.4`, `c = 14`, `l = -1` and `δ = 0.05`. JCGM 101
+    /// §7.9.4 also checks the coverage interval's endpoints; this policy
+    /// covers the mean and standard uncertainty, which is all the report
+    /// holds.
     ///
     /// # Errors
-    /// [`MonteCarloError::InvalidPolicy`] as for [`Self::fixed`], or for a
-    /// tolerance that is not finite and positive.
+    /// [`MonteCarloError::InvalidPolicy`] as for [`Self::fixed`], for
+    /// `max_batches` below [`MIN_ADAPTIVE_BATCHES`] (such a policy could
+    /// never stop on its tolerance), or for a tolerance that is not finite
+    /// and positive.
     pub fn adaptive(
         seed: Seed,
         batch_size: NonZeroU64,
         max_batches: u64,
         tolerance: T,
     ) -> Result<Self, MonteCarloError> {
-        if !(tolerance.is_finite() && tolerance > T::ZERO) {
+        if !(tolerance.is_finite() && tolerance > T::ZERO) || max_batches < MIN_ADAPTIVE_BATCHES {
             return Err(MonteCarloError::InvalidPolicy);
         }
         Self::checked(seed, batch_size, max_batches, Some(tolerance))
@@ -496,8 +514,9 @@ fn score<T: RealField>(sampled: T, first_order: T, error: T) -> T {
 /// # Errors
 /// [`MonteCarloError::EmptyDimension`] when there are no outputs,
 /// [`MonteCarloError::NonFiniteOutput`] when the model returns a NaN or
-/// infinite value, and [`MonteCarloError::Overflow`] when a moment leaves
-/// the scalar's range. No partial report is returned.
+/// infinite value, [`MonteCarloError::NonFiniteInput`] when a draw of the
+/// inputs does, and [`MonteCarloError::Unrepresentable`] when a moment
+/// cannot be represented in the scalar. No partial report is returned.
 pub fn propagate_monte_carlo<
     T: SampleScalar,
     A: StreamAlgorithm,
@@ -516,71 +535,116 @@ pub fn propagate_monte_carlo<
     if at_mean.iter().any(|value| !value.is_finite()) {
         return Err(MonteCarloError::NonFiniteOutput { sample: None });
     }
-    let mut total = Covariance::<T, OUTPUTS>::new();
-    let mut batch_means = [CheckedMoments::<T>::new(); OUTPUTS];
-    let mut batch_uncertainties = [CheckedMoments::<T>::new(); OUTPUTS];
-    let mut errors = ([T::ZERO; OUTPUTS], [T::ZERO; OUTPUTS]);
+    let mut tally = BatchTally::<T, OUTPUTS>::new();
     let mut draw = [T::ZERO; INPUTS];
     let mut sample = 0_u64;
-    let mut stop = MonteCarloStop::BatchBudget;
-    let mut batches = 0_u64;
-    while batches < policy.batches {
+    while tally.batches < policy.batches {
         let mut batch = Covariance::<T, OUTPUTS>::new();
         for _ in 0..policy.batch_size.get() {
             input.draw::<A>(policy.seed, sample, &mut draw);
+            if draw.iter().any(|value| !value.is_finite()) {
+                return Err(MonteCarloError::NonFiniteInput { sample });
+            }
             batch
                 .update(&model(&draw))
                 .map_err(|error| output_error(error, sample))?;
             sample += 1;
         }
+        if tally.record(batch, policy.tolerance)? {
+            return tally.report(sample, MonteCarloStop::ToleranceMet, at_mean);
+        }
+    }
+    tally.report(sample, MonteCarloStop::BatchBudget, at_mean)
+}
+
+// The per-batch bookkeeping, generic only over the scalar and the output
+// width, so it is compiled once per `(T, OUTPUTS)` rather than once per
+// model, stream and input shape.
+struct BatchTally<T, const OUTPUTS: usize> {
+    batches: u64,
+    total: Covariance<T, OUTPUTS>,
+    means: [CheckedMoments<T>; OUTPUTS],
+    uncertainties: [CheckedMoments<T>; OUTPUTS],
+}
+
+impl<T: RealField, const OUTPUTS: usize> BatchTally<T, OUTPUTS> {
+    fn new() -> Self {
+        Self {
+            batches: 0,
+            total: Covariance::new(),
+            means: [CheckedMoments::new(); OUTPUTS],
+            uncertainties: [CheckedMoments::new(); OUTPUTS],
+        }
+    }
+
+    // Fold one batch in; return whether an adaptive tolerance is now met.
+    fn record(
+        &mut self,
+        batch: Covariance<T, OUTPUTS>,
+        tolerance: Option<T>,
+    ) -> Result<bool, MonteCarloError> {
         let mean = batch.mean().map_err(moment_error)?;
         let covariance = batch.covariance::<SampleVariance>().map_err(moment_error)?;
         for output in 0..OUTPUTS {
-            batch_means[output]
+            self.means[output]
                 .update(mean[output])
                 .map_err(moment_error)?;
-            batch_uncertainties[output]
+            self.uncertainties[output]
                 .update(NumericElement::sqrt(
                     covariance[output][output].max(T::ZERO),
                 ))
                 .map_err(moment_error)?;
         }
-        total.merge(batch).map_err(moment_error)?;
-        batches += 1;
-        if batches >= 2 {
-            for output in 0..OUTPUTS {
-                errors.0[output] = batch_means[output]
-                    .iid_mean_standard_error()
-                    .map_err(moment_error)?;
-                errors.1[output] = batch_uncertainties[output]
-                    .iid_mean_standard_error()
-                    .map_err(moment_error)?;
-            }
-            let two = T::from_f64(2.0);
-            if batches >= MIN_ADAPTIVE_BATCHES
-                && policy.tolerance.is_some_and(|tolerance| {
-                    errors
-                        .0
-                        .iter()
-                        .chain(&errors.1)
-                        .all(|&error| two * error <= tolerance)
-                })
-            {
-                stop = MonteCarloStop::ToleranceMet;
-                break;
-            }
+        self.total.merge(batch).map_err(moment_error)?;
+        self.batches += 1;
+        let Some(tolerance) = tolerance else {
+            return Ok(false);
+        };
+        if self.batches < MIN_ADAPTIVE_BATCHES {
+            return Ok(false);
         }
+        let (means, uncertainties) = self.errors()?;
+        let two = T::from_f64(2.0);
+        Ok(means
+            .iter()
+            .chain(&uncertainties)
+            .all(|&error| two * error <= tolerance))
     }
-    Ok(MonteCarloReport {
-        samples: sample,
-        batches,
-        stop,
-        at_mean,
-        mean: total.mean().map_err(moment_error)?,
-        covariance: total.covariance::<SampleVariance>().map_err(moment_error)?,
-        mean_standard_error: errors.0,
-        uncertainty_standard_error: errors.1,
-    })
+
+    fn errors(&self) -> Result<([T; OUTPUTS], [T; OUTPUTS]), MonteCarloError> {
+        let mut errors = ([T::ZERO; OUTPUTS], [T::ZERO; OUTPUTS]);
+        for output in 0..OUTPUTS {
+            errors.0[output] = self.means[output]
+                .iid_mean_standard_error()
+                .map_err(moment_error)?;
+            errors.1[output] = self.uncertainties[output]
+                .iid_mean_standard_error()
+                .map_err(moment_error)?;
+        }
+        Ok(errors)
+    }
+
+    fn report(
+        &self,
+        samples: u64,
+        stop: MonteCarloStop,
+        at_mean: [T; OUTPUTS],
+    ) -> Result<MonteCarloReport<T, OUTPUTS>, MonteCarloError> {
+        let (mean_standard_error, uncertainty_standard_error) = self.errors()?;
+        Ok(MonteCarloReport {
+            samples,
+            batches: self.batches,
+            stop,
+            at_mean,
+            mean: self.total.mean().map_err(moment_error)?,
+            covariance: self
+                .total
+                .covariance::<SampleVariance>()
+                .map_err(moment_error)?,
+            mean_standard_error,
+            uncertainty_standard_error,
+        })
+    }
 }
 
 fn output_error(error: CovarianceError, sample: u64) -> MonteCarloError {
@@ -588,10 +652,10 @@ fn output_error(error: CovarianceError, sample: u64) -> MonteCarloError {
         CovarianceError::NonFiniteObservation { .. } => MonteCarloError::NonFiniteOutput {
             sample: Some(sample),
         },
-        _ => MonteCarloError::Overflow,
+        _ => MonteCarloError::Unrepresentable,
     }
 }
 
 fn moment_error(_: CovarianceError) -> MonteCarloError {
-    MonteCarloError::Overflow
+    MonteCarloError::Unrepresentable
 }

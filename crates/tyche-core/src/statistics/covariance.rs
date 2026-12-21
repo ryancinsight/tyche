@@ -540,6 +540,88 @@ mod tests {
         }
     }
 
+    // Every update, admitted or not, must give the same result through
+    // the dispatch as through the term-by-term path, across the whole
+    // exponent range and extreme weights, where the admission guards decide.
+    macro_rules! dispatch_matches_scaled {
+        ($t:ty, $name:ident, $exponents:expr, $weights:expr) => {
+            #[test]
+            fn $name() {
+                let weights: &[$t] = &$weights;
+                let mut state = 0x1234_5678_u64;
+                let mut next = move || {
+                    state = state.wrapping_add(0x9e37_79b9_7f4a_7c15);
+                    let mut z = state;
+                    z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+                    z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+                    z ^ (z >> 31)
+                };
+                let (low, span): (i32, u64) = $exponents;
+                let mut fast = Covariance::<$t, 3>::new();
+                let mut slow = fast;
+                for step in 0..100_000_u64 {
+                    let weight = weights[usize::try_from(step % weights.len() as u64).unwrap()];
+                    let delta: [$t; 3] = core::array::from_fn(|_| {
+                        let z = next();
+                        if z.trailing_zeros() >= 3 {
+                            return 0.0;
+                        }
+                        #[expect(clippy::cast_precision_loss, reason = "test data")]
+                        let unit = 1.0 + ((z >> 12) & 0xff_ffff) as $t / 16_777_216.0;
+                        let exponent = low + i32::try_from((z >> 40) % span).unwrap();
+                        let sign = if z & 8 == 0 { 1.0 } else { -1.0 };
+                        sign * unit * (2.0 as $t).powi(exponent)
+                    });
+                    let zero = |_: usize, _: usize| 0.0;
+                    let before = (fast, slow);
+                    let first = if direct_products(&delta, weight) {
+                        fast.stage_direct(&delta, weight, &zero)
+                    } else {
+                        fast.scaled_sums(&delta, weight, &zero)
+                    };
+                    let second = slow.scaled_sums(&delta, weight, &zero);
+                    assert_eq!(first, second, "step {step}");
+                    for (a, b) in fast.sums.iter().flatten().zip(slow.sums.iter().flatten()) {
+                        assert_eq!(a.to_bits(), b.to_bits(), "step {step}");
+                    }
+                    if first.is_err() {
+                        assert_eq!((fast, slow), before);
+                    }
+                    // Keep the sums from saturating so later steps stay live.
+                    if step % 64 == 63 {
+                        fast.sums = [[0.0; 3]; 3];
+                        slow.sums = [[0.0; 3]; 3];
+                    }
+                }
+            }
+        };
+    }
+
+    dispatch_matches_scaled!(
+        f64,
+        dispatch_matches_scaled_f64,
+        (-1000, 2000),
+        [0.5, 0.75, 1e-300, 1e-310, 5e-324, 3.0, 1e10, 1e200]
+    );
+    dispatch_matches_scaled!(
+        f32,
+        dispatch_matches_scaled_f32,
+        (-140, 270),
+        [0.5, 0.75, 1e-30, 1e-40, 1e-45, 3.0, 1e10, 1e30]
+    );
+
+    #[test]
+    fn a_term_below_the_normal_range_is_refused() {
+        let mut accumulator = Covariance::<f64, 2>::new();
+        accumulator.update(&[0.0, 0.0]).expect("finite");
+        let before = accumulator;
+        assert_eq!(
+            accumulator.update(&[1e-170, 1.0]),
+            Err(CovarianceError::Unrepresentable)
+        );
+        assert_eq!(accumulator, before);
+    }
+
     #[test]
     fn staged_overflow_is_transactional() {
         // Every rank-one product stays finite (|delta| < 1.3e154), so the

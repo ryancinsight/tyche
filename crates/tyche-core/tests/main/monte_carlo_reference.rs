@@ -5,8 +5,10 @@
 //! `√(σ²/N)` of the truth, a sampled covariance entry within four standard
 //! errors `√((σ_ii σ_jj + σ_ij²)/N)` (Gaussian outputs), and a sampled
 //! standard uncertainty within four of the run's own batch standard errors.
-//! For a correct sampler each check fails with probability below about
-//! `10^-4`; the seeds are fixed, so the outcome is reproducible.
+//! For a correct sampler an analytical four-standard-error check fails with
+//! probability about `6 × 10^-5`, and one against the run's own 19-degree-of-
+//! freedom batch standard error about `8 × 10^-4` (Student t); the seeds are
+//! fixed, so the outcome is reproducible.
 
 #![expect(
     clippy::float_cmp,
@@ -264,10 +266,48 @@ fn adaptive_policy_stops_at_tolerance_or_budget() {
             || 2.0 * shorter.uncertainty_standard_error()[0] > tolerance
     );
 
-    let policy = Policy::adaptive(Seed::new(8), batch(1_000), 5, 1e-6).expect("valid");
+    // A tolerance no run can meet uses the whole budget.
+    let policy = Policy::adaptive(Seed::new(8), batch(1_000), 12, 1e-6).expect("valid");
     let report = propagate_monte_carlo(&input, &policy, square).expect("finite");
     assert_eq!(report.stop(), MonteCarloStop::BatchBudget);
-    assert_eq!(report.batches(), 5);
+    assert_eq!(report.batches(), 12);
+    // A tolerance every run meets stops at the minimum, not before.
+    let policy = Policy::adaptive(Seed::new(8), batch(1_000), 12, 1e9).expect("valid");
+    let report = propagate_monte_carlo(&input, &policy, square).expect("finite");
+    assert_eq!(report.stop(), MonteCarloStop::ToleranceMet);
+    assert_eq!(report.batches(), MIN_ADAPTIVE_BATCHES);
+    // A budget below the minimum could never stop on tolerance.
+    assert_eq!(
+        Policy::adaptive(Seed::new(8), batch(1_000), MIN_ADAPTIVE_BATCHES - 1, 1e9),
+        Err(MonteCarloError::InvalidPolicy)
+    );
+}
+
+/// The reported covariance is the sample covariance (denominator `N − 1`)
+/// of exactly the draws `CorrelatedGaussian::draw` gives.
+#[test]
+fn covariance_is_the_sample_covariance_of_the_draws() {
+    let input =
+        CorrelatedGaussian::new([1.0_f64, -2.0], [[1.0, 0.0], [0.5, 2.0]]).expect("finite input");
+    let report = propagate_monte_carlo(&input, &fixed(21, 2, 2), |&x| x).expect("finite");
+    let draws: [[f64; 2]; 4] = core::array::from_fn(|sample| {
+        let mut draw = [0.0; 2];
+        input.draw::<SplitMix64>(Seed::new(21), sample as u64, &mut draw);
+        draw
+    });
+    let mean: [f64; 2] =
+        core::array::from_fn(|i| draws.iter().map(|draw| draw[i]).sum::<f64>() / 4.0);
+    for row in 0..2 {
+        assert!(within(report.mean()[row], mean[row], 1e-14));
+        for column in 0..2 {
+            let expected = draws
+                .iter()
+                .map(|draw| (draw[row] - mean[row]) * (draw[column] - mean[column]))
+                .sum::<f64>()
+                / 3.0;
+            assert!(within(report.covariance()[row][column], expected, 1e-13));
+        }
+    }
 }
 
 /// Across independent seeds the interval `mean ± t₀.₉₇₅,₉ × standard error`
@@ -362,6 +402,24 @@ fn invalid_inputs_policies_and_outputs_are_typed_errors() {
         Err(MonteCarloError::NonFiniteOutput {
             sample: Some(first)
         })
+    );
+    // An output spread too small for the scalar's centered products.
+    assert_eq!(
+        propagate_monte_carlo(&input, &policy, |&[x]| [x * 1e-170]),
+        Err(MonteCarloError::Unrepresentable)
+    );
+    // A draw that overflows is the input's fault, not the model's.
+    let huge = CorrelatedGaussian::new([1.7e308_f64], [[1e308]]).expect("finite input");
+    let first = (0_u64..1_000)
+        .find(|&sample| {
+            let mut draw = [0.0];
+            huge.draw::<SplitMix64>(Seed::new(4), sample, &mut draw);
+            !draw[0].is_finite()
+        })
+        .expect("a draw above 0.08 overflows");
+    assert_eq!(
+        propagate_monte_carlo(&huge, &policy, |&[x]| [x * 1e-300]),
+        Err(MonteCarloError::NonFiniteInput { sample: first })
     );
     let report = propagate_monte_carlo(&input, &policy, |&[x]| [x]).expect("finite");
     assert_eq!(

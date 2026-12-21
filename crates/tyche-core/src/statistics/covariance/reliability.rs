@@ -144,18 +144,18 @@ impl<T: RealField, const N: usize> ReliabilityCovariance<T, N> {
         {
             return Err(CovarianceError::Unrepresentable.into());
         }
-        let mut candidate = *self;
-        candidate.centered.combine_weighted(
+        // `combine_weighted` is transactional in place, so no copy of the
+        // accumulator is needed; the scalars are committed after it succeeds.
+        self.centered.combine_weighted(
             count,
             (b, cross),
             &other.centered.origin,
             &other.centered.mean_offset,
             |row, col| other.centered.sums[row][col],
         )?;
-        candidate.total_weight = total;
-        candidate.denominator = denominator;
-        candidate.normalized_squares = normalized_squares;
-        *self = candidate;
+        self.total_weight = total;
+        self.denominator = denominator;
+        self.normalized_squares = normalized_squares;
         Ok(())
     }
 
