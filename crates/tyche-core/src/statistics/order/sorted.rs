@@ -79,6 +79,9 @@ impl<'a, T: RealField> SortedSample<'a, T> {
     }
 
     /// Type-7 quantile using a checked binary64 probability (0.7.0 API).
+    ///
+    /// Superseded by [`Self::linear_quantile_with`], which takes either
+    /// probability type; this forwarder is planned for removal in 0.8.0.
     #[must_use]
     pub fn linear_quantile_f64(self, probability: UnitProbability) -> T {
         self.linear_quantile_with(probability)
@@ -92,8 +95,8 @@ impl<'a, T: RealField> SortedSample<'a, T> {
     ///
     /// - [`EmpiricalProbability`] computes the rank exactly; rank arithmetic
     ///   never passes through floating point. Interpolation is evaluated in
-    ///   binary64 for binary32 samples and in the native scalar otherwise,
-    ///   then rounded into the sample type. Midpoint interpolation agrees
+    ///   binary64 for every scalar format (exact for binary64), then rounded
+    ///   into the sample type. Midpoint interpolation agrees
     ///   with [`Self::median`].
     /// - [`UnitProbability`] is a checked floating-settings bridge: both
     ///   `(n-1)*p` and the interpolation are computed in binary64, then

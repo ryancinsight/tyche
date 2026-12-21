@@ -431,3 +431,196 @@ fn published_tail_and_free_selection_apis_remain_available() {
         [4.0_f64, 2.0, 2.0, 1.0].map(f64::to_bits),
     );
 }
+
+/// Exact `(l·(d - r) + u·r) / d` rounded once to binary64, for endpoints
+/// `l = a·2^e`, `u = b·2^e` with integer `a`, `b` below 2^54 in magnitude and
+/// `d` below 2^6. The numerator is exact in `i128`; the quotient keeps 60
+/// extra bits plus a sticky bit, so one integer-to-float conversion rounds it
+/// correctly. Independent of the provider kernel.
+#[expect(clippy::cast_precision_loss, reason = "single final rounding")]
+fn exact_interpolation(a: i64, b: i64, exponent: i32, remainder: u64, denominator: u64) -> f64 {
+    let numerator =
+        i128::from(a) * i128::from(denominator - remainder) + i128::from(b) * i128::from(remainder);
+    let shifted = numerator.unsigned_abs() << 60;
+    let divisor = u128::from(denominator);
+    let sticky = u128::from(shifted % divisor != 0);
+    let magnitude = ((shifted / divisor) | sticky) as f64 * 2.0_f64.powi(exponent - 60);
+    if numerator < 0 { -magnitude } else { magnitude }
+}
+
+#[test]
+fn opposite_sign_near_zero_interpolation_keeps_residual_and_sign() {
+    // tyche #224 rows: l/4 + 3u/4 with exact dyadic weights.
+    let quarter = probability(3, 4);
+    for (lower, upper, expected) in [
+        (
+            -f64::from_bits(0x4008_0000_0000_0003),
+            f64::from_bits(0x3FF0_0000_0000_0001),
+            -0.75 * f64::EPSILON,
+        ),
+        (
+            -f64::from_bits(0x4008_0000_0000_0003),
+            f64::from_bits(0x3FF0_0000_0000_0003),
+            0.75 * f64::EPSILON,
+        ),
+        (
+            -3.0,
+            f64::from_bits(0x3FF0_0000_0000_0001),
+            0.75 * f64::EPSILON,
+        ),
+    ] {
+        let values = [lower, upper];
+        let sample = SortedSample::new(&values).expect("finite sorted");
+        assert_eq!(
+            sample.linear_quantile(quarter).to_bits(),
+            expected.to_bits(),
+            "{lower:e} {upper:e}"
+        );
+    }
+
+    // Randomized: binary-exact endpoints straddling zero near cancellation,
+    // dyadic and non-dyadic denominators. Dyadic weights are exact, so the
+    // result is the correctly rounded value; other denominators are within
+    // one unit in the last place. A nonzero exact result never becomes zero
+    // or changes sign.
+    let mut state = 0xD1B5_4A32_D192_ED03_u64;
+    let mut next = move || {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        state
+    };
+    for _ in 0..100_000 {
+        let denominator = 2 + next() % 62;
+        let remainder = 1 + next() % (denominator - 1);
+        let complement = denominator - remainder;
+        // Choose u, then l ≈ -u·r/c so the exact result is near zero.
+        #[expect(clippy::cast_possible_wrap, reason = "53-bit value")]
+        let b = ((next() >> 11) | (1 << 52)) as i64;
+        let balance = i64::try_from(i128::from(b) * i128::from(remainder) / i128::from(complement))
+            .expect("below 2^59");
+        let jitter = i64::try_from(next() % 7).expect("below 7");
+        let a = jitter - 3 - balance;
+        if a >= b {
+            continue;
+        }
+        let exponent = -52 - (next() % 40) as i32;
+        #[expect(clippy::cast_precision_loss, reason = "a and b are below 2^54")]
+        let (lower, upper) = (
+            a as f64 * 2.0_f64.powi(exponent),
+            b as f64 * 2.0_f64.powi(exponent),
+        );
+        // The endpoints must be exactly representable for the oracle to apply.
+        #[expect(clippy::cast_possible_truncation, reason = "round-trip check")]
+        if (lower / 2.0_f64.powi(exponent)) as i64 != a {
+            continue;
+        }
+        let expected = exact_interpolation(a, b, exponent, remainder, denominator);
+        let values = [lower, upper];
+        let sample = SortedSample::new(&values).expect("finite sorted");
+        let actual = sample.linear_quantile(probability(remainder, denominator));
+        if denominator.is_power_of_two() {
+            assert_eq!(
+                actual.to_bits(),
+                expected.to_bits(),
+                "{a} {b} {remainder}/{denominator}"
+            );
+        } else {
+            let ulp = f64::from_bits(expected.abs().to_bits() + 1) - expected.abs();
+            assert!(
+                (actual - expected).abs() <= ulp,
+                "{a} {b} {remainder}/{denominator}"
+            );
+        }
+        assert_eq!(actual == 0.0, expected == 0.0);
+        if expected != 0.0 {
+            assert_eq!(actual.is_sign_negative(), expected.is_sign_negative());
+        }
+    }
+}
+
+#[test]
+fn binary_probabilities_below_one_half_keep_near_zero_results() {
+    // A binary64 probability such as 0.3 reduces to r/2^54 with a 53-bit r
+    // whose complement needs 54 bits (judge repro on #238).
+    let values = [-0.428_571_428_571_428_7_f64, 1.000_000_000_000_000_4];
+    let sample = SortedSample::new(&values).expect("finite sorted");
+    let (numerator, shift) = (5_404_319_552_844_595_u64, 54);
+    #[expect(clippy::cast_precision_loss, reason = "53-bit numerator")]
+    let p = numerator as f64 * 2.0_f64.powi(-shift);
+    assert_eq!(p.to_bits(), 0.3_f64.to_bits());
+    // Exact l + p(u - l): both endpoints are integer multiples of 2^-54.
+    let fine = 2.0_f64.powi(-54);
+    #[expect(clippy::cast_possible_truncation, reason = "exact integer multiples")]
+    let (a, b) = ((values[0] / fine) as i128, (values[1] / fine) as i128);
+    let exact = a * ((1_i128 << shift) - i128::from(numerator)) + b * i128::from(numerator);
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "one rounding of the exact numerator"
+    )]
+    let expected = exact as f64 * 2.0_f64.powi(-54 - shift);
+    let unit = 2.0_f64.powi(-52);
+    assert!(expected != 0.0 && expected.is_sign_positive());
+    let unit_probability = UnitProbability::new(0.3).expect("in range");
+    assert_eq!(
+        sample.linear_quantile_with(unit_probability).to_bits(),
+        expected.to_bits()
+    );
+    assert_eq!(
+        sample.linear_fraction(0.3).expect("in range").to_bits(),
+        expected.to_bits()
+    );
+    assert_eq!(
+        sample
+            .linear_quantile(probability(numerator, 1 << shift))
+            .to_bits(),
+        expected.to_bits()
+    );
+
+    // Randomized: 53-bit numerators over 2^54 (probabilities below one half)
+    // and 2^53, opposite-sign near-cancelling endpoints, against the exact
+    // numerator rounded once. Every result is correctly rounded.
+    let mut state = 0x6A09_E667_F3BC_C909_u64;
+    let mut next = move || {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        state
+    };
+    for _ in 0..50_000 {
+        let shift = 53 + (next() % 2) as i32;
+        let numerator = (next() >> 11) | 1;
+        let denominator = 1_u64 << shift;
+        if numerator >= denominator {
+            continue;
+        }
+        let complement = denominator - numerator;
+        #[expect(clippy::cast_possible_wrap, reason = "53-bit value")]
+        let b = ((next() >> 11) | (1 << 52)) as i64;
+        let Ok(balance) =
+            i64::try_from(i128::from(b) * i128::from(numerator) / i128::from(complement))
+        else {
+            continue;
+        };
+        let a = i64::try_from(next() % 7).expect("small") - 3 - balance;
+        if a >= b || a.unsigned_abs() >= 1 << 53 {
+            continue;
+        }
+        #[expect(clippy::cast_precision_loss, reason = "below 2^53")]
+        let (lower, upper) = (a as f64 * unit, b as f64 * unit);
+        let exact = i128::from(a) * i128::from(complement) + i128::from(b) * i128::from(numerator);
+        #[expect(
+            clippy::cast_precision_loss,
+            reason = "one rounding of the exact numerator"
+        )]
+        let expected = exact as f64 * 2.0_f64.powi(-52 - shift);
+        let values = [lower, upper];
+        let sample = SortedSample::new(&values).expect("finite sorted");
+        let actual = sample.linear_quantile(probability(numerator, denominator));
+        assert_eq!(
+            actual.to_bits(),
+            expected.to_bits(),
+            "{a} {b} {numerator}/2^{shift}"
+        );
+    }
+}

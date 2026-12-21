@@ -156,6 +156,61 @@ fn signed_correlation_preserves_finite_moments_at_extreme_scales() {
     }
 }
 
+fn exactly_linear_correlation<T: RealField>() {
+    // #216: x = [1, 2, 4], y = 3x. The accumulated centered sum of x is one
+    // ulp below 14/3 in binary64, so the rounded quotient exceeds 1.
+    let mut positive = Covariance::<T, 2>::new();
+    let mut negative = Covariance::<T, 2>::new();
+    for x in [1.0, 2.0, 4.0] {
+        positive
+            .update(&[T::from_f64(x), T::from_f64(3.0 * x)])
+            .expect("finite");
+        negative
+            .update(&[T::from_f64(x), T::from_f64(-2.5 * x)])
+            .expect("finite");
+    }
+    let (up, down) = (
+        positive.pearson(0, 1).expect("defined"),
+        negative.pearson(0, 1).expect("defined"),
+    );
+    assert!(up <= T::ONE && T::ONE - up <= T::from_f64(2.0) * T::EPSILON);
+    assert!(down >= -T::ONE && T::ONE + down <= T::from_f64(2.0) * T::EPSILON);
+    if T::EPSILON == T::from_f64(f64::EPSILON) {
+        // The reported binary64 case rounds to 1 + ulp before the clamp.
+        assert_eq!(up, T::ONE);
+    }
+
+    // Pseudo-random exactly linear data: every result is defined and lies in
+    // [-1, 1], within the accumulated roundoff of the exact correlation.
+    let mut state = 0x2545_F491_4F6C_DD1D_u64;
+    for trial in 0..200_u32 {
+        let slope = if trial % 2 == 0 { 3.0 } else { -2.5 };
+        let mut covariance = Covariance::<T, 2>::new();
+        for _ in 0..50 {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            #[expect(clippy::cast_precision_loss, reason = "53-bit fraction")]
+            let x = T::from_f64((state >> 11) as f64 / (1_u64 << 53) as f64);
+            covariance
+                .update(&[x, x * T::from_f64(slope)])
+                .expect("finite");
+        }
+        let r = covariance.pearson(0, 1).expect("defined for linear data");
+        assert!(r.abs() <= T::ONE);
+        assert!((r.abs() - T::ONE).abs() <= T::from_f64(64.0) * T::EPSILON);
+        assert_eq!(r < T::ZERO, slope < 0.0);
+    }
+}
+
+#[test]
+fn exactly_linear_data_has_unit_correlation_for_all_four_scalars() {
+    exactly_linear_correlation::<f32>();
+    exactly_linear_correlation::<f64>();
+    exactly_linear_correlation::<F32>();
+    exactly_linear_correlation::<F64>();
+}
+
 #[test]
 fn covariance_streaming_and_finalization_allocate_nothing() {
     let mut covariance = Covariance::<f64, 2>::new();
