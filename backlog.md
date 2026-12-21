@@ -46,12 +46,13 @@
 - Next step: add unit transformation through Aequitas dimensions and shared-source checks. The dense form's cost was cut in 0.7.11 by Eunomia's `compensated_dot`.
 
 <a id="tyche-prop-002"></a>
-## TYCHE-PROP-002 — Joint distribution Monte Carlo propagation [minor] — todo
+## TYCHE-PROP-002 — Joint distribution Monte Carlo propagation [minor] — partial
 - priority: feature; milestone: M-nonlinear; target: 0.9.0; basis: `fa50fbdfcb90e479c16cc9c594ee89dca2d290f7`.
 - Outcome: implement the corresponding capability sprint in [statistics/UQ roadmap](docs/statistics-uq-v1.md) with typed APIs and shared ownership, without duplicating provider primitives.
 - Acceptance: Affine and X squared normal moments, correlation mutation, reproducible streams, coverage and bounded stopping with independently justified sampling error; test monte_carlo_reference::nonlinear_normal_square_moments; example monte_carlo_reference checks analytical moments with predeclared sampling bound. All applicable [verification gates](docs/checklist.md) pass on reviewed head; exact named tests and examples are planned, absent until delivered.
 - Scope: crates/tyche-core/src/uncertainty/; crates/tyche-core/tests/main/monte_carlo_reference.rs; crates/tyche-core/examples/monte_carlo_reference.rs.
-- Next step: record estimator contract and independent oracle before implementation; add docs and regression together.
+- Delivered in tyche-core 0.7.12: `propagate_monte_carlo` for correlated Gaussian inputs through a caller-supplied factor, sampled mean and covariance with batch Monte Carlo standard errors (JCGM 101 §7.9), fixed or adaptive stopping with its reason, counter-addressed replay, and a first-order comparison scored in standard errors; tests `monte_carlo_reference::*` (affine, x², lognormal, correlated product with sign mutation, coverage over 400 seeds, stopping, replay) and example `monte_carlo_reference`.
+- Next step: coverage intervals from sampled quantiles (probabilistically symmetric and shortest, JCGM 101 §7.7) with a stated memory contract, independent non-Gaussian marginals, and a JCGM 101 worked example as an independent oracle.
 
 <a id="tyche-infer-001"></a>
 ## TYCHE-INFER-001 — Qualified distribution, inference and regression breadth [minor] — todo

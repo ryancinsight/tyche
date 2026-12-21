@@ -57,8 +57,8 @@ Mnemosyne 0.11 and `proptest` 1.11.
 | M-statistics | `statistics_reference::certified_moments_and_covariance` + example | exit present on `main`; standing gates open (#209, open bugs below) |
 | M-study-schema | `study_schema_roundtrip_and_corruption` + `study_schema` example | present on `main` |
 | M-study-schema | `resampling_reference::enumerated_bootstrap_interval` + example | present from 0.7.8 |
-| M-propagation | `propagation_reference::correlated_joint_output_covariance` | absent; first slice in draft #214 |
-| M-nonlinear | `monte_carlo_reference::nonlinear_normal_square_moments` | absent |
+| M-propagation | `propagation_reference::correlated_joint_output_covariance` | present from 0.7.10 |
+| M-nonlinear | `monte_carlo_reference::nonlinear_normal_square_moments` | present (0.7.12) |
 | M-inference | `inference_reference::certified_regression_and_anova` | absent |
 | M-consumer-closure | `consumer_reference::kwavers_bootstrap_and_covariance_contract` + `consumer_reference` example (M-consumer-closure) | absent |
 | M-1.0 | `independent_reader_rejects_inconsistent_archive` + `study_reader` example | test and example present |
@@ -153,7 +153,7 @@ bumps the version. Exit checks are the named tests and examples in
 | 0.7.9 | BCa (all scalar types; AS 241 normal quantile) and stratified resampling from #208. Structured study metadata and the `study_reader` example from #208 follow as an adapter-only change (`tyche-consus`, no core release). | `bca_reference` + `resampling_reference`; M-1.0 reader exit runnable once the adapter change lands |
 | 0.7.10 | Shipped (#247). First-order propagation from #214 on Eunomia's correctly rounded `fused_dot` (eunomia #316, 0.13.9/0.13.10): correctly rounded dense `J C Jᵀ` with shifted-Cholesky PSD validation and rank (rank-deficient allowed), the factor form `(J L)(J L)ᵀ`, and signed variance budgets. | `propagation_reference::correlated_joint_output_covariance` + `propagation_reference` example (M-propagation) |
 | 0.7.11 | Shipped (#249). Dense propagation on Eunomia 0.13.11's `compensated_dot` (eunomia #369): a certified two-stage contraction with the exact path as fallback and an `O(n)` structural-zero check, `O(m n² + m² n)`; same values and refusals as 0.7.10, structural zeros now `+0`. | `propagation_reference` (adds midpoint, overflow-guard and structural-zero tests); module test that certified entries equal the exact path |
-| 0.7.12 | Joint Monte Carlo propagation: correlated Gaussian via caller-supplied factor, Monte Carlo standard error, bounded stopping, first-order vs sampled diagnostics. | `monte_carlo_reference::nonlinear_normal_square_moments` + `monte_carlo_reference` example (M-nonlinear) |
+| 0.7.12 | Joint Monte Carlo propagation: correlated Gaussian through a caller-supplied factor, batch Monte Carlo standard errors (JCGM 101 §7.9), fixed or adaptive stopping with its reason, first-order comparison scored in standard errors; `Covariance` updates up to 2.9× faster. | `monte_carlo_reference::nonlinear_normal_square_moments` + `monte_carlo_reference` example (M-nonlinear) |
 | 0.7.13 | Distribution functions (normal, uniform, Bernoulli/binomial, Poisson, exponential, gamma, beta, Student-t, chi-square, F) on Eunomia special functions; missing kernels go into Eunomia first. | SciPy-pinned tail and quantile fixtures |
 | 0.7.14 | Inference and regression: t tests (Welch and pooled), proportion, chi-square, one-way ANOVA, rank tests, Holm/BH; OLS/WLS on a caller-supplied QR. | `inference_reference::certified_regression_and_anova` + `inference_reference` example (M-inference) |
 
