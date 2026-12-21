@@ -22,12 +22,14 @@
 //!   is returned when a certificate proves it is the exact entry rounded
 //!   once: its residual plus both stages' bounds lie strictly inside half
 //!   the gap to the neighbouring floats. That costs `O(m n² + m² n)` for `m`
-//!   outputs: on a 2.3 GHz Xeon about 0.45 µs, 3.8 µs and 19 µs at
+//!   outputs: on a 2.3 GHz Xeon about 0.36 µs, 3.6 µs and 19 µs at
 //!   `n = m = 3`, 8 and 16 (validation included), against 8 ns, 0.17 µs and
 //!   1.2 µs for a naive `O(n³)` evaluation (see `benches/propagation`).
-//! - An entry the certificate cannot place (an exact zero, a near-tie, an
-//!   out-of-range intermediate, or a value below about `2^-947` in `f64`)
-//!   takes the exact path, `O(n²)`: each term `J_ak J_bl C_kl` is written
+//! - An entry whose every term has a zero factor (outputs that share no
+//!   correlated input) is `+0` without further work.
+//! - Any other entry the certificate cannot place (an exact zero, a
+//!   near-tie, an out-of-range intermediate, or a value below about
+//!   `2^-947` in `f64`) takes the exact path, `O(n²)`: each term `J_ak J_bl C_kl` is written
 //!   exactly as a pair product split into its rounded value and residual,
 //!   times the third factor, and all `2n²` pieces are summed in one
 //!   rounding. Cancellation keeps the exact residual in every order
@@ -36,7 +38,10 @@
 //!   three factors is split instead. A term is refused only when all three
 //!   of its pairwise products overflow (so the term exceeds `MAX^(3/2)`),
 //!   and inexact only when all three are far below the normal range (so the
-//!   term is below the least subnormal). Both paths give the same entry.
+//!   term is below the least subnormal). When such a refusal is possible
+//!   (`max|J|²` and `max|J|·max|C|` both overflow) every entry takes the
+//!   exact path, so whether a call is refused never depends on the
+//!   certificate. Certified and exact entries are the same value.
 //! - [`propagate_factor_covariance`] rounds `B = J L` entry by entry and then
 //!   each Gram entry `B_a · B_b` once. Diagonal entries (sums of squares) are
 //!   within a few ulps; an off-diagonal entry is within about
@@ -46,12 +51,12 @@
 //! if `C` is indefinite within [`validate_covariance`]'s tolerance, a
 //! propagated variance can be slightly negative.
 //!
-//! The kernels allocate nothing. [`propagate_covariance`] keeps about
-//! `3mn + n²` scalars of scratch on the stack, and its exact path `4n²`
-//! more while it runs: for `f64` at `n = m = 32` about 40 KiB at most, and
-//! 0.6 MiB at 128, so use [`propagate_factor_covariance`] or a larger stack
-//! for wide models.
-//! Matrix shapes are const generics; the
+//! The kernels allocate nothing. [`propagate_covariance`] keeps `3mn + m²`
+//! scalars on the stack for the double words, bounds and output, `n²` for
+//! validation before them, and `4n²` more while an entry takes the exact
+//! path: at most about 64 KiB for `f64` at `n = m = 32` and 1 MiB at 128,
+//! so use [`propagate_factor_covariance`] or a larger stack for wide
+//! models. Matrix shapes are const generics; the
 //! arithmetic runs in shape-independent slice kernels, so each scalar type
 //! compiles them once. Positive semidefiniteness is checked here, by a
 //! shifted Cholesky test, rather than through a general factorization
@@ -209,7 +214,8 @@ pub fn validate_covariance<T: RealField, const N: usize>(
 /// nonfinite Jacobian entry, [`PropagationError::EmptyDimension`] for no
 /// outputs, and [`PropagationError::Overflow`] when an entry is outside the
 /// finite range or a term `J_ak J_bl C_kl` has all three pairwise products
-/// outside it.
+/// outside it (checked whenever such a term can exist, whatever the other
+/// terms).
 pub fn propagate_covariance<T: RealField, const INPUTS: usize, const OUTPUTS: usize>(
     jacobian: &[[T; INPUTS]; OUTPUTS],
     covariance: &[[T; INPUTS]; INPUTS],
@@ -219,38 +225,56 @@ pub fn propagate_covariance<T: RealField, const INPUTS: usize, const OUTPUTS: us
     }
     let _rank = validate_covariance(covariance)?;
     finite(jacobian.as_flattened())?;
-    // t_b = C J_bᵀ as a double word `head + tail` within `bound` of exact,
+    // A term J_ak J_bl C_kl whose three pairwise products all overflow is
+    // refused by the exact path, but the two stages can carry it. Only when
+    // max|J|² and max|J|·max|C| both overflow can such a term exist, and then
+    // every entry takes the exact path, so the refusal does not depend on the
+    // certificate (or on the target, whose residuals the certificate uses).
+    let largest = |values: &[T]| {
+        values
+            .iter()
+            .fold(T::ZERO, |most, value| most.max(value.abs()))
+    };
+    let (jacobian_max, covariance_max) = (
+        largest(jacobian.as_flattened()),
+        largest(covariance.as_flattened()),
+    );
+    let certify =
+        (jacobian_max * jacobian_max).is_finite() || (jacobian_max * covariance_max).is_finite();
+    // t_b = C J_bᵀ as a double word `[head | tail]` within `bound` of exact,
     // one compensated dot per entry.
-    let mut head = [[T::ZERO; INPUTS]; OUTPUTS];
-    let mut tail = [[T::ZERO; INPUTS]; OUTPUTS];
+    let mut words = [[[T::ZERO; INPUTS]; 2]; OUTPUTS];
     let mut bound = [[T::ZERO; INPUTS]; OUTPUTS];
-    for output in 0..OUTPUTS {
-        project(
-            covariance.as_flattened(),
-            &jacobian[output],
-            &mut head[output],
-            &mut tail[output],
-            &mut bound[output],
-        );
+    if certify {
+        for output in 0..OUTPUTS {
+            project(
+                covariance.as_flattened(),
+                &jacobian[output],
+                words[output].as_flattened_mut(),
+                &mut bound[output],
+            );
+        }
     }
-    let mut left = [[T::ZERO; INPUTS]; 2];
-    let mut right = [[T::ZERO; INPUTS]; 2];
     // The least normal number, `least subnormal / ε`: the certificate's
     // absolute term stays normal, since arithmetic on subnormals is slow.
     let normal = T::ZERO.next_up() / T::EPSILON;
     let mut output = [[T::ZERO; OUTPUTS]; OUTPUTS];
     for row in 0..OUTPUTS {
+        let doubled = [jacobian[row]; 2];
         for column in 0..=row {
-            let value = match certified_entry(
-                &jacobian[row],
-                &head[column],
-                &tail[column],
-                &bound[column],
-                left.as_flattened_mut(),
-                right.as_flattened_mut(),
-                normal,
-            ) {
+            let certified = if certify {
+                certified_entry(
+                    doubled.as_flattened(),
+                    words[column].as_flattened(),
+                    &bound[column],
+                    normal,
+                )
+            } else {
+                None
+            };
+            let value = match certified {
                 Some(value) => value,
+                None if structural_zero(&jacobian[row], &jacobian[column], covariance) => T::ZERO,
                 None => exact_entry(&jacobian[row], &jacobian[column], covariance)?,
             };
             output[row][column] = value;
@@ -261,15 +285,10 @@ pub fn propagate_covariance<T: RealField, const INPUTS: usize, const OUTPUTS: us
 }
 
 // t = C gᵀ for a square row-major `covariance`: each t_k as Eunomia's
-// compensated dot, `head_k + tail_k` within `bound_k` of exact (`+∞` when
-// not finite).
-fn project<T: RealField>(
-    covariance: &[T],
-    gradient: &[T],
-    head: &mut [T],
-    tail: &mut [T],
-    bound: &mut [T],
-) {
+// compensated dot, `words[k] + words[n + k]` within `bound_k` of exact (`+∞`
+// when not finite).
+fn project<T: RealField>(covariance: &[T], gradient: &[T], words: &mut [T], bound: &mut [T]) {
+    let (head, tail) = words.split_at_mut(gradient.len());
     for (((row, head), tail), bound) in covariance
         .chunks_exact(gradient.len())
         .zip(head)
@@ -285,50 +304,51 @@ fn project<T: RealField>(
 
 // `Σ_k g_k t_k` from the double words of `t`, returned only when it is
 // certified to be the exact entry rounded once: the compensated dot
-// `g · (head + tail)` gives `value + residual` within its own bound, and
-// `Σ_k |g_k| bound_k` covers the double words' errors. The value is the
+// `[g | g] · [head | tail]` gives `value + residual` within its own bound,
+// and `Σ_k |g_k| bound_k` covers the double words' errors. The value is the
 // correct rounding when the residual plus both bounds stays strictly inside
-// half the smaller gap to its neighbours. `left` and `right` are scratch of
-// at least 2n; `normal` is the least normal number, which bounds every
-// rounding that underflows.
-fn certified_entry<T: RealField>(
-    gradient: &[T],
-    head: &[T],
-    tail: &[T],
-    bound: &[T],
-    left: &mut [T],
-    right: &mut [T],
-    normal: T,
-) -> Option<T> {
-    let width = gradient.len();
-    let (left, right) = (&mut left[..2 * width], &mut right[..2 * width]);
-    left[..width].copy_from_slice(gradient);
-    left[width..].copy_from_slice(gradient);
-    right[..width].copy_from_slice(head);
-    right[width..].copy_from_slice(tail);
-    let dot = T::compensated_dot(left, right);
+// half the smaller gap to its neighbours. `normal` is the least normal
+// number: every rounding of this computation that underflows errs by at
+// most half the least subnormal, far below it.
+fn certified_entry<T: RealField>(doubled: &[T], words: &[T], bound: &[T], normal: T) -> Option<T> {
+    let gradient = &doubled[..bound.len()];
+    let dot = T::compensated_dot(doubled, words);
     let value = dot.value;
     // Σ |g_k| bound_k with every product and sum rounding up by at most a
-    // factor 1 + ε, and an absolute term for any of them that underflows.
+    // factor 1 + ε.
     let mut carried = T::ZERO;
-    let mut weight = T::ZERO;
     for (&factor, &error) in gradient.iter().zip(bound) {
         carried += factor.abs() * error;
-        weight += factor.abs();
     }
     let count = crate::statistics::count_as::<T>(
-        u64::try_from(width).expect("supported pointer width") + 4,
+        u64::try_from(gradient.len()).expect("supported pointer width") + 4,
     );
     let epsilon = T::EPSILON;
     let distance = (dot.tail.abs() + dot.bound + carried * (T::ONE + count * epsilon))
         * (T::ONE + count * epsilon)
-        + (weight + count) * normal;
+        + count * normal;
     let gap = (value - value.next_down()).min(value.next_up() - value);
     let half = gap / (T::ONE + T::ONE);
     // A gap that is not finite, or the least subnormal, cannot be halved
     // exactly: leave those entries to the exact path.
     let usable = distance.is_finite() && gap.is_finite() && half + half == gap;
     (usable && distance < half).then_some(value)
+}
+
+// Whether every term J_ak J_bl C_kl has a zero factor, so the entry is an
+// exact zero, `+0`, without the exact path: uncorrelated outputs.
+fn structural_zero<T: RealField, const INPUTS: usize>(
+    left: &[T; INPUTS],
+    right: &[T; INPUTS],
+    covariance: &[[T; INPUTS]; INPUTS],
+) -> bool {
+    left.iter().zip(covariance).all(|(&factor, row)| {
+        factor == T::ZERO
+            || right
+                .iter()
+                .zip(row)
+                .all(|(&other, &entry)| other == T::ZERO || entry == T::ZERO)
+    })
 }
 
 // The exact entry, `O(n²)`: every term J_ak J_bl C_kl as (hi + lo) * other,
@@ -840,32 +860,26 @@ mod tests {
                 let small = T::from_f64(2.0_f64.powi(-40));
                 jacobian[1] = [t[1], -t[0], small * jacobian[1][2], small * jacobian[1][3]];
             }
-            let mut head = [[T::ZERO; N]; 2];
-            let mut tail = [[T::ZERO; N]; 2];
+            let mut words = [[[T::ZERO; N]; 2]; 2];
             let mut bound = [[T::ZERO; N]; 2];
             for output in 0..2 {
                 project(
                     covariance.as_flattened(),
                     &jacobian[output],
-                    &mut head[output],
-                    &mut tail[output],
+                    words[output].as_flattened_mut(),
                     &mut bound[output],
                 );
             }
             let normal = T::ZERO.next_up() / T::EPSILON;
-            let mut left = [[T::ZERO; N]; 2];
-            let mut right = [[T::ZERO; N]; 2];
             for row in 0..2 {
+                let doubled = [jacobian[row]; 2];
                 for column in 0..=row {
                     let exact = exact_entry(&jacobian[row], &jacobian[column], &covariance)
                         .expect("in range");
                     if let Some(value) = certified_entry(
-                        &jacobian[row],
-                        &head[column],
-                        &tail[column],
+                        doubled.as_flattened(),
+                        words[column].as_flattened(),
                         &bound[column],
-                        left.as_flattened_mut(),
-                        right.as_flattened_mut(),
                         normal,
                     ) {
                         assert_eq!(value, exact, "case {case}: {jacobian:?} {covariance:?}");
@@ -881,20 +895,8 @@ mod tests {
     // 2^-53 of 1 cannot certify 1, whose lower half-gap is 2^-54.
     #[test]
     fn first_stage_bounds_can_refuse_a_certificate() {
-        let mut left = [0.0_f64; 2];
-        let mut right = [0.0_f64; 2];
-        let normal = f64::MIN_POSITIVE;
-        let mut entry = |bound: f64| {
-            certified_entry(
-                &[1.0],
-                &[1.0],
-                &[0.0],
-                &[bound],
-                &mut left,
-                &mut right,
-                normal,
-            )
-        };
+        let entry =
+            |bound: f64| certified_entry(&[1.0, 1.0], &[1.0, 0.0], &[bound], f64::MIN_POSITIVE);
         assert_eq!(entry(0.0), Some(1.0));
         assert_eq!(entry(2.0_f64.powi(-60)), Some(1.0));
         assert_eq!(entry(2.0_f64.powi(-53)), None);

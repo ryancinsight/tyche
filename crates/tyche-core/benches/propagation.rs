@@ -5,6 +5,8 @@
 //! against plain sequential sums on the same data: `naive_dense` is the
 //! `O(n⁴)` per-entry double sum and `naive_two_stage` the usual `O(n³)`
 //! `J (C Jᵀ)`, so the price of correct rounding and validation is visible.
+//! `dense_uncorrelated` times a diagonal covariance with one input per
+//! output, whose off-diagonal entries are exact zeros.
 
 use core::hint::black_box;
 
@@ -82,6 +84,27 @@ fn group<const N: usize>(criterion: &mut Criterion) {
     group.bench_with_input(BenchmarkId::new("dense_validated", N), &N, |bencher, _| {
         bencher.iter(|| propagate_covariance(black_box(&jacobian), black_box(&covariance)));
     });
+    // Uncorrelated: diagonal covariance and one input per output, so every
+    // off-diagonal entry is an exact zero.
+    let diagonal: Square<N> = core::array::from_fn(|row| {
+        core::array::from_fn(|column| {
+            if row == column {
+                covariance[row][row]
+            } else {
+                0.0
+            }
+        })
+    });
+    let identity: Square<N> = core::array::from_fn(|row| {
+        core::array::from_fn(|column| f64::from(u8::from(row == column)))
+    });
+    group.bench_with_input(
+        BenchmarkId::new("dense_uncorrelated", N),
+        &N,
+        |bencher, _| {
+            bencher.iter(|| propagate_covariance(black_box(&identity), black_box(&diagonal)));
+        },
+    );
     group.bench_with_input(BenchmarkId::new("factor", N), &N, |bencher, _| {
         bencher.iter(|| propagate_factor_covariance(black_box(&jacobian), black_box(&factor)));
     });
