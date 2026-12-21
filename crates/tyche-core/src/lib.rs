@@ -47,7 +47,9 @@ pub use statistics::{
 pub use study::{Sample, Study, StudyError};
 pub use uncertainty::{
     BcaInterval, BootstrapConfidenceInterval, BootstrapIntervalError, BootstrapIntervalPolicy,
-    ConformalCalibrator, ConformalError, ConformalQuantile, CovarianceRank, PredictionInterval,
-    PropagationError, VarianceBudget, propagate_covariance, propagate_factor_covariance,
-    validate_covariance, variance_budget,
+    ConformalCalibrator, ConformalError, ConformalQuantile, CorrelatedGaussian, CovarianceRank,
+    FirstOrderComparison, MIN_ADAPTIVE_BATCHES, MonteCarloError, MonteCarloPolicy,
+    MonteCarloReport, MonteCarloStop, PredictionInterval, PropagationError, VarianceBudget,
+    propagate_covariance, propagate_factor_covariance, propagate_monte_carlo, validate_covariance,
+    variance_budget,
 };

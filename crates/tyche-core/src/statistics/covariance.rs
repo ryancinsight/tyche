@@ -205,14 +205,11 @@ impl<T: RealField, const N: usize> Covariance<T, N> {
         other_sum: impl Fn(usize, usize) -> T,
     ) -> Result<(), CovarianceError> {
         let (ratio, weight) = coefficients;
-        let mut candidate = *self;
+        let mut origin = self.origin;
+        let mut mean_offset = self.mean_offset;
         let mut delta = [T::ZERO; N];
         for (coordinate, difference) in delta.iter_mut().enumerate() {
-            (
-                *difference,
-                candidate.origin[coordinate],
-                candidate.mean_offset[coordinate],
-            ) = translated_mean_step(
+            (*difference, origin[coordinate], mean_offset[coordinate]) = translated_mean_step(
                 self.origin[coordinate],
                 self.mean_offset[coordinate],
                 other_origin[coordinate],
@@ -220,6 +217,26 @@ impl<T: RealField, const N: usize> Covariance<T, N> {
                 ratio,
             )?;
         }
+        if direct_products(&delta, weight) {
+            self.stage_direct(&delta, weight, &other_sum)?;
+        } else {
+            self.scaled_sums(&delta, weight, &other_sum)?;
+        }
+        self.origin = origin;
+        self.mean_offset = mean_offset;
+        self.count = combined;
+        Ok(())
+    }
+
+    // The centered-product update term by term through `scaled_product`,
+    // on a copy that is committed only when every value is finite.
+    fn scaled_sums(
+        &mut self,
+        delta: &[T; N],
+        weight: T,
+        other_sum: &impl Fn(usize, usize) -> T,
+    ) -> Result<(), CovarianceError> {
+        let mut sums = self.sums;
         for (row, &left) in delta.iter().enumerate() {
             for (col, &right) in delta.iter().enumerate().skip(row) {
                 let increment = scaled_product(left, right, weight)?;
@@ -227,13 +244,64 @@ impl<T: RealField, const N: usize> Covariance<T, N> {
                 if !value.is_finite() {
                     return Err(CovarianceError::Unrepresentable);
                 }
-                candidate.sums[row][col] = value;
-                candidate.sums[col][row] = value;
+                sums[row][col] = value;
+                sums[col][row] = value;
             }
         }
-        candidate.count = combined;
-        *self = candidate;
+        self.sums = sums;
         Ok(())
+    }
+
+    // The centered-product update when every rank-one term takes
+    // `scaled_product`'s direct branch (see `direct_products`), with the same
+    // arithmetic, `(sum + other) + (l r) w`, and no copy of the accumulator.
+    // The old matrix is symmetric, so its strict lower triangle is a spare
+    // copy of the upper: new off-diagonal values are staged there and new
+    // diagonal values in a small array while the upper triangle is read. If
+    // every value is finite the stage is mirrored up; otherwise the lower
+    // triangle is restored from the untouched upper one.
+    fn stage_direct(
+        &mut self,
+        delta: &[T; N],
+        weight: T,
+        other_sum: &impl Fn(usize, usize) -> T,
+    ) -> Result<(), CovarianceError> {
+        let term = |left: T, right: T| {
+            let product = (left * right) * weight;
+            if left == T::ZERO || right == T::ZERO {
+                T::ZERO
+            } else {
+                product
+            }
+        };
+        let mut diagonal = [T::ZERO; N];
+        let mut finite = true;
+        for (row, &left) in delta.iter().enumerate() {
+            let value = (self.sums[row][row] + other_sum(row, row)) + term(left, left);
+            finite &= value.is_finite();
+            diagonal[row] = value;
+            for (col, &right) in delta.iter().enumerate().skip(row + 1) {
+                let value = (self.sums[row][col] + other_sum(row, col)) + term(left, right);
+                finite &= value.is_finite();
+                self.sums[col][row] = value;
+            }
+        }
+        if finite {
+            for (row, value) in diagonal.into_iter().enumerate() {
+                self.sums[row][row] = value;
+                for col in row + 1..N {
+                    self.sums[row][col] = self.sums[col][row];
+                }
+            }
+            Ok(())
+        } else {
+            for row in 0..N {
+                for col in row + 1..N {
+                    self.sums[col][row] = self.sums[row][col];
+                }
+            }
+            Err(CovarianceError::Unrepresentable)
+        }
     }
 
     /// Return the arithmetic mean vector.
@@ -345,6 +413,36 @@ impl<T: RealField, const N: usize> Covariance<T, N> {
     }
 }
 
+// Whether every rank-one term `(l r) w` with nonzero `l` and `r` takes
+// `scaled_product`'s direct branch: a finite product at least `ε` in
+// magnitude whose scaled value is finite and nonzero. Rounded
+// multiplication is monotone in the magnitudes, so with `m` and `M` the
+// least and greatest nonzero `|delta|`, every product lies between
+// `fl(m m)` and `fl(M M)` and every scaled value between `fl(fl(m m)|w|)`
+// and `fl(fl(M M)|w|)`; checking the four ends decides all `N²` terms in
+// `O(N)`.
+fn direct_products<T: RealField, const N: usize>(delta: &[T; N], weight: T) -> bool {
+    let mut least = T::infinity();
+    let mut most = T::ZERO;
+    for magnitude in delta.iter().map(|value| value.abs()) {
+        if magnitude != T::ZERO {
+            least = least.min(magnitude);
+            most = most.max(magnitude);
+        }
+    }
+    if most == T::ZERO {
+        return true;
+    }
+    let weight = weight.abs();
+    let (small, large) = (least * least, most * most);
+    // `large` is finite whenever `large * |w|` is (`|w|` is nonzero once
+    // `small * |w|` is), but both are kept to mirror `scaled_product`.
+    small >= T::EPSILON
+        && (small * weight) != T::ZERO
+        && large.is_finite()
+        && (large * weight).is_finite()
+}
+
 // The ordinary path avoids extra exponent work. For very small or overflowing
 // products, combine normalized mantissas and exponents before rounding back
 // to the native scalar. Nonzero results below the representable range fail.
@@ -374,5 +472,185 @@ pub(super) fn scaled_product<T: RealField>(
         Ok(result)
     } else {
         Err(CovarianceError::Unrepresentable)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Covariance, CovarianceError, direct_products};
+
+    // The staged update must equal the term-by-term scaled update bit for
+    // bit whenever `direct_products` admits it, and fail without changing
+    // anything when a value overflows.
+    fn staged_matches_scaled<const N: usize>(rows: &[[f64; N]], weight: f64) {
+        let mut staged = Covariance::<f64, N>::new();
+        let mut scaled = staged;
+        staged.origin = rows[0];
+        scaled.origin = rows[0];
+        for row in &rows[1..] {
+            let delta: [f64; N] = core::array::from_fn(|i| row[i] - staged.origin[i]);
+            let zero = |_: usize, _: usize| 0.0;
+            if !direct_products(&delta, weight) {
+                continue;
+            }
+            let before = staged;
+            let first = staged.stage_direct(&delta, weight, &zero);
+            let second = scaled.scaled_sums(&delta, weight, &zero);
+            assert_eq!(first, second);
+            if first.is_err() {
+                assert_eq!(staged, before);
+            }
+            for (a, b) in staged
+                .sums
+                .iter()
+                .flatten()
+                .zip(scaled.sums.iter().flatten())
+            {
+                assert_eq!(a.to_bits(), b.to_bits());
+            }
+        }
+    }
+
+    fn values(seed: u64, count: usize, scale: f64) -> impl Iterator<Item = f64> {
+        let mut state = seed;
+        (0..count).map(move |_| {
+            state = state.wrapping_add(0x9e37_79b9_7f4a_7c15);
+            let mut z = state;
+            z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+            z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+            z ^= z >> 31;
+            #[expect(clippy::cast_precision_loss, reason = "test data")]
+            let unit = (z >> 11) as f64 / 9_007_199_254_740_992.0;
+            let exponent = ((z & 0x3f) as i32) - 32;
+            let value = (unit - 0.5) * scale * 2.0_f64.powi(exponent);
+            if z & 0x700 == 0 { 0.0 } else { value }
+        })
+    }
+
+    #[test]
+    fn staged_update_equals_scaled_update() {
+        for seed in 0..64 {
+            let data: alloc::vec::Vec<f64> = values(seed, 4 * 200, 1.0).collect();
+            let rows: alloc::vec::Vec<[f64; 4]> = data
+                .chunks_exact(4)
+                .map(|c| [c[0], c[1], c[2], c[3]])
+                .collect();
+            staged_matches_scaled(&rows, 0.75);
+            let huge: alloc::vec::Vec<[f64; 4]> =
+                rows.iter().map(|r| r.map(|v| v * 1e150)).collect();
+            staged_matches_scaled(&huge, 0.75);
+        }
+    }
+
+    // Every update, admitted or not, must give the same result through
+    // the dispatch as through the term-by-term path, across the whole
+    // exponent range and extreme weights, where the admission guards decide.
+    macro_rules! dispatch_matches_scaled {
+        ($t:ty, $name:ident, $exponents:expr, $weights:expr) => {
+            #[test]
+            fn $name() {
+                let weights: &[$t] = &$weights;
+                let mut state = 0x1234_5678_u64;
+                let mut next = move || {
+                    state = state.wrapping_add(0x9e37_79b9_7f4a_7c15);
+                    let mut z = state;
+                    z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+                    z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+                    z ^ (z >> 31)
+                };
+                let (low, span): (i32, u64) = $exponents;
+                let mut fast = Covariance::<$t, 3>::new();
+                let mut slow = fast;
+                for step in 0..100_000_u64 {
+                    let weight = weights[usize::try_from(step % weights.len() as u64).unwrap()];
+                    let delta: [$t; 3] = core::array::from_fn(|_| {
+                        let z = next();
+                        if z.trailing_zeros() >= 3 {
+                            return 0.0;
+                        }
+                        #[expect(clippy::cast_precision_loss, reason = "test data")]
+                        let unit = 1.0 + ((z >> 12) & 0xff_ffff) as $t / 16_777_216.0;
+                        let exponent = low + i32::try_from((z >> 40) % span).unwrap();
+                        let sign = if z & 8 == 0 { 1.0 } else { -1.0 };
+                        sign * unit * (2.0 as $t).powi(exponent)
+                    });
+                    let zero = |_: usize, _: usize| 0.0;
+                    let before = (fast, slow);
+                    let first = if direct_products(&delta, weight) {
+                        fast.stage_direct(&delta, weight, &zero)
+                    } else {
+                        fast.scaled_sums(&delta, weight, &zero)
+                    };
+                    let second = slow.scaled_sums(&delta, weight, &zero);
+                    assert_eq!(first, second, "step {step}");
+                    for (a, b) in fast.sums.iter().flatten().zip(slow.sums.iter().flatten()) {
+                        assert_eq!(a.to_bits(), b.to_bits(), "step {step}");
+                    }
+                    if first.is_err() {
+                        assert_eq!((fast, slow), before);
+                    }
+                    // Keep the sums from saturating so later steps stay live.
+                    if step % 64 == 63 {
+                        fast.sums = [[0.0; 3]; 3];
+                        slow.sums = [[0.0; 3]; 3];
+                    }
+                }
+            }
+        };
+    }
+
+    dispatch_matches_scaled!(
+        f64,
+        dispatch_matches_scaled_f64,
+        (-1000, 2000),
+        [0.5, 0.75, 1e-300, 1e-310, 5e-324, 3.0, 1e10, 1e200]
+    );
+    dispatch_matches_scaled!(
+        f32,
+        dispatch_matches_scaled_f32,
+        (-140, 270),
+        [0.5, 0.75, 1e-30, 1e-40, 1e-45, 3.0, 1e10, 1e30]
+    );
+
+    #[test]
+    fn a_term_that_rounds_to_zero_is_refused() {
+        let mut accumulator = Covariance::<f64, 2>::new();
+        accumulator.update(&[0.0, 0.0]).expect("finite");
+        let before = accumulator;
+        assert_eq!(
+            accumulator.update(&[1e-170, 1.0]),
+            Err(CovarianceError::Unrepresentable)
+        );
+        assert_eq!(accumulator, before);
+    }
+
+    #[test]
+    fn staged_overflow_is_transactional() {
+        // Every rank-one product stays finite (|delta| < 1.3e154), so the
+        // staged path runs, but the sums overflow after a few updates.
+        let mut accumulator = Covariance::<f64, 2>::new();
+        let mut failed = false;
+        for step in 0..64 {
+            let sign = if step % 2 == 0 { 1.0 } else { -1.0 };
+            let row = [sign * 0.6e154, 1.0];
+            let delta: [f64; 2] = core::array::from_fn(|i| {
+                row[i] - (accumulator.origin[i] + accumulator.mean_offset[i])
+            });
+            let before = accumulator;
+            match accumulator.update(&row) {
+                Ok(()) => {}
+                Err(error) => {
+                    assert_eq!(error, CovarianceError::Unrepresentable);
+                    assert!(step > 1 && direct_products(&delta, 0.5));
+                    assert_eq!(accumulator, before);
+                    failed = true;
+                    break;
+                }
+            }
+        }
+        assert!(failed);
+        accumulator
+            .update(&[0.0, 2.0])
+            .expect("a small step still fits");
     }
 }

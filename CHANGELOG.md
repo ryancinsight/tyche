@@ -12,6 +12,39 @@
   commit the published 0.13.0 crate was built from, and `deny.toml` allows
   only the consus git source. Supersedes #236.
 
+## tyche-core 0.7.12
+
+- Add joint Monte Carlo propagation in `uncertainty` (re-exported at the
+  root): `propagate_monte_carlo` draws correlated Gaussian inputs
+  `x = μ + L z` from a `CorrelatedGaussian` (a caller-supplied factor with
+  the same convention as `propagate_factor_covariance`, rank-deficient
+  allowed), runs them through the model and returns a `MonteCarloReport`
+  with the sampled mean and covariance, `f(μ)`, and the Monte Carlo
+  standard errors of each mean and standard uncertainty from batch
+  statistics (JCGM 101 §7.9). `MonteCarloPolicy` runs a fixed number of
+  batches or stops adaptively once twice both standard errors are within
+  a numerical tolerance, after at least `MIN_ADAPTIVE_BATCHES` (10)
+  batches (an adaptive budget below that is refused), and
+  `MonteCarloStop` says which. Errors are typed, including a draw that
+  overflows the inputs and an output spread too small for the scalar.
+  Draw `k` is addressed by `(seed, k)` in the counter stream, so runs
+  replay bit for bit and the draws do not depend on batching. `compare_first_order` scores the gap
+  between the sampled and first-order mean and standard uncertainty in
+  standard errors. No allocation; `O(n s + m²)` per draw. Tests
+  `monte_carlo_reference::*` (including
+  `nonlinear_normal_square_moments`) and example `monte_carlo_reference`.
+- Add `StandardNormal::pair_at`, both Box-Muller variates of one address;
+  the first equals `StandardNormal::at`.
+- `Covariance` (and so `CheckedMoments`, `ReliabilityCovariance` merges and
+  the estimators built on `CheckedMoments`) updates faster with the same
+  values: 87 ns per 8-wide observation from 250 ns, 13 ns per
+  2-wide from 23 ns, on a 2.3 GHz Xeon (`covariance_throughput`). When
+  every rank-one term is a normal product, which a four-value check
+  decides, the update no longer copies the accumulator: new values are
+  staged in the symmetric matrix's lower triangle and committed, or the
+  triangle is restored on overflow, so failed updates stay transactional.
+  `ReliabilityCovariance::merge` no longer copies its accumulator either.
+
 ## tyche-core 0.7.11
 
 - `propagate_covariance` (and so `variance_budget`'s total) is faster at

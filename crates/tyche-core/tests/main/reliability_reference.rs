@@ -187,3 +187,37 @@ fn reliability_matrix_dominant_weight_and_transactional_failure() {
         size_of::<ReliabilityCovariance<f64, 1>>()
     );
 }
+
+#[test]
+fn reliability_merge_failures_leave_state_unchanged() {
+    let refused = Err(ReliabilityError::Statistics(
+        CovarianceError::Unrepresentable,
+    ));
+    // The mean step fails at coordinate 1 after coordinate 0 succeeded.
+    let mut stats = ReliabilityCovariance::<f64, 2>::new();
+    stats.update(&[1.0, 1.7e308], 1.0).expect("valid");
+    let before = stats;
+    assert_eq!(stats.update(&[2.0, -1.7e308], 1.0), refused);
+    assert_eq!(stats, before);
+    // Staged centered products overflow while every product is finite.
+    let mut stats = ReliabilityCovariance::<f64, 2>::new();
+    let mut failed = false;
+    for step in 0..200_u32 {
+        let sign = if step % 2 == 0 { 1.0 } else { -1.0 };
+        let before = stats;
+        let result = stats.update(&[sign * 0.6e154, 1.0 + f64::from(step)], 1.0);
+        if result.is_err() {
+            assert_eq!(result, refused);
+            assert_eq!(stats, before);
+            failed = true;
+            break;
+        }
+    }
+    assert!(failed);
+    // A term that rounds to zero is refused term by term.
+    let mut stats = ReliabilityCovariance::<f64, 2>::new();
+    stats.update(&[0.0, 0.0], 1.0).expect("valid");
+    let before = stats;
+    assert_eq!(stats.update(&[1e-170, 1.0], 1.0), refused);
+    assert_eq!(stats, before);
+}
