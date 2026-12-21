@@ -691,23 +691,25 @@ fn basic_interval_overflow_path_is_correctly_rounded_in_binary32() {
 
 // Binary32 cannot hold (n - 1) * n near the largest count; the exact
 // power-of-two rescaling keeps the representable result.
-#[test]
-fn iid_mean_standard_error_in_binary32_at_the_largest_count() {
+fn iid_error_at_largest_count<T: RealField>() {
     use tyche_core::CheckedMoments;
-    for (zeros, scalar) in [(u64::MAX - 1, "f32"), (u64::MAX - (1 << 38), "f32")] {
-        let mut moments = CheckedMoments::<f32>::new();
+    for zeros in [u64::MAX - 1, u64::MAX - (1 << 38)] {
+        let mut moments = CheckedMoments::<T>::new();
         moments
-            .update_frequency(0.0, NonZeroU64::new(zeros).expect("positive"))
+            .update_frequency(T::ZERO, NonZeroU64::new(zeros).expect("positive"))
             .expect("frequency");
-        moments.update(1.0).expect("finite");
-        let error = moments.iid_mean_standard_error().expect(scalar);
+        moments.update(T::ONE).expect("finite");
+        let error = moments.iid_mean_standard_error().expect("representable");
         #[allow(clippy::cast_precision_loss)]
         let n = moments.count() as f64;
-        let reference = (f64::from(moments.centered_sum()) / (n * (n - 1.0))).sqrt();
-        let relative = (f64::from(error) - reference).abs() / reference;
-        assert!(
-            relative <= 4.0 * f64::from(f32::EPSILON),
-            "{error:e} {reference:e}"
-        );
+        let reference = (moments.centered_sum().to_f64() / (n * (n - 1.0))).sqrt();
+        let relative = (error.to_f64() - reference).abs() / reference;
+        assert!(relative <= 4.0 * f64::from(f32::EPSILON), "{reference:e}");
     }
+}
+
+#[test]
+fn iid_mean_standard_error_in_binary32_at_the_largest_count() {
+    iid_error_at_largest_count::<f32>();
+    iid_error_at_largest_count::<F32>();
 }

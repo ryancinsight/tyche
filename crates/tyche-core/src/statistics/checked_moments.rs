@@ -137,9 +137,10 @@ impl<T: RealField> CheckedMoments<T> {
     /// product `(n - 1) * n` is formed exactly in integers and rounded once
     /// to binary64, so outside the subnormal guard shared with the standard
     /// deviation the stored centered sum goes through one division and one
-    /// square root. If the product exceeds the scalar's range (binary32 past
-    /// about `2^64` observations) it is scaled by `2^-64` and the root by
-    /// `2^-32`, both exact. This is not a confidence bound or an estimator for correlated or
+    /// square root. If the product exceeds the scalar's range (binary32
+    /// within about `2^38` of the largest `u64` count) it is scaled by
+    /// `2^-64` and the root by `2^-32`. This is not a confidence bound or an
+    /// estimator for correlated or
     /// reliability-weighted observations. Frequency counts denote literal
     /// observations; the caller must establish independence.
     ///

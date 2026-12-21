@@ -131,8 +131,8 @@ impl BootstrapIntervalPolicy {
     /// endpoint needs one rounded subtraction. When it overflows, the
     /// endpoint is `2 * (estimate - quantile / 2)`: the subtraction rounds
     /// once and the final doubling is exact. Halving the quantile is exact
-    /// unless it is far below the smallest normal, and then the reflected
-    /// endpoint overflows either way. A finite reflected endpoint is never
+    /// unless it is subnormal or within a factor of two of the smallest
+    /// normal, and then the reflected endpoint overflows either way. A finite reflected endpoint is never
     /// rejected just because `2 * estimate` overflows.
     ///
     /// # Errors

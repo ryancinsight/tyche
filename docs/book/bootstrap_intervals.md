@@ -25,9 +25,9 @@ doubling is exact and one subtraction rounds; when 2t overflows the
 endpoint is computed as 2(t - Q/2), where halving Q only drops bits far
 below the result's last place, so it still rounds once and a finite
 endpoint is never rejected. For spacing u above one, t=1-3u and Q=-2-4u
-give exactly 4-2u, where the nested form t+(t-Q) returns 4-4u; a
-randomized bit-exact test pins the overflow path against the same nested
-form. Nonfinite or
+give exactly 4-2u, where the nested form t+(t-Q) returns 4-4u. Randomized
+bit-exact tests pin the overflow path, in binary64 and binary32, against
+single-rounding oracles. Nonfinite or
 unrepresentable endpoints return typed errors.
 
 Run `cargo run --locked -p tyche-core --example resampling_reference`.
@@ -73,6 +73,6 @@ sqrt(M2 / ((n-1) n)), the sample standard deviation over √n. The product
 (n-1) n is formed exactly in 128-bit integers, so the stored centered sum
 goes through one division and one square root, with the same subnormal
 guard as the standard deviation. If the product exceeds the scalar's
-range (binary32 past about 2^64 observations) both are rescaled by exact
+range (binary32 within about 2^38 of the largest u64 count) both are rescaled by exact
 powers of two. It assumes independent observations; it
 is not a confidence bound or an estimator for correlated data.
