@@ -189,15 +189,22 @@ impl<A: StreamAlgorithm> Subsample<A> {
         let population = self.population_size.get();
         let mut filled = 0;
         for index in 0..population {
-            if filled == output.len() {
+            let needed = output.len() - filled;
+            if needed == 0 {
+                break;
+            }
+            if needed == population - index {
+                // Every remaining index is kept (its draw would always be
+                // below `needed`), so copy them without drawing.
+                for (slot, kept) in output[filled..].iter_mut().zip(index..) {
+                    *slot = kept;
+                }
                 break;
             }
             let remaining = NonZeroUsize::new(population - index)
                 .expect("invariant: index is below the population");
             let draw = u64::try_from(index).expect("invariant: population fits u64");
-            if bounded_index::<SelectionScan, A>(seed, replicate, draw, remaining)
-                < output.len() - filled
-            {
+            if bounded_index::<SelectionScan, A>(seed, replicate, draw, remaining) < needed {
                 output[filled] = index;
                 filled += 1;
             }
@@ -231,17 +238,16 @@ impl<A: StreamAlgorithm> Subsample<A> {
             let bound = NonZeroUsize::new(upper + 1).expect("invariant: upper + 1 > 0");
             let draw = u64::try_from(upper).expect("invariant: population fits u64");
             let candidate = bounded_index::<FloydSelection, A>(seed, replicate, draw, bound);
-            let chosen = match output[..filled].binary_search(&candidate) {
-                Ok(_) => upper,
-                Err(_) => candidate,
-            };
-            // `upper` exceeds every earlier member, so it is appended; a fresh
-            // candidate is inserted at its sorted position.
-            let position = output[..filled]
-                .binary_search(&chosen)
-                .expect_err("invariant: the chosen index is not yet present");
-            output.copy_within(position..filled, position + 1);
-            output[position] = chosen;
+            // A present candidate is replaced by `upper`, which exceeds every
+            // earlier member and is appended; a fresh candidate is inserted at
+            // its sorted position.
+            match output[..filled].binary_search(&candidate) {
+                Ok(_) => output[filled] = upper,
+                Err(position) => {
+                    output.copy_within(position..filled, position + 1);
+                    output[position] = candidate;
+                }
+            }
         }
         Ok(())
     }
