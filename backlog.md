@@ -43,7 +43,7 @@
 - Outcome: implement the corresponding capability sprint in [statistics/UQ roadmap](docs/statistics-uq-v1.md) with typed APIs and shared ownership, without duplicating provider primitives.
 - Acceptance: J C J^T exact integer matrix and signed correlation, unit transformation, invalid PSD and singular covariance, typed errors and high precision extremes; test propagation_reference::correlated_joint_output_covariance; example propagation_reference asserts 0/8/16 variance and matrix entries. All applicable [verification gates](docs/checklist.md) pass on reviewed head; exact named tests and examples are planned, absent until delivered.
 - Scope: crates/tyche-core/src/uncertainty/; crates/tyche-core/tests/main/propagation_reference.rs; crates/tyche-core/examples/propagation_reference.rs.
-- Next step: add unit transformation through Aequitas dimensions and shared-source checks; a correctly rounded quadratic form in Eunomia would cut the dense form's cost.
+- Next step: add unit transformation through Aequitas dimensions and shared-source checks. The dense form's cost was cut in 0.7.11 by Eunomia's `compensated_dot`.
 
 <a id="tyche-prop-002"></a>
 ## TYCHE-PROP-002 — Joint distribution Monte Carlo propagation [minor] — todo

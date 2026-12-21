@@ -38,7 +38,7 @@ jobs:
           edition = "2024"
           rust-version = "1.95"
           [dependencies]
-          eunomia = { version = "=0.13.10", default-features = false }
+          eunomia = { version = "=0.13.11", default-features = false }
           TOML
           export CARGO_HOME="$scratch/cargo-home"
           export CARGO_TARGET_DIR="$scratch/target"
@@ -52,7 +52,7 @@ jobs:
               return [(p["version"], p["source"], p["checksum"]) for p in packages if p["name"] == "eunomia"]
           expected = identity(sys.argv[1])
           assert expected == identity(sys.argv[2]), (expected, identity(sys.argv[2]))
-          assert expected == [("0.13.10", "registry+https://github.com/rust-lang/crates.io-index", "27bb5d0135aa6dc8171311467519c89e815c66abfa3d650afc94f34306433b53")]
+          assert expected == [("0.13.11", "registry+https://github.com/rust-lang/crates.io-index", "3aedb315988503dd13b9cd255f4dfedbec7943cf1cc9decfd5b0a63bb373c673")]
           print("F01 registry identity:", expected)
           PY
           rustc +1.95.0 -Vv

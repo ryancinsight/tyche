@@ -509,3 +509,104 @@ fn validation_pins_tolerance_index_and_nan() {
         Err(Overflow)
     );
 }
+
+// Entries built to sit at or near a rounding midpoint: J_0 = [2^a_k],
+// J_1 = [±2^a_k], C = diag(|p_k| / 4^a_k), so entry (0, 1) is exactly
+// p_0 + p_1 + p_2 for a main part, a half-ulp step and a tiny term. Every
+// dense entry must equal Eunomia's correctly rounded sum of the pieces.
+fn near_ties<T: RealField + eunomia::RealElement>(precision: i32, tiny_steps: &[i32]) {
+    let mut values = Values(0x71E5);
+    let two = |power: i32| T::from_f64(2.0_f64.powi(power));
+    for case in 0..600 {
+        let mains = [
+            T::ONE,
+            T::from_f64(2.0) - two(1 - precision),
+            T::ONE + T::from_f64(values.next().abs()),
+        ];
+        for (index, &main) in mains.iter().enumerate() {
+            for &tiny_step in tiny_steps {
+                let scale = two((case % 41) - 20);
+                // Half the gap at the main part: 2^-(p+1) in [1, 2), and
+                // 2^-(p+2) below 1.
+                let half = if index == 0 && case % 2 == 0 {
+                    -two(-precision - 2)
+                } else if case % 2 == 0 {
+                    two(-precision - 1)
+                } else {
+                    -two(-precision - 1)
+                };
+                let tiny = if case % 3 == 0 {
+                    -two(-precision - 1 - tiny_step)
+                } else {
+                    two(-precision - 1 - tiny_step)
+                };
+                let pieces = [main * scale, half * scale, tiny * scale];
+                let powers: [i32; 3] =
+                    core::array::from_fn(|k| (case + i32::try_from(k).expect("small")) % 4);
+                let first: [T; 3] = core::array::from_fn(|k| two(powers[k]));
+                let second: [T; 3] = core::array::from_fn(|k| {
+                    if pieces[k] < T::ZERO {
+                        -first[k]
+                    } else {
+                        first[k]
+                    }
+                });
+                let diagonal: [T; 3] =
+                    core::array::from_fn(|k| pieces[k].abs() / two(2 * powers[k]));
+                let covariance: [[T; 3]; 3] = core::array::from_fn(|row| {
+                    core::array::from_fn(|column| {
+                        if row == column {
+                            diagonal[row]
+                        } else {
+                            T::ZERO
+                        }
+                    })
+                });
+                let output = propagate_covariance(&[first, second], &covariance).expect("valid");
+                let cross = T::fused_sum(&pieces);
+                let square = T::fused_sum(&pieces.map(eunomia::NumericElement::abs));
+                assert_eq!(output[0][1], cross, "{pieces:?}");
+                assert_eq!(output[1][0], cross, "{pieces:?}");
+                assert_eq!(output[0][0], square, "{pieces:?}");
+                // Negated: the midpoints mirror below zero, where the gap
+                // below a power of two is the larger one.
+                let negative =
+                    propagate_covariance(&[first.map(|value| -value), second], &covariance)
+                        .expect("valid");
+                assert_eq!(negative[0][1], -cross, "{pieces:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn entries_at_rounding_midpoints_are_correctly_rounded() {
+    near_ties::<f64>(52, &[1, 2, 5, 20, 40, 53, 60, 80, 100, 200, 400]);
+    near_ties::<f32>(23, &[1, 2, 5, 20, 23, 24, 40, 60]);
+}
+
+#[test]
+fn guarded_overflow_and_structural_zeros() {
+    // A term (2^520)²·2^600 has all three pairwise products out of range:
+    // refused as in 0.7.10, though the two stages could carry it.
+    let big = 2.0_f64.powi(600);
+    let covariance = [[big, big, 0.0], [big, big, 0.0], [0.0, 0.0, 1.0]];
+    let side = 2.0_f64.powi(520);
+    assert_eq!(
+        propagate_covariance(&[[side, -side, 1.0]], &covariance),
+        Err(PropagationError::Overflow)
+    );
+    // Outputs that share no correlated input have exact zero covariance,
+    // +0, without the exact path.
+    let output = propagate_covariance(
+        &[[1.0_f64, 0.0, 0.0], [0.0, -2.0, 0.0], [0.0, 0.0, 3.0]],
+        &[[4.0, 0.0, 0.0], [0.0, 9.0, 0.0], [0.0, 0.0, 1.0]],
+    )
+    .expect("valid");
+    assert_eq!(output, [[4.0, 0.0, 0.0], [0.0, 36.0, 0.0], [0.0, 0.0, 9.0]]);
+    assert!(output[1][0].is_sign_positive() && output[2][1].is_sign_positive());
+    // With negative zeros the exact path would give -0; a structural zero is +0.
+    let output = propagate_covariance(&[[1.0_f64, -0.0], [-0.0, 1.0]], &[[1.0, -0.0], [-0.0, 1.0]])
+        .expect("valid");
+    assert!(output[1][0] == 0.0 && output[1][0].is_sign_positive());
+}

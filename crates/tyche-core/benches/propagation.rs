@@ -5,6 +5,9 @@
 //! against plain sequential sums on the same data: `naive_dense` is the
 //! `O(n⁴)` per-entry double sum and `naive_two_stage` the usual `O(n³)`
 //! `J (C Jᵀ)`, so the price of correct rounding and validation is visible.
+//! `dense_uncorrelated` times a diagonal covariance with one input per
+//! output, whose off-diagonal entries are exact zeros, and
+//! `dense_two_block` two independent blocks of inputs with dense rows.
 
 use core::hint::black_box;
 
@@ -81,6 +84,50 @@ fn group<const N: usize>(criterion: &mut Criterion) {
     });
     group.bench_with_input(BenchmarkId::new("dense_validated", N), &N, |bencher, _| {
         bencher.iter(|| propagate_covariance(black_box(&jacobian), black_box(&covariance)));
+    });
+    // Uncorrelated: diagonal covariance and one input per output, so every
+    // off-diagonal entry is an exact zero.
+    let diagonal: Square<N> = core::array::from_fn(|row| {
+        core::array::from_fn(|column| {
+            if row == column {
+                covariance[row][row]
+            } else {
+                0.0
+            }
+        })
+    });
+    let identity: Square<N> = core::array::from_fn(|row| {
+        core::array::from_fn(|column| f64::from(u8::from(row == column)))
+    });
+    group.bench_with_input(
+        BenchmarkId::new("dense_uncorrelated", N),
+        &N,
+        |bencher, _| {
+            bencher.iter(|| propagate_covariance(black_box(&identity), black_box(&diagonal)));
+        },
+    );
+    // Two independent blocks of inputs, each output reading every input of
+    // one block: half the entries are structural zeros with dense rows.
+    let blocks: Square<N> = core::array::from_fn(|row| {
+        core::array::from_fn(|column| {
+            if (row < N / 2) == (column < N / 2) {
+                covariance[row][column]
+            } else {
+                0.0
+            }
+        })
+    });
+    let block_rows: Square<N> = core::array::from_fn(|row| {
+        core::array::from_fn(|column| {
+            if (row < N / 2) == (column < N / 2) {
+                jacobian[row][column]
+            } else {
+                0.0
+            }
+        })
+    });
+    group.bench_with_input(BenchmarkId::new("dense_two_block", N), &N, |bencher, _| {
+        bencher.iter(|| propagate_covariance(black_box(&block_rows), black_box(&blocks)));
     });
     group.bench_with_input(BenchmarkId::new("factor", N), &N, |bencher, _| {
         bencher.iter(|| propagate_factor_covariance(black_box(&jacobian), black_box(&factor)));
