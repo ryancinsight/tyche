@@ -12,6 +12,19 @@
   commit the published 0.13.0 crate was built from, and `deny.toml` allows
   only the consus git source. Supersedes #236.
 
+## tyche-core 0.7.11
+
+- `propagate_covariance` (and so `variance_budget`'s total) is about 4× to
+  10× faster at 8 to 16 inputs, with the same correctly rounded entries:
+  3.8 µs at 8×8 and 19 µs at 16×16, from 16 µs and 0.18 ms. Each
+  `t_b = C J_bᵀ` is now a double word from Eunomia 0.13.11's new
+  `compensated_dot`, and `J_a · t_b` is returned when a certificate proves
+  it is the exact entry rounded once. Entries it cannot place (exact zeros,
+  near-ties, out-of-range intermediates, values below about `2^-947` in
+  `f64`) take the previous exact path, so results are unchanged bit for bit.
+  The exact path's `4n²` scratch now lives only in its own frame.
+- Eunomia floor 0.13.11.
+
 ## tyche-core 0.7.10
 
 - Add first-order uncertainty propagation in `uncertainty` (re-exported at

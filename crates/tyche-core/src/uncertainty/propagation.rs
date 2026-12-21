@@ -16,19 +16,27 @@
 //! Accuracy, using Eunomia's correctly rounded `fused_dot` throughout:
 //!
 //! - [`propagate_covariance`] returns every entry of `J C Jᵀ` correctly
-//!   rounded: each term `J_ak J_bl C_kl` is written exactly as a pair product
-//!   split into its rounded value and residual, times the third factor, and
-//!   all `2n²` pieces are summed in one rounding. Cancellation keeps the
-//!   exact residual in every order (`J = [2^53, 1, -2^53]` with an all-ones
-//!   `C` gives exactly 1). When `J_ak J_bl` overflows or leaves the normal
-//!   range, another pair of the three factors is split instead. A term is
-//!   refused only when all three of its pairwise products overflow (so the
-//!   term exceeds `MAX^(3/2)`), and inexact only when all three are far
-//!   below the normal range (so the term is below the least subnormal). Cost is `O(n²)` per entry, `O(m² n²)` for `m` outputs: on a
-//!   2.3 GHz Xeon about 0.4 µs, 16 µs and 0.2 ms at `n = m = 3`, 8 and 16,
-//!   against 8 ns, 0.17 µs and 1.6 µs for a naive `O(n³)` evaluation (see
-//!   `benches/propagation`). [`propagate_factor_covariance`] is several times
-//!   cheaper at larger widths.
+//!   rounded, in two stages. First each `t_b = C J_bᵀ` is formed as a double
+//!   word `head + tail` with an error bound, by Eunomia's `compensated_dot`.
+//!   Then `J_a · (head_b + tail_b)` is a compensated dot too, and its value
+//!   is returned when a certificate proves it is the exact entry rounded
+//!   once: its residual plus both stages' bounds lie strictly inside half
+//!   the gap to the neighbouring floats. That costs `O(m n² + m² n)` for `m`
+//!   outputs: on a 2.3 GHz Xeon about 0.45 µs, 3.8 µs and 19 µs at
+//!   `n = m = 3`, 8 and 16 (validation included), against 8 ns, 0.17 µs and
+//!   1.2 µs for a naive `O(n³)` evaluation (see `benches/propagation`).
+//! - An entry the certificate cannot place (an exact zero, a near-tie, an
+//!   out-of-range intermediate, or a value below about `2^-947` in `f64`)
+//!   takes the exact path, `O(n²)`: each term `J_ak J_bl C_kl` is written
+//!   exactly as a pair product split into its rounded value and residual,
+//!   times the third factor, and all `2n²` pieces are summed in one
+//!   rounding. Cancellation keeps the exact residual in every order
+//!   (`J = [2^53, 1, -2^53]` with an all-ones `C` gives exactly 1). When
+//!   `J_ak J_bl` overflows or leaves the normal range, another pair of the
+//!   three factors is split instead. A term is refused only when all three
+//!   of its pairwise products overflow (so the term exceeds `MAX^(3/2)`),
+//!   and inexact only when all three are far below the normal range (so the
+//!   term is below the least subnormal). Both paths give the same entry.
 //! - [`propagate_factor_covariance`] rounds `B = J L` entry by entry and then
 //!   each Gram entry `B_a · B_b` once. Diagonal entries (sums of squares) are
 //!   within a few ulps; an off-diagonal entry is within about
@@ -38,10 +46,11 @@
 //! if `C` is indefinite within [`validate_covariance`]'s tolerance, a
 //! propagated variance can be slightly negative.
 //!
-//! The kernels allocate nothing. [`propagate_covariance`] keeps `5n²`
-//! scalars of scratch on the stack (`4n²` for the pieces, `n²` for
-//! validation): about 40 KiB for `f64` at `n = 32` and 0.6 MiB at 128, so
-//! use [`propagate_factor_covariance`] or a larger stack for wide models.
+//! The kernels allocate nothing. [`propagate_covariance`] keeps about
+//! `3mn + n²` scalars of scratch on the stack, and its exact path `4n²`
+//! more while it runs: for `f64` at `n = m = 32` about 40 KiB at most, and
+//! 0.6 MiB at 128, so use [`propagate_factor_covariance`] or a larger stack
+//! for wide models.
 //! Matrix shapes are const generics; the
 //! arithmetic runs in shape-independent slice kernels, so each scalar type
 //! compiles them once. Positive semidefiniteness is checked here, by a
@@ -190,11 +199,10 @@ pub fn validate_covariance<T: RealField, const N: usize>(
 ///
 /// `jacobian[a][k]` is `∂y_a/∂x_k`; `covariance` is validated with
 /// [`validate_covariance`] first. Entry `(a, b)` is the exact
-/// `Σ_k Σ_l J_ak J_bl C_kl` rounded once: each term is split exactly into a
-/// rounded pair product, its residual and the third factor, and all `2 n²`
-/// pieces are summed by one `fused_dot` (see the module documentation for
-/// the cost and the two out-of-range exceptions). The result is mirrored,
-/// so it is exactly symmetric.
+/// `Σ_k Σ_l J_ak J_bl C_kl` rounded once: a certified two-stage compensated
+/// contraction, with an exact `O(n²)` path for the entries it cannot certify
+/// (see the module documentation for the cost and the two out-of-range
+/// exceptions). The result is mirrored, so it is exactly symmetric.
 ///
 /// # Errors
 /// Any [`validate_covariance`] error, [`PropagationError::NonFinite`] for a
@@ -211,27 +219,138 @@ pub fn propagate_covariance<T: RealField, const INPUTS: usize, const OUTPUTS: us
     }
     let _rank = validate_covariance(covariance)?;
     finite(jacobian.as_flattened())?;
-    // Every term J_ak J_bl C_kl as (hi + lo) * other, exactly; scratch for
-    // the 2n² pieces and their multipliers.
-    let mut pieces = [[[T::ZERO; INPUTS]; INPUTS]; 2];
-    let mut others = [[[T::ZERO; INPUTS]; INPUTS]; 2];
-    let threshold = exact_split_threshold::<T>();
+    // t_b = C J_bᵀ as a double word `head + tail` within `bound` of exact,
+    // one compensated dot per entry.
+    let mut head = [[T::ZERO; INPUTS]; OUTPUTS];
+    let mut tail = [[T::ZERO; INPUTS]; OUTPUTS];
+    let mut bound = [[T::ZERO; INPUTS]; OUTPUTS];
+    for output in 0..OUTPUTS {
+        project(
+            covariance.as_flattened(),
+            &jacobian[output],
+            &mut head[output],
+            &mut tail[output],
+            &mut bound[output],
+        );
+    }
+    let mut left = [[T::ZERO; INPUTS]; 2];
+    let mut right = [[T::ZERO; INPUTS]; 2];
+    // The least normal number, `least subnormal / ε`: the certificate's
+    // absolute term stays normal, since arithmetic on subnormals is slow.
+    let normal = T::ZERO.next_up() / T::EPSILON;
     let mut output = [[T::ZERO; OUTPUTS]; OUTPUTS];
     for row in 0..OUTPUTS {
         for column in 0..=row {
-            let value = quadratic_form(
+            let value = match certified_entry(
                 &jacobian[row],
-                &jacobian[column],
-                covariance.as_flattened(),
-                pieces.as_flattened_mut().as_flattened_mut(),
-                others.as_flattened_mut().as_flattened_mut(),
-                threshold,
-            )?;
+                &head[column],
+                &tail[column],
+                &bound[column],
+                left.as_flattened_mut(),
+                right.as_flattened_mut(),
+                normal,
+            ) {
+                Some(value) => value,
+                None => exact_entry(&jacobian[row], &jacobian[column], covariance)?,
+            };
             output[row][column] = value;
             output[column][row] = value;
         }
     }
     Ok(output)
+}
+
+// t = C gᵀ for a square row-major `covariance`: each t_k as Eunomia's
+// compensated dot, `head_k + tail_k` within `bound_k` of exact (`+∞` when
+// not finite).
+fn project<T: RealField>(
+    covariance: &[T],
+    gradient: &[T],
+    head: &mut [T],
+    tail: &mut [T],
+    bound: &mut [T],
+) {
+    for (((row, head), tail), bound) in covariance
+        .chunks_exact(gradient.len())
+        .zip(head)
+        .zip(tail)
+        .zip(bound)
+    {
+        let dot = T::compensated_dot(row, gradient);
+        *head = dot.value;
+        *tail = dot.tail;
+        *bound = dot.bound;
+    }
+}
+
+// `Σ_k g_k t_k` from the double words of `t`, returned only when it is
+// certified to be the exact entry rounded once: the compensated dot
+// `g · (head + tail)` gives `value + residual` within its own bound, and
+// `Σ_k |g_k| bound_k` covers the double words' errors. The value is the
+// correct rounding when the residual plus both bounds stays strictly inside
+// half the smaller gap to its neighbours. `left` and `right` are scratch of
+// at least 2n; `normal` is the least normal number, which bounds every
+// rounding that underflows.
+fn certified_entry<T: RealField>(
+    gradient: &[T],
+    head: &[T],
+    tail: &[T],
+    bound: &[T],
+    left: &mut [T],
+    right: &mut [T],
+    normal: T,
+) -> Option<T> {
+    let width = gradient.len();
+    let (left, right) = (&mut left[..2 * width], &mut right[..2 * width]);
+    left[..width].copy_from_slice(gradient);
+    left[width..].copy_from_slice(gradient);
+    right[..width].copy_from_slice(head);
+    right[width..].copy_from_slice(tail);
+    let dot = T::compensated_dot(left, right);
+    let value = dot.value;
+    // Σ |g_k| bound_k with every product and sum rounding up by at most a
+    // factor 1 + ε, and an absolute term for any of them that underflows.
+    let mut carried = T::ZERO;
+    let mut weight = T::ZERO;
+    for (&factor, &error) in gradient.iter().zip(bound) {
+        carried += factor.abs() * error;
+        weight += factor.abs();
+    }
+    let count = crate::statistics::count_as::<T>(
+        u64::try_from(width).expect("supported pointer width") + 4,
+    );
+    let epsilon = T::EPSILON;
+    let distance = (dot.tail.abs() + dot.bound + carried * (T::ONE + count * epsilon))
+        * (T::ONE + count * epsilon)
+        + (weight + count) * normal;
+    let gap = (value - value.next_down()).min(value.next_up() - value);
+    let half = gap / (T::ONE + T::ONE);
+    // A gap that is not finite, or the least subnormal, cannot be halved
+    // exactly: leave those entries to the exact path.
+    let usable = distance.is_finite() && gap.is_finite() && half + half == gap;
+    (usable && distance < half).then_some(value)
+}
+
+// The exact entry, `O(n²)`: every term J_ak J_bl C_kl as (hi + lo) * other,
+// exactly, all `2n²` pieces in one rounding. Out of line, with its scratch,
+// so the certified path pays neither.
+#[cold]
+#[inline(never)]
+fn exact_entry<T: RealField, const INPUTS: usize>(
+    left: &[T; INPUTS],
+    right: &[T; INPUTS],
+    covariance: &[[T; INPUTS]; INPUTS],
+) -> Result<T, PropagationError> {
+    let mut pieces = [[[T::ZERO; INPUTS]; INPUTS]; 2];
+    let mut others = [[[T::ZERO; INPUTS]; INPUTS]; 2];
+    quadratic_form(
+        left,
+        right,
+        covariance.as_flattened(),
+        pieces.as_flattened_mut().as_flattened_mut(),
+        others.as_flattened_mut().as_flattened_mut(),
+        exact_split_threshold::<T>(),
+    )
 }
 
 /// First-order output covariance `(J L)(J L)ᵀ` for a covariance factor.
@@ -670,5 +789,125 @@ fn swap_symmetric<T: Copy>(matrix: &mut [T], n: usize, first: usize, second: usi
     }
     for index in 0..n {
         matrix.swap(index * n + first, index * n + second);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use eunomia::{RealElement, RealField};
+
+    use super::{certified_entry, exact_entry, project};
+
+    const N: usize = 4;
+
+    // Deterministic SplitMix64 values in [-1, 1).
+    struct Values(u64);
+
+    impl Values {
+        #[expect(clippy::cast_precision_loss, reason = "53 random bits")]
+        fn next(&mut self) -> f64 {
+            self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
+            let mut mixed = self.0;
+            mixed = (mixed ^ (mixed >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+            mixed = (mixed ^ (mixed >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+            mixed ^= mixed >> 31;
+            (mixed >> 11) as f64 * 2.0_f64.powi(-52) - 1.0
+        }
+    }
+
+    // Every certified entry equals the exact path's, bit for bit, on
+    // correctly rounded Gram covariances with scaled inputs and Jacobian rows
+    // built to cancel; returns how many entries certified.
+    fn agree<T: RealField + RealElement>(values: &mut Values, cases: usize) -> usize {
+        let mut certified = 0;
+        for case in 0..cases {
+            let factor: [[T; N]; N] =
+                core::array::from_fn(|_| core::array::from_fn(|_| T::from_f64(values.next())));
+            let scales: [T; N] =
+                core::array::from_fn(|_| T::from_f64(2.0_f64.powf(8.0 * values.next())));
+            let covariance: [[T; N]; N] = core::array::from_fn(|row| {
+                core::array::from_fn(|column| {
+                    T::fused_dot(&factor[row], &factor[column]) * scales[row] * scales[column]
+                })
+            });
+            let mut jacobian: [[T; N]; 2] =
+                core::array::from_fn(|_| core::array::from_fn(|_| T::from_f64(values.next())));
+            if case % 2 == 1 {
+                // Row 1 nearly in the null direction of row 0's projection:
+                // J_1 = [t_1, -t_0, small, small] for t = C J_0ᵀ.
+                let t: [T; N] =
+                    core::array::from_fn(|k| T::fused_dot(&covariance[k], &jacobian[0]));
+                let small = T::from_f64(2.0_f64.powi(-40));
+                jacobian[1] = [t[1], -t[0], small * jacobian[1][2], small * jacobian[1][3]];
+            }
+            let mut head = [[T::ZERO; N]; 2];
+            let mut tail = [[T::ZERO; N]; 2];
+            let mut bound = [[T::ZERO; N]; 2];
+            for output in 0..2 {
+                project(
+                    covariance.as_flattened(),
+                    &jacobian[output],
+                    &mut head[output],
+                    &mut tail[output],
+                    &mut bound[output],
+                );
+            }
+            let normal = T::ZERO.next_up() / T::EPSILON;
+            let mut left = [[T::ZERO; N]; 2];
+            let mut right = [[T::ZERO; N]; 2];
+            for row in 0..2 {
+                for column in 0..=row {
+                    let exact = exact_entry(&jacobian[row], &jacobian[column], &covariance)
+                        .expect("in range");
+                    if let Some(value) = certified_entry(
+                        &jacobian[row],
+                        &head[column],
+                        &tail[column],
+                        &bound[column],
+                        left.as_flattened_mut(),
+                        right.as_flattened_mut(),
+                        normal,
+                    ) {
+                        assert_eq!(value, exact, "case {case}: {jacobian:?} {covariance:?}");
+                        certified += 1;
+                    }
+                }
+            }
+        }
+        certified
+    }
+
+    // The first stage's bounds enter the certificate: a double word within
+    // 2^-53 of 1 cannot certify 1, whose lower half-gap is 2^-54.
+    #[test]
+    fn first_stage_bounds_can_refuse_a_certificate() {
+        let mut left = [0.0_f64; 2];
+        let mut right = [0.0_f64; 2];
+        let normal = f64::MIN_POSITIVE;
+        let mut entry = |bound: f64| {
+            certified_entry(
+                &[1.0],
+                &[1.0],
+                &[0.0],
+                &[bound],
+                &mut left,
+                &mut right,
+                normal,
+            )
+        };
+        assert_eq!(entry(0.0), Some(1.0));
+        assert_eq!(entry(2.0_f64.powi(-60)), Some(1.0));
+        assert_eq!(entry(2.0_f64.powi(-53)), None);
+        assert_eq!(entry(f64::INFINITY), None);
+        assert_eq!(entry(f64::NAN), None);
+    }
+
+    #[test]
+    fn certified_entries_equal_the_exact_path() {
+        let mut values = Values(0xCE27_1F1E);
+        let certified = agree::<f64>(&mut values, 3000);
+        assert!(certified > 7000, "{certified} of 9000");
+        let certified = agree::<f32>(&mut values, 3000);
+        assert!(certified > 7000, "{certified} of 9000");
     }
 }
