@@ -39,8 +39,8 @@ pub enum MonteCarloError {
     },
     /// A sampled moment or standard error cannot be represented in the
     /// scalar: it overflows, or an output's spread is so small that its
-    /// centered products round to zero (for example a spread near `1e-20`
-    /// in `f32`). Rescale such outputs before propagating them.
+    /// centered products round to zero (for example a spread around `1e-20`
+    /// or smaller in `f32`). Rescale such outputs before propagating them.
     Unrepresentable,
 }
 

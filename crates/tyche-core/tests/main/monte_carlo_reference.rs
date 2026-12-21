@@ -276,7 +276,9 @@ fn adaptive_policy_stops_at_tolerance_or_budget() {
     let report = propagate_monte_carlo(&input, &policy, square).expect("finite");
     assert_eq!(report.stop(), MonteCarloStop::ToleranceMet);
     assert_eq!(report.batches(), MIN_ADAPTIVE_BATCHES);
-    // A budget below the minimum could never stop on tolerance.
+    // A budget of exactly the minimum is accepted; one below could never
+    // stop on tolerance.
+    assert!(Policy::adaptive(Seed::new(8), batch(1_000), MIN_ADAPTIVE_BATCHES, 1e9).is_ok());
     assert_eq!(
         Policy::adaptive(Seed::new(8), batch(1_000), MIN_ADAPTIVE_BATCHES - 1, 1e9),
         Err(MonteCarloError::InvalidPolicy)
@@ -416,7 +418,7 @@ fn invalid_inputs_policies_and_outputs_are_typed_errors() {
             huge.draw::<SplitMix64>(Seed::new(4), sample, &mut draw);
             !draw[0].is_finite()
         })
-        .expect("a draw above 0.08 overflows");
+        .expect("a draw above about 0.098 overflows");
     assert_eq!(
         propagate_monte_carlo(&huge, &policy, |&[x]| [x * 1e-300]),
         Err(MonteCarloError::NonFiniteInput { sample: first })

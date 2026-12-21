@@ -26,9 +26,9 @@
   a numerical tolerance, after at least `MIN_ADAPTIVE_BATCHES` (10)
   batches (an adaptive budget below that is refused), and
   `MonteCarloStop` says which. Errors are typed, including a draw that
-  overflows the inputs and an output spread too small for the scalar. Draw `k` is addressed by
-  `(seed, k)` in the counter stream, so runs replay bit for bit and the
-  draws do not depend on batching. `compare_first_order` scores the gap
+  overflows the inputs and an output spread too small for the scalar.
+  Draw `k` is addressed by `(seed, k)` in the counter stream, so runs
+  replay bit for bit and the draws do not depend on batching. `compare_first_order` scores the gap
   between the sampled and first-order mean and standard uncertainty in
   standard errors. No allocation; `O(n s + m²)` per draw. Tests
   `monte_carlo_reference::*` (including

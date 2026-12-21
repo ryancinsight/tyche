@@ -435,6 +435,8 @@ fn direct_products<T: RealField, const N: usize>(delta: &[T; N], weight: T) -> b
     }
     let weight = weight.abs();
     let (small, large) = (least * least, most * most);
+    // `large` is finite whenever `large * |w|` is (`|w|` is nonzero once
+    // `small * |w|` is), but both are kept to mirror `scaled_product`.
     small >= T::EPSILON
         && (small * weight) != T::ZERO
         && large.is_finite()
@@ -611,7 +613,7 @@ mod tests {
     );
 
     #[test]
-    fn a_term_below_the_normal_range_is_refused() {
+    fn a_term_that_rounds_to_zero_is_refused() {
         let mut accumulator = Covariance::<f64, 2>::new();
         accumulator.update(&[0.0, 0.0]).expect("finite");
         let before = accumulator;
