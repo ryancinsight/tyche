@@ -47,5 +47,7 @@ pub use statistics::{
 pub use study::{Sample, Study, StudyError};
 pub use uncertainty::{
     BcaInterval, BootstrapConfidenceInterval, BootstrapIntervalError, BootstrapIntervalPolicy,
-    ConformalCalibrator, ConformalError, ConformalQuantile, PredictionInterval,
+    ConformalCalibrator, ConformalError, ConformalQuantile, CovarianceRank, PredictionInterval,
+    PropagationError, VarianceBudget, propagate_covariance, propagate_factor_covariance,
+    validate_covariance, variance_budget,
 };

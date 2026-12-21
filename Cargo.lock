@@ -431,9 +431,9 @@ dependencies = [
 
 [[package]]
 name = "eunomia"
-version = "0.13.8"
+version = "0.13.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "addb0f939616efdb018312f018e677fbd090718284a7a3dd68abbf98a8dbff96"
+checksum = "27bb5d0135aa6dc8171311467519c89e815c66abfa3d650afc94f34306433b53"
 dependencies = [
  "bytemuck",
  "libm",
@@ -1365,7 +1365,7 @@ dependencies = [
 
 [[package]]
 name = "tyche-core"
-version = "0.7.9"
+version = "0.7.10"
 dependencies = [
  "criterion",
  "eunomia",
