@@ -212,3 +212,105 @@ fn propagation_allocates_nothing() {
     assert_eq!(results.2, Ok(44.0));
     assert_eq!(allocations, AllocationDelta::default());
 }
+
+#[test]
+fn nan_and_scale_cannot_slip_past_validation() {
+    use PropagationError::{NonFinite, NotPositiveSemidefinite};
+    // NaN anywhere is refused before any comparison.
+    assert_eq!(
+        validate_covariance(&[[1.0_f64, f64::NAN], [f64::NAN, 1.0]]),
+        Err(NonFinite)
+    );
+    // Correlation 1e300 / 1e-300 overflows while equilibrating: refused,
+    // never compared as NaN.
+    assert_eq!(
+        validate_covariance(&[[1e-300_f64, 1e300], [1e300, 1e-300]]),
+        Err(NotPositiveSemidefinite { index: 1 })
+    );
+    // A large unrelated variance must not hide correlation 10 between two
+    // small inputs: the test runs on correlations, so it is scale-free.
+    assert_eq!(
+        validate_covariance(&[[1e10_f64, 0.0, 0.0], [0.0, 1e-10, 1e-9], [0.0, 1e-9, 1e-10]]),
+        Err(NotPositiveSemidefinite { index: 2 })
+    );
+    // ... and must not make small independent inputs look rank-deficient.
+    let rank = validate_covariance(&[[1e10_f64, 0.0, 0.0], [0.0, 1e-10, 0.0], [0.0, 0.0, 1.0]])
+        .expect("diagonal");
+    assert_eq!((rank.rank(), rank.is_full()), (3, true));
+    // Equicorrelation -7/8 in three inputs: every pair is a valid
+    // correlation, the matrix is not (eigenvalue 1 - 7/4 < 0).
+    let off = -0.875_f64;
+    assert_eq!(
+        validate_covariance(&[[1.0, off, off], [off, 1.0, off], [off, off, 1.0]]),
+        Err(NotPositiveSemidefinite { index: 2 })
+    );
+}
+
+#[test]
+fn dense_entries_are_correctly_rounded() {
+    // Rank-one C = v vᵀ with v = [a, -b], J = [j, 1]: the exact variance is
+    // (j a - b)², about 2.3e-28. Plain sums of the rounded products return
+    // 0 or a negative variance; the exact terms round once to the nearest
+    // double.
+    let a = f64::from_bits(0x3FF2_19A1_0800_0000);
+    let b = f64::from_bits(0x3FF2_FFB3_A000_0000);
+    let j = f64::from_bits(0x3FF0_CB60_BAA4_C056);
+    let covariance = [[a * a, -(a * b)], [-(a * b), b * b]];
+    let expected = f64::from_bits(0x3A32_477C_2D1D_5521);
+    assert_eq!(
+        propagate_covariance(&[[j, 1.0]], &covariance),
+        Ok([[expected]])
+    );
+    assert_eq!(
+        variance_budget(&[j, 1.0], &covariance).map(|budget| budget.total()),
+        Ok(expected)
+    );
+    // Factor form, #214's witness: J = [1 + ε, -1], L = [1 - ε, 1]ᵀ gives
+    // J L = -ε² exactly and variance ε⁴.
+    let epsilon = f64::EPSILON;
+    assert_eq!(
+        propagate_factor_covariance(&[[1.0 + epsilon, -1.0]], &[[1.0 - epsilon], [1.0]]),
+        Ok([[epsilon * epsilon * epsilon * epsilon]])
+    );
+}
+
+#[test]
+fn terms_survive_out_of_range_pair_products() {
+    let big = 2.0_f64.powi(700);
+    let small = 2.0_f64.powi(-700);
+    // g_k g_l = 2^1400 overflows; g_k C_kl g_l = 2^700 does not.
+    let budget = variance_budget(&[big, big], &[[small, 0.0], [0.0, small]]).expect("in range");
+    assert_eq!(budget.terms(), &[[big, 0.0], [0.0, big]]);
+    assert_eq!(budget.total(), 2.0 * big);
+    let budget =
+        variance_budget(&[big, big], &[[small, -small], [-small, small]]).expect("in range");
+    assert_eq!(budget.terms(), &[[big, -big], [-big, big]]);
+    assert_eq!(
+        (budget.share(0), budget.share(1), budget.total()),
+        (0.0, 0.0, 0.0)
+    );
+    // g² = 2^-1200 underflows; g² C = 2^-200 is exact.
+    let tiny = 2.0_f64.powi(-600);
+    assert_eq!(
+        propagate_covariance(&[[tiny]], &[[2.0_f64.powi(1000)]]),
+        Ok([[2.0_f64.powi(-200)]])
+    );
+    // A single term beyond the range is refused.
+    assert_eq!(
+        propagate_covariance(&[[big]], &[[big]]),
+        Err(PropagationError::Overflow)
+    );
+}
+
+#[test]
+fn shares_are_rounded_from_exact_terms() {
+    // Rounding the two terms first and then summing gives one ulp more.
+    let gradient = [
+        f64::from_bits(0x3FF7_6BE7_0000_0000),
+        f64::from_bits(0x3FFC_7A5C_0000_0000),
+    ];
+    let correlation = f64::from_bits(0x3FDE_E157_403E_0A80);
+    let budget =
+        variance_budget(&gradient, &[[1.0, correlation], [correlation, 1.0]]).expect("valid");
+    assert_eq!(budget.share(0).to_bits(), 0x400B_3328_3D66_50AF);
+}

@@ -2,28 +2,6 @@
 
 ## Unreleased
 
-## tyche-core 0.7.10
-
-- Add first-order uncertainty propagation in `uncertainty` (re-exported at
-  the root): `propagate_covariance` (`J C Jᵀ` for a dense covariance),
-  `propagate_factor_covariance` (`(J L)(J L)ᵀ` for a factor whose columns
-  are independent unit sources, rectangular or rank-deficient),
-  `variance_budget` / `VarianceBudget` (the signed direct and cross terms
-  `g_k C_kl g_l` of one output's variance, with a total equal to the
-  propagated variance bit for bit), `validate_covariance` /
-  `CovarianceRank` (finite, exactly symmetric, positive semidefinite to
-  rounding by pivoted Cholesky, with the numerical rank) and
-  `PropagationError`.
-- Every contraction is Eunomia's correctly rounded `fused_dot` (0.13.9, made cheap for short rows in 0.13.10), so
-  each output entry is two correctly rounded dot products: cancellation
-  keeps the exact residual (`J = [2^53, 1, -2^53]`, `L = [1, 1, 1]ᵀ` gives
-  variance 1, not 0), and products that overflow alone but cancel are kept
-  rather than refused. This replaces draft #214's interim policy of
-  refusing absorbed summands (eunomia #316).
-- Shapes are const generics over shape-independent slice kernels; nothing
-  is allocated. A `propagation` benchmark compares naive, dense and factor
-  forms at 3, 8 and 16 inputs.
-
 - Move the Moirai adapter and the test-only Mnemosyne dependency from git
   mains to the newest crates.io releases: `moirai-core` and `moirai-executor`
   0.13.0, `mnemosyne-memory` 0.12.0 (Moirai 0.13 uses the same Mnemosyne line,
@@ -33,6 +11,38 @@
   Incoming provider qualification now runs Moirai's executor tests on the
   commit the published 0.13.0 crate was built from, and `deny.toml` allows
   only the consus git source. Supersedes #236.
+
+## tyche-core 0.7.10
+
+- Add first-order uncertainty propagation in `uncertainty` (re-exported at
+  the root): `propagate_covariance` (`J C Jᵀ` for a dense covariance),
+  `propagate_factor_covariance` (`(J L)(J L)ᵀ` for a factor whose columns
+  are independent unit sources, rectangular or rank-deficient),
+  `variance_budget` / `VarianceBudget` (the signed direct and cross terms
+  `g_k C_kl g_l` of one output's variance and each input's correctly rounded
+  share, with a total equal to the propagated variance bit for bit), `validate_covariance` /
+  `CovarianceRank` (finite, exactly symmetric, positive semidefinite to
+  rounding by pivoted Cholesky, with the numerical rank) and
+  `PropagationError`.
+- Every contraction goes through Eunomia's correctly rounded `fused_dot`
+  (added in 0.13.9 and made cheap for short rows in 0.13.10, the new floor).
+  Each dense output entry is one correctly rounded sum of the exact
+  products `J_ak C_kl J_bl`; the factor form rounds `B = J L` entry by entry
+  and then each Gram entry `B_a · B_b` once. Cancellation keeps the exact residual
+  (`J = [2^53, 1, -2^53]`, `L = [1, 1, 1]ᵀ` gives variance 1, not 0), and
+  products that overflow alone but cancel are kept rather than refused; a
+  term whose pair product `J_ak J_bl` overflows or underflows is split on
+  another pair of its three factors, so only a single out-of-range term is
+  refused.
+  This replaces draft #214's interim policy of refusing absorbed summands
+  (eunomia #316).
+- Validation equilibrates the covariance to correlations before the pivoted
+  Cholesky, so the PSD test is scale-free (`|r_kl| <= 1 + n·ε`), rejects NaN
+  anywhere, and needs a zero-variance input's whole row to be zero. The
+  propagated matrix itself is not certified PSD.
+- Shapes are const generics over shape-independent slice kernels; nothing
+  is allocated. A `propagation` benchmark compares naive, dense and factor
+  forms at 3, 8 and 16 inputs.
 
 ## tyche-core 0.7.9
 

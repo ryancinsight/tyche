@@ -2,8 +2,9 @@
 //!
 //! Times `propagate_covariance` (validation included) and
 //! `propagate_factor_covariance` for 3, 8 and 16 inputs and as many outputs,
-//! against a naive `J C Jᵀ` with plain sequential sums on the same data, so
-//! the price of correct rounding and validation is visible.
+//! against plain sequential sums on the same data: `naive_dense` is the
+//! `O(n⁴)` per-entry double sum and `naive_two_stage` the usual `O(n³)`
+//! `J (C Jᵀ)`, so the price of correct rounding and validation is visible.
 
 use core::hint::black_box;
 
@@ -56,11 +57,27 @@ fn naive<const N: usize>(jacobian: &[[f64; N]; N], covariance: &[[f64; N]; N]) -
     })
 }
 
+fn naive_two_stage<const N: usize>(
+    jacobian: &[[f64; N]; N],
+    covariance: &[[f64; N]; N],
+) -> [[f64; N]; N] {
+    // T = C Jᵀ, then J T: n³ multiply-adds each.
+    let projected: [[f64; N]; N] = core::array::from_fn(|k| {
+        core::array::from_fn(|b| (0..N).map(|l| covariance[k][l] * jacobian[b][l]).sum())
+    });
+    core::array::from_fn(|a| {
+        core::array::from_fn(|b| (0..N).map(|k| jacobian[a][k] * projected[k][b]).sum())
+    })
+}
+
 fn group<const N: usize>(criterion: &mut Criterion) {
     let (jacobian, covariance, factor) = inputs::<N>();
     let mut group = criterion.benchmark_group("propagation");
     group.bench_with_input(BenchmarkId::new("naive_dense", N), &N, |bencher, _| {
         bencher.iter(|| naive(black_box(&jacobian), black_box(&covariance)));
+    });
+    group.bench_with_input(BenchmarkId::new("naive_two_stage", N), &N, |bencher, _| {
+        bencher.iter(|| naive_two_stage(black_box(&jacobian), black_box(&covariance)));
     });
     group.bench_with_input(BenchmarkId::new("dense_validated", N), &N, |bencher, _| {
         bencher.iter(|| propagate_covariance(black_box(&jacobian), black_box(&covariance)));
