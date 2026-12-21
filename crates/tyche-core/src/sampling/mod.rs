@@ -4,6 +4,7 @@ mod contract;
 mod counter;
 mod design;
 mod distribution;
+mod permutation;
 mod resampling;
 
 pub use contract::{Design, SampleIndexError};
@@ -20,4 +21,5 @@ pub use distribution::{
     Categorical, CategoryCount, CategoryIndex, DiscreteImportance, DiscreteWeights,
     ImportanceError, ImportanceSample, WeightError, WeightedCategorical,
 };
+pub use permutation::{Permutation, PermutationError, Subsample};
 pub use resampling::{Bootstrap, BootstrapError};

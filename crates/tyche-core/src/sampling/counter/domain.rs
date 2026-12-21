@@ -120,7 +120,34 @@ impl StreamDomain for BootstrapIndex {
     const TAG: u64 = u64::from_le_bytes(*b"bootindx");
 }
 
-pub(super) const INTERNAL_TAGS: [u64; 9] = [
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in crate::sampling) struct PermutationSwap;
+
+impl private::Sealed for PermutationSwap {}
+
+impl StreamDomain for PermutationSwap {
+    const TAG: u64 = u64::from_le_bytes(*b"permswap");
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in crate::sampling) struct SelectionScan;
+
+impl private::Sealed for SelectionScan {}
+
+impl StreamDomain for SelectionScan {
+    const TAG: u64 = u64::from_le_bytes(*b"selscann");
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in crate::sampling) struct FloydSelection;
+
+impl private::Sealed for FloydSelection {}
+
+impl StreamDomain for FloydSelection {
+    const TAG: u64 = u64::from_le_bytes(*b"floydsel");
+}
+
+pub(super) const INTERNAL_TAGS: [u64; 12] = [
     LatinHypercubeStride::TAG,
     LatinHypercubeOffset::TAG,
     LatinHypercubeJitter::TAG,
@@ -130,6 +157,9 @@ pub(super) const INTERNAL_TAGS: [u64; 9] = [
     CategoricalSelection::TAG,
     WeightedSelection::TAG,
     BootstrapIndex::TAG,
+    PermutationSwap::TAG,
+    SelectionScan::TAG,
+    FloydSelection::TAG,
 ];
 
 const _: () = {
