@@ -134,10 +134,12 @@ impl<T: RealField> CheckedMoments<T> {
     ///
     /// Returns `sqrt(sum((x - mean)^2) / ((n - 1) * n))`, the sample standard
     /// deviation (denominator `n - 1`) over the square root of `n`. The
-    /// product `(n - 1) * n` is formed exactly in integers, so the result
-    /// takes the stored centered sum through one division and one square
-    /// root (instead of two roots and a division), with the same subnormal guard as the standard deviation. This
-    /// is not a confidence bound or an estimator for correlated or
+    /// product `(n - 1) * n` is formed exactly in integers and rounded once
+    /// to binary64, so outside the subnormal guard shared with the standard
+    /// deviation the stored centered sum goes through one division and one
+    /// square root. If the product exceeds the scalar's range (binary32 past
+    /// about `2^64` observations) it is scaled by `2^-64` and the root by
+    /// `2^-32`, both exact. This is not a confidence bound or an estimator for correlated or
     /// reliability-weighted observations. Frequency counts denote literal
     /// observations; the caller must establish independence.
     ///
@@ -152,10 +154,20 @@ impl<T: RealField> CheckedMoments<T> {
             ));
         }
         let denominator = u128::from(count - 1) * u128::from(count);
-        // The integer product is exact; converting it rounds to nearest,
-        // exactly whenever the product fits the scalar's significand.
+        // The integer product is exact; `as f64` rounds it to nearest once.
         #[allow(clippy::cast_precision_loss)]
-        let denominator = T::from_f64(denominator as f64);
-        denominator_root(self.centered_sum(), denominator)
+        let wide = denominator as f64;
+        let centered = self.centered_sum();
+        let converted = T::from_f64(wide);
+        if converted.is_finite() {
+            return denominator_root(centered, converted);
+        }
+        // 2^-64: power-of-two scaling keeps the quotient and root exact.
+        let scaled = T::from_f64(wide * f64::from_bits(0x3bf0_0000_0000_0000));
+        let root = denominator_root(centered, scaled)?.scale_binary(-32);
+        if root == T::ZERO && centered != T::ZERO {
+            return Err(CovarianceError::Unrepresentable);
+        }
+        Ok(root)
     }
 }

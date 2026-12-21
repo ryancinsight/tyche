@@ -31,11 +31,11 @@ pub use ensemble::{
 pub use sampling::{
     Bootstrap, BootstrapError, BootstrapEvaluationError, Categorical, CategoryCount, CategoryIndex,
     Counter, Design, DigitalShift, DiscreteImportance, DiscreteWeights, ImportanceError,
-    ImportanceSample, LatinHypercube, Permutation, PermutationError, RuntimeSampleError,
-    RuntimeSobol, SampleIndexError, SampleScalar, Seed, Sobol, SobolDimensionError,
-    SobolDimensions, SobolRange, SobolRangeError, SobolScramble, SplitMix64, StandardNormal,
-    StreamAlgorithm, StreamDomain, StreamVersion, Subsample, Unscrambled, UserDomain, WeightError,
-    WeightedCategorical,
+    ImportanceSample, LatinHypercube, MovingBlockBootstrap, MovingBlockError, Permutation,
+    PermutationError, RuntimeSampleError, RuntimeSobol, SampleIndexError, SampleScalar, Seed,
+    Sobol, SobolDimensionError, SobolDimensions, SobolRange, SobolRangeError, SobolScramble,
+    SplitMix64, StandardNormal, StreamAlgorithm, StreamDomain, StreamVersion, Subsample,
+    Unscrambled, UserDomain, WeightError, WeightedCategorical,
 };
 pub use statistics::{
     CheckedMean, CheckedMoments, CorrelationKind, CorrelationScreening, Covariance,

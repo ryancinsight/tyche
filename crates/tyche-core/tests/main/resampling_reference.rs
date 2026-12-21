@@ -525,6 +525,25 @@ fn basic_interval_overflow_path_is_correctly_rounded() {
         assert!(!(estimate + estimate).is_finite());
         let expected = (0.25 * estimate + 0.25 * estimate - 0.25 * quantile) * 4.0;
         let result = quarter().basic(estimate, &[quantile; 4]);
+        // The mirrored inputs reflect to the mirrored endpoint, bit for bit.
+        assert_eq!(
+            quarter()
+                .basic(-estimate, &[-quantile; 4])
+                .map(|interval| interval.lower().to_bits()),
+            result.map(|interval| (-interval.lower()).to_bits())
+        );
+        // An opposite-sign or subnormal quantile only moves 2t further out.
+        assert_eq!(
+            quarter().basic(estimate, &[-quantile; 4]),
+            Err(BootstrapIntervalError::Unrepresentable)
+        );
+        assert_eq!(
+            quarter().basic(
+                estimate,
+                &[f64::from_bits(next() & 0x000f_ffff_ffff_ffff); 4]
+            ),
+            Err(BootstrapIntervalError::Unrepresentable)
+        );
         if expected.is_finite() {
             let interval = result.expect("finite reflection");
             assert_eq!(
@@ -629,5 +648,66 @@ fn moving_block_bootstrap_boundary_and_shape_contracts() {
             .fill_into(seed, replicate, &mut output)
             .expect("valid");
         assert_eq!(output, reference);
+    }
+}
+
+// Binary32 overflow path: for these exponents `2t - Q` is exact in binary64,
+// so one `as f32` is the correctly rounded oracle.
+#[allow(clippy::cast_possible_truncation)] // deliberate low-word picks
+fn overflow_reflection_binary32<T: RealField>() {
+    let mut state = 0x2545_f491_4f6c_dd1d_u64;
+    let mut checked = 0;
+    for _ in 0..4096 {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        let shift = 9 + (state >> 59) % 20;
+        let estimate = f32::from_bits(0x7f00_0000 | ((state as u32) >> shift));
+        let exponent = 0xe0 + u32::try_from((state >> 40) % 0x1f).expect("small");
+        let quantile = f32::from_bits((exponent << 23) | ((state >> 8) as u32 & 0x007f_ffff));
+        let exact = 2.0 * f64::from(estimate) - f64::from(quantile);
+        let expected = exact as f32;
+        let result = quarter().basic(T::from_f32(estimate), &[T::from_f32(quantile); 4]);
+        if expected.is_finite() {
+            let interval = result.expect("finite reflection");
+            assert_eq!(
+                interval.lower(),
+                T::from_f32(expected),
+                "{estimate:e} {quantile:e}"
+            );
+            checked += 1;
+        } else {
+            assert_eq!(result, Err(BootstrapIntervalError::Unrepresentable));
+        }
+    }
+    assert!(checked > 500, "{checked}");
+}
+
+#[test]
+fn basic_interval_overflow_path_is_correctly_rounded_in_binary32() {
+    overflow_reflection_binary32::<f32>();
+    overflow_reflection_binary32::<F32>();
+}
+
+// Binary32 cannot hold (n - 1) * n near the largest count; the exact
+// power-of-two rescaling keeps the representable result.
+#[test]
+fn iid_mean_standard_error_in_binary32_at_the_largest_count() {
+    use tyche_core::CheckedMoments;
+    for (zeros, scalar) in [(u64::MAX - 1, "f32"), (u64::MAX - (1 << 38), "f32")] {
+        let mut moments = CheckedMoments::<f32>::new();
+        moments
+            .update_frequency(0.0, NonZeroU64::new(zeros).expect("positive"))
+            .expect("frequency");
+        moments.update(1.0).expect("finite");
+        let error = moments.iid_mean_standard_error().expect(scalar);
+        #[allow(clippy::cast_precision_loss)]
+        let n = moments.count() as f64;
+        let reference = (f64::from(moments.centered_sum()) / (n * (n - 1.0))).sqrt();
+        let relative = (f64::from(error) - reference).abs() / reference;
+        assert!(
+            relative <= 4.0 * f64::from(f32::EPSILON),
+            "{error:e} {reference:e}"
+        );
     }
 }

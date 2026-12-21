@@ -25,12 +25,13 @@
   caller statistic over whole rows (paired data stays paired) into
   caller-owned output, with replay-stable replicate addresses and a
   committed success prefix on failure.
-- Add `sampling::MovingBlockBootstrap` and `MovingBlockError`: non-circular
+- Add `MovingBlockBootstrap` and `MovingBlockError` (also at the root): non-circular
   fixed-length moving blocks for ordered series. Starts reuse the ordinary
   bootstrap counter addresses, so length one replays the IID design.
 - Add `CheckedMoments::iid_mean_standard_error`, computed as
   `sqrt(M2 / ((n - 1) n))` with the count product formed exactly in `u128`
-  (one division and one root, valid past `n = 2^32`).
+  (one division and one root, valid past `n = 2^32`; exact power-of-two
+  rescaling keeps binary32 finite up to the largest count).
 - Salvaged from draft #208 and reviewed against current `main`; closes the
   M-study-schema interval exit (`resampling_reference` test and example).
 

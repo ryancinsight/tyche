@@ -129,10 +129,11 @@ impl BootstrapIntervalPolicy {
     /// each endpoint correctly rounded (one rounding of the exact value).
     /// When doubling the estimate is finite the doubling is exact and each
     /// endpoint needs one rounded subtraction. When it overflows, the
-    /// endpoint is `2 * (estimate - quantile / 2)`: halving a quantile that
-    /// large in magnitude relative to the result is exact, the subtraction
-    /// rounds once, and the final doubling is exact, so a finite reflected
-    /// endpoint is never rejected just because `2 * estimate` overflows.
+    /// endpoint is `2 * (estimate - quantile / 2)`: the subtraction rounds
+    /// once and the final doubling is exact. Halving the quantile is exact
+    /// unless it is far below the smallest normal, and then the reflected
+    /// endpoint overflows either way. A finite reflected endpoint is never
+    /// rejected just because `2 * estimate` overflows.
     ///
     /// # Errors
     /// Rejects invalid replicate statistics, a nonfinite estimate, or an
