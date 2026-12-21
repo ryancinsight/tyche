@@ -20,14 +20,16 @@
   `t_b = C J_bᵀ` is now a double word from Eunomia 0.13.11's new
   `compensated_dot`, and `J_a · t_b` is returned when a certificate proves
   it is the exact entry rounded once. Entries it cannot place (exact zeros,
-  near-ties, out-of-range intermediates, values below about `2^-947` in
-  `f64`) take the previous exact path. An entry whose every term has a zero
-  factor (uncorrelated outputs) is now `+0` without the exact path (0.7.10
+  exact or near rounding midpoints, which data with few significant bits
+  such as small-integer Jacobians hits more often, out-of-range
+  intermediates, values below about `2^-947` in `f64`) take the previous
+  exact path. An entry whose every term has a zero
+  factor (uncorrelated outputs) is now `+0` after an `O(n)` check against
+  each output's correlated support, without the exact path (0.7.10
   followed the exact path's signed-zero rule, which could rarely give
-  `-0`): 22 µs
-  for an uncorrelated 16×16 model, from about 0.4 ms. When a term could
-  have all three pairwise products overflow, every entry takes the exact
-  path, so the same inputs are refused as in 0.7.10.
+  `-0`): 16 µs for an uncorrelated 16×16 model, from about 0.4 ms. When a
+  term could have all three pairwise products overflow, every entry takes
+  the exact path, so the same inputs are refused as in 0.7.10.
 - The peak stack use when an entry takes the exact path rises from about
   `5n²` to `8n²` scalars at `n = m` (64 KiB for `f64` at 32, 1 MiB at 128).
 - Eunomia floor 0.13.11.

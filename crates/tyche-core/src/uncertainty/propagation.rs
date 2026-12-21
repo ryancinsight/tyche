@@ -26,7 +26,8 @@
 //!   `n = m = 3`, 8 and 16 (validation included), against 8 ns, 0.17 µs and
 //!   1.2 µs for a naive `O(n³)` evaluation (see `benches/propagation`).
 //! - An entry whose every term has a zero factor (outputs that share no
-//!   correlated input) is `+0` without further work.
+//!   correlated input) is `+0`, found by an `O(n)` check against each
+//!   output's correlated support, which costs `O(m n²)` once.
 //! - Any other entry the certificate cannot place (an exact zero, a
 //!   near-tie, an out-of-range intermediate, or a value below about
 //!   `2^-947` in `f64`) takes the exact path, `O(n²)`: each term `J_ak J_bl C_kl` is written
@@ -255,6 +256,13 @@ pub fn propagate_covariance<T: RealField, const INPUTS: usize, const OUTPUTS: us
             );
         }
     }
+    // support[b][k]: whether input k is correlated with any input output b
+    // reads, so an entry (a, b) is a structural zero when no input of a's
+    // is in b's support.
+    let mut support = [[false; INPUTS]; OUTPUTS];
+    for (row, mask) in jacobian.iter().zip(&mut support) {
+        correlated_support(covariance.as_flattened(), row, mask);
+    }
     // The least normal number, `least subnormal / ε`: the certificate's
     // absolute term stays normal, since arithmetic on subnormals is slow.
     let normal = T::ZERO.next_up() / T::EPSILON;
@@ -262,20 +270,22 @@ pub fn propagate_covariance<T: RealField, const INPUTS: usize, const OUTPUTS: us
     for row in 0..OUTPUTS {
         let doubled = [jacobian[row]; 2];
         for column in 0..=row {
-            let certified = if certify {
-                certified_entry(
-                    doubled.as_flattened(),
-                    words[column].as_flattened(),
-                    &bound[column],
-                    normal,
-                )
+            let value = if structural_zero(&jacobian[row], &support[column]) {
+                T::ZERO
+            } else if let Some(value) = certify
+                .then(|| {
+                    certified_entry(
+                        doubled.as_flattened(),
+                        words[column].as_flattened(),
+                        &bound[column],
+                        normal,
+                    )
+                })
+                .flatten()
+            {
+                value
             } else {
-                None
-            };
-            let value = match certified {
-                Some(value) => value,
-                None if structural_zero(&jacobian[row], &jacobian[column], covariance) => T::ZERO,
-                None => exact_entry(&jacobian[row], &jacobian[column], covariance)?,
+                exact_entry(&jacobian[row], &jacobian[column], covariance)?
             };
             output[row][column] = value;
             output[column][row] = value;
@@ -335,20 +345,25 @@ fn certified_entry<T: RealField>(doubled: &[T], words: &[T], bound: &[T], normal
     (usable && distance < half).then_some(value)
 }
 
-// Whether every term J_ak J_bl C_kl has a zero factor, so the entry is an
-// exact zero, `+0`, without the exact path: uncorrelated outputs.
-fn structural_zero<T: RealField, const INPUTS: usize>(
-    left: &[T; INPUTS],
-    right: &[T; INPUTS],
-    covariance: &[[T; INPUTS]; INPUTS],
-) -> bool {
-    left.iter().zip(covariance).all(|(&factor, row)| {
-        factor == T::ZERO
-            || right
-                .iter()
-                .zip(row)
-                .all(|(&other, &entry)| other == T::ZERO || entry == T::ZERO)
-    })
+// mask[k] = whether some l has `gradient[l] ≠ 0` and `C_kl ≠ 0`.
+fn correlated_support<T: RealField>(covariance: &[T], gradient: &[T], mask: &mut [bool]) {
+    for (row, flag) in covariance.chunks_exact(gradient.len()).zip(mask) {
+        *flag = row
+            .iter()
+            .zip(gradient)
+            .any(|(&entry, &factor)| entry != T::ZERO && factor != T::ZERO);
+    }
+}
+
+// Whether every term J_ak J_bl C_kl has a zero factor, from b's support:
+// no input k with `J_ak ≠ 0` is correlated with an input b reads. Such an
+// entry is an exact zero, `+0`, without the exact path: uncorrelated
+// outputs. `O(n)` per entry.
+fn structural_zero<T: RealField>(gradient: &[T], support: &[bool]) -> bool {
+    gradient
+        .iter()
+        .zip(support)
+        .all(|(&factor, &correlated)| factor == T::ZERO || !correlated)
 }
 
 // The exact entry, `O(n²)`: every term J_ak J_bl C_kl as (hi + lo) * other,

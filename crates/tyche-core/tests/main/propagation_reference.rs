@@ -568,6 +568,12 @@ fn near_ties<T: RealField + eunomia::RealElement>(precision: i32, tiny_steps: &[
                 assert_eq!(output[0][1], cross, "{pieces:?}");
                 assert_eq!(output[1][0], cross, "{pieces:?}");
                 assert_eq!(output[0][0], square, "{pieces:?}");
+                // Negated: the midpoints mirror below zero, where the gap
+                // below a power of two is the larger one.
+                let negative =
+                    propagate_covariance(&[first.map(|value| -value), second], &covariance)
+                        .expect("valid");
+                assert_eq!(negative[0][1], -cross, "{pieces:?}");
             }
         }
     }
