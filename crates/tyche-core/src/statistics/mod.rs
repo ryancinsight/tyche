@@ -8,6 +8,7 @@ pub mod histogram;
 /// Hard histogram information estimators.
 pub mod information;
 pub(crate) mod mean;
+pub(crate) mod normal;
 mod order;
 mod sensitivity;
 mod shape;

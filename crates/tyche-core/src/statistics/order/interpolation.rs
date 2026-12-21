@@ -110,7 +110,7 @@ fn interpolate_exact_single_weight(
     clippy::cast_precision_loss,
     reason = "one correctly rounded conversion of the extended quotient"
 )]
-fn rounded_ratio(numerator: u64, denominator: u64) -> f64 {
+pub(super) fn rounded_ratio(numerator: u64, denominator: u64) -> f64 {
     // Below 2^53 both integers convert exactly and the division rounds once;
     // a power-of-two divisor rounds only the numerator's conversion. Both are
     // the common binary64 probabilities and avoid a 128-bit division.

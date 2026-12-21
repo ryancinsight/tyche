@@ -66,6 +66,57 @@ and do not assume two designs on the same seed are independent. A fill
 takes one bounded draw per block and O(count × L) writes, with no scratch
 or allocation.
 
+## Grouped observations: stratified bootstrap
+
+`StratifiedBootstrap` borrows positive contiguous stratum sizes and draws
+each stratum's original count with replacement from that stratum, so whole
+rows are resampled and stratum counts are preserved. The caller groups the
+rows and establishes exchangeability within each stratum; this is not a
+survey-weighted or cluster bootstrap. Draw addresses are global output
+ordinals, so separate strata never reuse a logical draw address, and a
+single stratum replays the ordinary IID design exactly. For sizes [2,3,1],
+seed 17 and replicate zero, the independent integer oracle gives
+[0,1,3,2,2,5]. Validation is O(strata) and a fill is O(rows), with no
+allocation. Record stratum order and sizes, the seed and the stream version.
+
+## Bias-corrected and accelerated (BCa) intervals
+
+`BootstrapIntervalPolicy::bca` takes sorted replicate statistics, the
+original estimate and one leave-one-out jackknife estimate per observation,
+in any supported scalar type. The bias probability is (replicates below +
+half of those tied) / B, and z0 is its normal quantile. The acceleration is
+a = -g / (6 sqrt(n)) for the population skewness g of the n jackknife
+values. Each nominal normal quantile z maps to
+Phi(z0 + (z0 + z) / (1 - a (z0 + z))), and the endpoints are type-1 ranks
+of those binary64 probabilities, computed exactly from their bits. When z0
+and a are both exactly zero the policy's rational ranks are kept, so the
+interval equals the percentile interval (for ten replicates and tails 1/10
+and 9/10, ranks 1 and 9, where rounded binary64 ranks would give 2 and 10).
+Degenerate bias, a jackknife whose skewness is undefined (constant
+values), a crossed pole, a saturated
+probability and reversed endpoints are refused with typed errors rather
+than clipped.
+
+The normal quantile is Wichura's AS 241, with one Halley step against the
+same CDF in the tails; against a 200-bit reference it is within four ulps
+over the whole open unit interval, down to the smallest subnormal. It
+replaces a bisection of up to 80 `erfc` calls with one logarithm, one
+`erfc` and one exponential.
+
+Independent reference: for the 256 ordered means of [1,2,4,8], SciPy 1.17
+`ndtri`/`ndtr` give z0 = 0.0784124127331122, a = 0.054733977874974894 and
+adjusted probabilities [0.05181969691729895, 0.9911722849290548]. The
+type-1 ranks 14 and 254 and the interval [1.75, 7] are computed separately
+(SciPy's own bootstrap interpolates), and hold in binary64, binary32 and
+both Eunomia wrappers.
+
+Exhaustive Bernoulli check: all 16 ordered four-observation samples with
+all 256 ordered resamples each, nominal 75%. At p = 1/4 the exact
+coverage, refusal and miss probabilities are 162/256, 82/256 and 12/256; at
+p = 1/2 they are 14/16, 2/16 and 0/16. Refusals (constant samples) are not
+counted as intervals. These are exact enumerations of one small discrete
+case, not a general coverage claim.
+
 ## IID standard error of the mean
 
 `CheckedMoments::iid_mean_standard_error` returns

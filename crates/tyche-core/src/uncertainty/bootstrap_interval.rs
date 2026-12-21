@@ -3,7 +3,7 @@
 use core::{fmt, num::NonZeroU64};
 use eunomia::RealField;
 
-use crate::statistics::{EmpiricalProbability, OrderError, SortedSample};
+use crate::statistics::{EmpiricalProbability, OrderError, ShapeError, SortedSample};
 
 /// Failure to construct or evaluate a bootstrap interval.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -17,6 +17,17 @@ pub enum BootstrapIntervalError {
     NonFiniteEstimate,
     /// A reflected endpoint is outside the scalar's finite range.
     Unrepresentable,
+    /// `BCa` needs at least three leave-one-out jackknife estimates.
+    InsufficientJackknife,
+    /// The jackknife estimates have no defined skewness (for example, they
+    /// are constant).
+    Jackknife(ShapeError),
+    /// The bias probability is zero or one: the estimate lies outside the
+    /// replicate range.
+    DegenerateBias,
+    /// The `BCa` adjustment crosses its pole, saturates a probability, or
+    /// reverses the endpoints.
+    SingularAdjustment,
 }
 
 impl fmt::Display for BootstrapIntervalError {
@@ -30,6 +41,14 @@ impl fmt::Display for BootstrapIntervalError {
             Self::Unrepresentable => {
                 formatter.write_str("bootstrap interval endpoint out of range")
             }
+            Self::InsufficientJackknife => {
+                formatter.write_str("BCa requires three jackknife estimates")
+            }
+            Self::Jackknife(error) => write!(formatter, "BCa jackknife: {error}"),
+            Self::DegenerateBias => formatter.write_str("BCa bias probability is zero or one"),
+            Self::SingularAdjustment => {
+                formatter.write_str("BCa adjustment is singular or saturated")
+            }
         }
     }
 }
@@ -38,6 +57,7 @@ impl core::error::Error for BootstrapIntervalError {
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::Replicates(error) => Some(error),
+            Self::Jackknife(error) => Some(error),
             _ => None,
         }
     }
@@ -54,6 +74,10 @@ pub struct BootstrapConfidenceInterval<T> {
 }
 
 impl<T: Copy> BootstrapConfidenceInterval<T> {
+    pub(super) const fn from_endpoints(lower: T, upper: T) -> Self {
+        Self { lower, upper }
+    }
+
     /// Lower endpoint.
     #[must_use]
     pub const fn lower(self) -> T {
