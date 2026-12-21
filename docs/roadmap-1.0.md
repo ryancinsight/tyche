@@ -136,7 +136,7 @@ and information estimators, but not the resampling intervals.
   their API.
 - 0.8.3 aligns all four packages on the core's line and publishes the adapters
   and facade. On crates.io they jump from 0.2.0 to 0.8.3; the CHANGELOG lists
-  the unpublished 0.3 through 0.7 lines so the gap is explicit.
+  the unpublished lines from 0.3 through the last one so the gap is explicit.
 
 ## Release train
 
@@ -164,7 +164,7 @@ bumps the version. Exit checks are the named tests and examples in
 | 0.8.0 | Remove everything deprecated in 0.7.x (`linear_quantile_f64`, magnitude-only Morris, capped conformal). #218 if it changed a replay vector. Move adapters to the Atlas wave-0 Moirai line if 0.7.5 did not already reach it. Final public API review: `#[non_exhaustive]` on errors and reports, sealed extension traits, consistent names. Every consumer PR (RITK, Kwavers, CFDrs, Helios) opened in the same train. | `cargo-semver-checks` major report matches the change list |
 | 0.8.1 | Consumer migration lands: all four consumers on 0.8; gaps found are fixed in Tyche. | consumers' own suites green on 0.8.1 |
 | 0.8.2 | Atlas statistics inventory (M-consumer-closure): migrate duplicated estimators out of consumers (Kwavers bootstrap and covariance, CFDrs statistics, RITK estimators and RNG), record RITK in Atlas. | `consumer_reference::kwavers_bootstrap_and_covariance_contract` + `consumer_reference` example (M-consumer-closure) |
-| 0.8.3 | Release engineering: call Atlas's shared release workflow (atlas-pub-010), make the adapters and facade publishable from crates.io dependencies and publish them at the core's line, platform matrix (x86_64/aarch64 Linux, macOS, Windows), the isolated correlation benchmark and installed-state receipts that close #209 and #211 (on the owner's workstation), ADR 0007 acceptance, mdBook and rustdoc completeness. | fresh external consumer installs all four packages |
+| 0.8.3 | Release engineering: call Atlas's shared release workflow (atlas-pub-010), make the adapters and facade publishable from crates.io dependencies and publish them at the core's line, platform matrix (x86_64/aarch64 Linux, macOS, Windows), the isolated correlation benchmark and installed-state receipts that close #209, the owner's finish-or-retire decision that resolves #211's held checkout, ADR 0007 acceptance, mdBook and rustdoc completeness. | fresh external consumer installs all four packages |
 | 0.8.4 | Repairs found by 0.8.3 qualification, if any. | full standing gates |
 
 ### 1.0.0
