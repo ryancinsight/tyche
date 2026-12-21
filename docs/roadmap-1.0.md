@@ -42,7 +42,7 @@ in the same change as the release they describe.
 
 The `tyche` name on crates.io belongs to another project; the facade publishes
 as `tyche-uncertainty`. The registry copies of the adapters and facade (0.2.0)
-are four minors behind the workspace.
+are three minors behind the workspace.
 
 Newest published providers at the basis: `eunomia` 0.13.6, `moirai-core` and
 `moirai-executor` 0.13.0, `mnemosyne-memory` 0.12.0, `consus-core` 0.5.0,
@@ -54,13 +54,13 @@ Mnemosyne 0.11 and `proptest` 1.11.
 
 | Milestone | Named exit | State |
 | --- | --- | --- |
-| M-statistics | `statistics_reference::certified_moments_and_covariance` + example | present on `main` |
+| M-statistics | `statistics_reference::certified_moments_and_covariance` + example | exit present on `main`; standing gates open (#209, open bugs below) |
 | M-study-schema | `study_schema_roundtrip_and_corruption` + `study_schema` example | present on `main` |
 | M-study-schema | `resampling_reference::enumerated_bootstrap_interval` + example | absent; intervals live only in draft #208 |
 | M-propagation | `propagation_reference::correlated_joint_output_covariance` | absent; first slice in draft #214 |
 | M-nonlinear | `monte_carlo_reference::nonlinear_normal_square_moments` | absent |
 | M-inference | `inference_reference::certified_regression_and_anova` | absent |
-| M-consumer-closure | `consumer_reference::kwavers_bootstrap_and_covariance_contract` | absent |
+| M-consumer-closure | `consumer_reference::kwavers_bootstrap_and_covariance_contract` + `consumer_reference` example (M-consumer-closure) | absent |
 | M-1.0 | `independent_reader_rejects_inconsistent_archive` | test present; `study_reader` example absent |
 
 So 0.7.x shipped the archive half of M-study-schema plus quantiles, histograms
@@ -92,10 +92,16 @@ and information estimators, but not the resampling intervals.
 
 ### Monomorphization and duplication
 
-- `linear_quantile_f64` duplicates `linear_quantile` on `SortedSample` and
-  `SelectionSample` (Atlas counts it among the two type-suffixed clones). One
-  generic method over a sealed probability type replaces both in 0.8.0;
-  0.7.5 adds the generic method and deprecates the suffixed one.
+- `linear_quantile_with<P: LinearQuantileProbability>` (sealed) is already the
+  one implementation; `linear_quantile` and the type-suffixed
+  `linear_quantile_f64` on `SortedSample` and `SelectionSample` are one-line
+  forwarders kept for 0.7.0 compatibility. 0.7.5 deprecates
+  `linear_quantile_f64` in favour of `linear_quantile_with`; 0.8.0 removes it.
+- The compensated (Kahan) step is written twice: generic `add_compensated`
+  (`statistics/shape.rs`) and binary64-only `compensated_add`
+  (`statistics/information.rs`). 0.7.5 makes the second call the first; the
+  root fix is a compensated-sum primitive in Eunomia beside eunomia #316,
+  which Tyche then adopts.
 - No `dyn` dispatch exists outside `Error::source`. The one- and two-channel
   histogram kernels are deliberate specializations of the N-channel kernel and
   stay.
@@ -117,6 +123,21 @@ and information estimators, but not the resampling intervals.
 - Atlas `backlog/atlas-pub-010.md`: Tyche still carries an inline copy of the
   shared release workflow.
 
+## Adapter and facade versions
+
+`tyche-moirai`, `tyche-consus` and `tyche-uncertainty` keep their own line
+(workspace 0.5.0) until 0.8.3:
+
+- A provider move inside a 0.7.x core patch that changes an adapter's normal
+  dependency line (for example #236's Moirai move) bumps that adapter, and the
+  facade, to 0.6.0 in the same release. The adapters are `publish = false`
+  until 0.8.3, so nothing reaches crates.io.
+- 0.8.0 bumps them again only if it moves a dependency line again or breaks
+  their API.
+- 0.8.3 aligns all four packages on the core's line and publishes the adapters
+  and facade. On crates.io they jump from 0.2.0 to 0.8.3; the CHANGELOG lists
+  the unpublished 0.3 through 0.7 lines so the gap is explicit.
+
 ## Release train
 
 Each row is one release. The PRs inside a row merge in order; the last one
@@ -127,30 +148,30 @@ bumps the version. Exit checks are the named tests and examples in
 
 | Release | Contents | Exit |
 | --- | --- | --- |
-| 0.7.5 | Fix #224 and #216 at the root (shared exact interpolation and a derived-bound correlation clamp shared by `Covariance::pearson` and `CorrelationScreening`). Add generic `linear_quantile` over a sealed probability type; deprecate `linear_quantile_f64`. Backfill CHANGELOG for 0.7.3 and 0.7.4. Dependency line per the owner's #236 answer (`eunomia` 0.13.6 and `proptest` 1.12 either way). | regressions red on 0.7.4, green on head; NumPy/exact references |
+| 0.7.5 | Fix #224 and #216 at the root (shared exact interpolation and a derived-bound correlation clamp shared by `Covariance::pearson` and `CorrelationScreening`). Deprecate `linear_quantile_f64` in favour of the existing sealed-generic `linear_quantile_with`; route `information.rs`'s binary64 compensated step through the generic one. Backfill CHANGELOG for 0.7.3 and 0.7.4. Dependency line per the owner's #236 answer (`eunomia` 0.13.6 and `proptest` 1.12 either way). | regressions red on 0.7.4, green on head; NumPy/exact references |
 | 0.7.6 | #218 exclusive upper bound (frozen vectors unchanged, else defer to 0.8.0). #215 signed Morris steps and #217 exact conformal rank with an explicit unbounded result, both additive with deprecations. RNG helpers that RITK needs to drop `rand` (ritk #220 / tyche #220): bounded integer draw, shuffle and sampling without replacement on counter streams. | independent oracles; replay vectors unchanged |
-| 0.7.7 | Bootstrap intervals from #208: percentile and basic intervals, paired rows, moving-block design. | `resampling_reference::enumerated_bootstrap_interval` + example (closes M-study-schema) |
+| 0.7.7 | Bootstrap intervals from #208: percentile and basic intervals, paired rows, moving-block design. | `resampling_reference::enumerated_bootstrap_interval` + `resampling_reference` example (closes M-study-schema) |
 | 0.7.8 | BCa (jackknife acceleration, degeneracy rejection), stratified resampling, structured study metadata and the `study_reader` example from #208. | M-1.0 reader exit runnable |
-| 0.7.9 | First-order propagation from #214: J C Jᵀ, signed cross terms, budgets, covariance validation (symmetric PSD, rank-deficient allowed), on eunomia's sum-of-products kernel (eunomia #316). | `propagation_reference::correlated_joint_output_covariance` (M-propagation) |
-| 0.7.10 | Joint Monte Carlo propagation: correlated Gaussian via caller-supplied factor, Monte Carlo standard error, bounded stopping, first-order vs sampled diagnostics. | `monte_carlo_reference::nonlinear_normal_square_moments` (M-nonlinear) |
+| 0.7.9 | First-order propagation from #214 (its "0.8 only" label predates the additive-is-a-patch rule; this row supersedes it): J C Jᵀ, signed cross terms, budgets, covariance validation (symmetric PSD, rank-deficient allowed), on eunomia's sum-of-products kernel (eunomia #316). | `propagation_reference::correlated_joint_output_covariance` + `propagation_reference` example (M-propagation) |
+| 0.7.10 | Joint Monte Carlo propagation: correlated Gaussian via caller-supplied factor, Monte Carlo standard error, bounded stopping, first-order vs sampled diagnostics. | `monte_carlo_reference::nonlinear_normal_square_moments` + `monte_carlo_reference` example (M-nonlinear) |
 | 0.7.11 | Distribution functions (normal, uniform, Bernoulli/binomial, Poisson, exponential, gamma, beta, Student-t, chi-square, F) on Eunomia special functions; missing kernels go into Eunomia first. | SciPy-pinned tail and quantile fixtures |
-| 0.7.12 | Inference and regression: t tests (Welch and pooled), proportion, chi-square, one-way ANOVA, rank tests, Holm/BH; OLS/WLS on a caller-supplied QR. | `inference_reference::certified_regression_and_anova` (M-inference) |
+| 0.7.12 | Inference and regression: t tests (Welch and pooled), proportion, chi-square, one-way ANOVA, rank tests, Holm/BH; OLS/WLS on a caller-supplied QR. | `inference_reference::certified_regression_and_anova` + `inference_reference` example (M-inference) |
 
 ### 0.8.x — the one breaking minor, then consolidation
 
 | Release | Contents | Exit |
 | --- | --- | --- |
-| 0.8.0 | Remove everything deprecated in 0.7.x (`linear_quantile_f64`, magnitude-only Morris, capped conformal). #218 if it changed a replay vector. Move adapters to the Atlas wave-0 Moirai line. Final public API review: `#[non_exhaustive]` on errors and reports, sealed extension traits, consistent names. Every consumer PR (RITK, Kwavers, CFDrs, Helios) opened in the same train. | `cargo-semver-checks` major report matches the change list |
+| 0.8.0 | Remove everything deprecated in 0.7.x (`linear_quantile_f64`, magnitude-only Morris, capped conformal). #218 if it changed a replay vector. Move adapters to the Atlas wave-0 Moirai line if 0.7.5 did not already reach it. Final public API review: `#[non_exhaustive]` on errors and reports, sealed extension traits, consistent names. Every consumer PR (RITK, Kwavers, CFDrs, Helios) opened in the same train. | `cargo-semver-checks` major report matches the change list |
 | 0.8.1 | Consumer migration lands: all four consumers on 0.8; gaps found are fixed in Tyche. | consumers' own suites green on 0.8.1 |
-| 0.8.2 | Atlas statistics inventory (M-consumer-closure): migrate duplicated estimators out of consumers (Kwavers bootstrap and covariance, CFDrs statistics, RITK estimators and RNG), record RITK in Atlas. | `consumer_reference::kwavers_bootstrap_and_covariance_contract` |
-| 0.8.3 | Release engineering: call Atlas's shared release workflow (atlas-pub-010), make the adapters and facade publishable from crates.io dependencies and publish them at the core's line, platform matrix (x86_64/aarch64 Linux, macOS, Windows), isolated benchmarks, mdBook and rustdoc completeness. | fresh external consumer installs all four packages |
+| 0.8.2 | Atlas statistics inventory (M-consumer-closure): migrate duplicated estimators out of consumers (Kwavers bootstrap and covariance, CFDrs statistics, RITK estimators and RNG), record RITK in Atlas. | `consumer_reference::kwavers_bootstrap_and_covariance_contract` + `consumer_reference` example (M-consumer-closure) |
+| 0.8.3 | Release engineering: call Atlas's shared release workflow (atlas-pub-010), make the adapters and facade publishable from crates.io dependencies and publish them at the core's line, platform matrix (x86_64/aarch64 Linux, macOS, Windows), the isolated correlation benchmark and installed-state receipts that close #209 and #211 (on the owner's workstation), ADR 0007 acceptance, mdBook and rustdoc completeness. | fresh external consumer installs all four packages |
 | 0.8.4 | Repairs found by 0.8.3 qualification, if any. | full standing gates |
 
 ### 1.0.0
 
 | Release | Contents | Gate |
 | --- | --- | --- |
-| 1.0.0-beta.1 | Scope freeze: documented surface, unit/shape/error/replay contracts, supported package graph. | owner approval to publish |
+| 1.0.0-beta.1 | Scope freeze: documented surface, unit/shape/error/replay contracts, supported package graph. | #209 and #211 closed; owner approval to publish |
 | 1.0.0-rc.1 | Re-run every gate on the exact archived artifacts and clean consumers; rc.2 only if repaired. | owner approval to publish |
 | 1.0.0 | Stable release. | owner approval to publish |
 
