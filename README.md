@@ -34,22 +34,23 @@ runtime lifecycle. The integration records are [tracked in the gap audit].
 `tyche-core` is the only publishable workspace package. The Consus and Moirai
 adapters and the facade are build-time integration packages with
 `publish = false`; they remain private until their external dependency
-contracts and release authority are established. The release pipeline is
-package-generic for publishable packages: publishing is tag-gated through the
-`crates-io` GitHub environment and crates.io Trusted Publishing, with the
-release tag format `crate-<package>-v<version>`. The released core can be selected directly from
-crates.io. The alias below keeps the import used by the example:
+contracts and release authority are established (planned for 0.8.3 in
+[the 1.0 roadmap](docs/roadmap-1.0.md)). The release pipeline is
+package-generic for publishable packages: a manifest version bump merged to
+`main` publishes through the `crates-io` GitHub environment and crates.io
+Trusted Publishing (Atlas ADR 0068). The released core can be selected
+directly from crates.io. The alias below keeps the import used by the example:
 
 ```toml
-tyche = { package = "tyche-core", version = "=0.5.0" }
+tyche = { package = "tyche-core", version = "0.7.9" }
 ```
 
 Consumers requiring the private integration facade select its Git source
 instead. The package name is `tyche-uncertainty` and the import is `tyche`;
-the 0.4 facade is not a registry release.
+the facade is not a registry release.
 
 ```toml
-tyche = { package = "tyche-uncertainty", git = "https://github.com/ryancinsight/tyche.git", rev = "29f23f4ef7fe40f31a2ef0e7ced5b9ac2d0711aa" }
+tyche = { package = "tyche-uncertainty", git = "https://github.com/ryancinsight/tyche.git", rev = "2a91d087d42f2b2f0f312ad1ff7f59a4e1ebf155" }
 ```
 
 Select a reviewed revision for each integration and qualify the resolved

@@ -388,3 +388,59 @@ fn independent_reader_rejects_inconsistent_archive() {
     }
     fs::remove_dir_all(&root).expect("cleanup");
 }
+
+#[test]
+fn declared_study_budget_precedes_payload_requests() {
+    use consus_zarr::Store;
+    use core::num::NonZeroU64;
+    use tyche_consus::{StudyArchiveError, StudyHeader, StudyPayload};
+    use tyche_core::{Seed, SplitMix64};
+
+    let prefix = ArtifactKey::borrowed("study/budget").expect("valid");
+    let header = StudyHeader {
+        stream: SplitMix64::VERSION,
+        seed: Seed::new(42),
+        rows: NonZeroU64::new(2).expect("positive"),
+        input_columns: NonZeroU64::MIN,
+        output_columns: NonZeroU64::MIN,
+    };
+    let inputs = [1.0_f64.to_le_bytes(), 2.0_f64.to_le_bytes()].concat();
+    let responses = [3.0_f64.to_le_bytes(), 6.0_f64.to_le_bytes()].concat();
+    let mut store = InMemoryStore::new();
+    {
+        let mut archive = ConsusArchive::new(&mut store);
+        archive
+            .write_study(
+                &prefix,
+                header,
+                StudyPayload {
+                    metadata: b"model=x*3;unit=Pa",
+                    inputs: &inputs,
+                    responses: &responses,
+                },
+            )
+            .expect("write");
+        // Independent byte count: 17 + 2*8 + 2*8 = 49.
+        let record = archive.read_study_with_limit(&prefix, 49).expect("fits");
+        assert_eq!(record.inputs, inputs);
+        assert_eq!(record.responses, responses);
+        assert!(matches!(
+            archive.read_study_with_limit(&prefix, 48),
+            Err(StudyArchiveError::PayloadLimitExceeded { limit: 48 })
+        ));
+    }
+    // A missing first payload must not mask a manifest-only limit failure.
+    // With an adequate budget, the same archive instead reports NotFound.
+    store.delete("study/budget/metadata").expect("delete");
+    let archive = ConsusArchive::new(&mut store);
+    assert!(matches!(
+        archive.read_study_with_limit(&prefix, 48),
+        Err(StudyArchiveError::PayloadLimitExceeded { limit: 48 })
+    ));
+    assert!(matches!(
+        archive.read_study_with_limit(&prefix, 49),
+        Err(StudyArchiveError::Provider(
+            consus_core::Error::NotFound { .. }
+        ))
+    ));
+}

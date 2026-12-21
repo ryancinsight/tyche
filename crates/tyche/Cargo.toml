@@ -32,10 +32,15 @@ moirai = ["std", "dep:tyche-moirai"]
 consus = ["std", "dep:tyche-consus"]
 
 [dev-dependencies]
+aequitas.workspace = true
 consus-zarr.workspace = true
 
 [[example]]
 name = "study_schema"
+required-features = ["consus"]
+
+[[example]]
+name = "study_reader"
 required-features = ["consus"]
 
 [lints]
