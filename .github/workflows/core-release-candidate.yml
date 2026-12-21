@@ -1,6 +1,8 @@
 name: Core release candidate qualification
 
 on:
+  push:
+    branches: [fix/1699-parzen-entropy]
   pull_request:
     paths:
       - crates/tyche-core/Cargo.toml
@@ -35,6 +37,11 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
       - uses: dtolnay/rust-toolchain@a5f673d0ba8626c3977bb416a1612774bc82181b
+      - name: Verify entropy provider and no-std compatibility
+        run: |
+          cargo fmt --all -- --check
+          cargo test --locked -p tyche-core --lib information
+          cargo clippy --locked -p tyche-core --lib --no-default-features -- -D warnings
       - name: Verify actual candidate package and install from archive
         shell: bash
         run: |
