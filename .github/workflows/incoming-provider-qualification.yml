@@ -70,7 +70,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           repository: ryancinsight/Moirai
-          ref: cc31ce4e6c6e48955f9bcc57fb5ccef7b232b21a
+          ref: 189fc20d5edcfddf95fbade1b2c7a0ae94d35b89
           path: provider
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@a5f673d0ba8626c3977bb416a1612774bc82181b
@@ -79,9 +79,12 @@ jobs:
         run: |
           set -euo pipefail
           git rev-parse HEAD
-          grep -F 'git+https://github.com/ryancinsight/Moirai#cc31ce4e6c6e48955f9bcc57fb5ccef7b232b21a' Cargo.lock
+          # Tyche locks the crates.io release; 189fc20d is the commit its
+          # .cargo_vcs_info.json names, so the provider tests run on that source.
+          grep -A3 -F 'name = "moirai-core"' Cargo.lock | grep -F 'checksum = "790698a1daf2ce6528194f75fd0aff862a032ead0c4b7036939f89325a464658"'
+          grep -A3 -F 'name = "moirai-executor"' Cargo.lock | grep -F 'checksum = "56ee118714917a8935accd9f207044fb5ad0444a7702022eabb2e70ff97ab914"'
           cd provider
-          test "$(git rev-parse HEAD)" = cc31ce4e6c6e48955f9bcc57fb5ccef7b232b21a
+          test "$(git rev-parse HEAD)" = 189fc20d5edcfddf95fbade1b2c7a0ae94d35b89
           rustc -Vv
           cargo tree --locked -p moirai-executor -e features
           cargo test --locked -p moirai-executor --lib
@@ -94,7 +97,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           repository: ryancinsight/consus
-          ref: 1fdb74640922f91d5e4d09f64de138414bc3559c
+          ref: 4a8489c6f111bebb5ab8634ce003e401769abe07
           path: provider
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@a5f673d0ba8626c3977bb416a1612774bc82181b
@@ -103,9 +106,9 @@ jobs:
         run: |
           set -euo pipefail
           git rev-parse HEAD
-          grep -F 'git+https://github.com/ryancinsight/consus.git#1fdb74640922f91d5e4d09f64de138414bc3559c' Cargo.lock
+          grep -F 'git+https://github.com/ryancinsight/consus.git#4a8489c6f111bebb5ab8634ce003e401769abe07' Cargo.lock
           cd provider
-          test "$(git rev-parse HEAD)" = 1fdb74640922f91d5e4d09f64de138414bc3559c
+          test "$(git rev-parse HEAD)" = 4a8489c6f111bebb5ab8634ce003e401769abe07
           rustc -Vv
           cargo tree --locked -p consus-zarr --no-default-features --features std -e features
           cargo test --locked -p consus-zarr --no-default-features --features std --test unit_zlib_codec
