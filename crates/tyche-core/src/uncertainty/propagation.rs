@@ -21,9 +21,10 @@
 //!   all `2n²` pieces are summed in one rounding. Cancellation keeps the
 //!   exact residual in every order (`J = [2^53, 1, -2^53]` with an all-ones
 //!   `C` gives exactly 1). When `J_ak J_bl` overflows or leaves the normal
-//!   range, another pair of the three factors is split instead, so only a
-//!   term too large for the format, or one far below the normal range, is
-//!   not exact. Cost is `O(n²)` per entry, `O(m² n²)` for `m` outputs: on a
+//!   range, another pair of the three factors is split instead. A term is
+//!   refused only when all three of its pairwise products overflow (so the
+//!   term exceeds `MAX^(3/2)`), and inexact only when all three are far
+//!   below the normal range (so the term is below the least subnormal). Cost is `O(n²)` per entry, `O(m² n²)` for `m` outputs: on a
 //!   2.3 GHz Xeon about 0.4 µs, 16 µs and 0.2 ms at `n = m = 3`, 8 and 16,
 //!   against 8 ns, 0.17 µs and 1.6 µs for a naive `O(n³)` evaluation (see
 //!   `benches/propagation`). [`propagate_factor_covariance`] is several times
@@ -37,12 +38,16 @@
 //! if `C` is indefinite within [`validate_covariance`]'s tolerance, a
 //! propagated variance can be slightly negative.
 //!
-//! The kernels allocate nothing. Matrix shapes are const generics; the
+//! The kernels allocate nothing. [`propagate_covariance`] keeps `5n²`
+//! scalars of scratch on the stack (`4n²` for the pieces, `n²` for
+//! validation): about 80 KiB for `f64` at `n = 32` and 0.6 MiB at 128, so
+//! use [`propagate_factor_covariance`] or a larger stack for wide models.
+//! Matrix shapes are const generics; the
 //! arithmetic runs in shape-independent slice kernels, so each scalar type
-//! compiles them once. Positive semidefiniteness is checked here rather than
-//! through a general factorization provider because only a yes-or-no answer
-//! and the rank are needed for these small fixed widths; no factor is
-//! exposed. This is a linearization: it ignores curvature and is not a
+//! compiles them once. Positive semidefiniteness is checked here, by a
+//! shifted Cholesky test, rather than through a general factorization
+//! provider because only a yes-or-no answer and the rank are needed for these
+//! small fixed widths; no factor is exposed. This is a linearization: it ignores curvature and is not a
 //! substitute for Monte Carlo propagation when `f` is strongly nonlinear over
 //! the input spread.
 
@@ -67,10 +72,11 @@ pub enum PropagationError {
         /// Column of the first mismatched entry.
         column: usize,
     },
-    /// The covariance has a negative variance or a negative pivot beyond
-    /// rounding at `index` (in pivoted elimination order, as an input index).
+    /// The covariance is not positive semidefinite to rounding: input
+    /// `index` has a negative variance, a zero variance with a nonzero
+    /// covariance, or is where the shifted Cholesky test failed.
     NotPositiveSemidefinite {
-        /// Input whose pivot was negative or whose correlation exceeds one.
+        /// The input, as an index into the covariance.
         index: usize,
     },
 }
@@ -101,13 +107,14 @@ impl core::error::Error for PropagationError {}
 
 /// Rank of a validated covariance matrix.
 ///
-/// The number of pivots above `n · ε` in pivoted Cholesky elimination of
-/// the correlation matrix `R = D^-½ C D^-½` (inputs with zero variance count
-/// as rank zero). Scaling by the variances first makes the rank independent
-/// of the inputs' units: a rank below the dimension means some inputs have
-/// zero variance or are exact linear combinations of others (perfect
-/// correlation), which first-order propagation handles without special
-/// treatment.
+/// The number of pivots above `δ = n (n + 5) ε` in Cholesky elimination with
+/// complete diagonal pivoting of the correlation matrix
+/// `R = D^-½ C D^-½` of the inputs with nonzero variance (those with zero
+/// variance add nothing). Scaling by the variances first makes the rank
+/// independent of the inputs' units: a rank below the dimension means some
+/// inputs have zero variance or are, to that tolerance, linear combinations
+/// of others (perfect correlation), which first-order propagation handles
+/// without special treatment.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[must_use]
 pub struct CovarianceRank {
@@ -140,14 +147,20 @@ impl CovarianceRank {
 ///
 /// Symmetry is exact (equal values, `+0 == -0`). A negative variance is
 /// refused, and an input with zero variance must have zero covariance with
-/// every other input. The rest is scaled to the correlation matrix
-/// `R_kl = C_kl / sqrt(C_kk C_ll)`, which must satisfy `|R_kl| <= 1` up to
-/// rounding, and then eliminated by Cholesky with complete diagonal pivoting
-/// on a stack copy: a pivot below `-n · ε` is refused, and pivots within
-/// `n · ε` end the elimination, provided the remaining entries are within it
-/// too. Every comparison refuses NaN. Because `R` has a unit diagonal, the
-/// test does not depend on the inputs' scales. Runs in `O(n³)` and allocates
-/// nothing.
+/// every other input. The other inputs are scaled to their correlation
+/// matrix `R_kl = C_kl / sqrt(C_kk C_ll)`, and `R` is accepted when an
+/// unpivoted Cholesky factorization of `R + δI` completes with positive
+/// pivots, `δ = n (n + 5) ε`. By Higham's backward error bound for Cholesky
+/// (*Accuracy and Stability of Numerical Algorithms*, 2nd ed., Thm 10.3) and
+/// the few roundings in forming `R`, this refuses only when `R` has an
+/// eigenvalue below about `-δ/2` and accepts only when every eigenvalue is
+/// above about `-3δ/2`, so a rank-deficient covariance whose entries were
+/// rounded is accepted. A refusal names the input at which the factorization
+/// failed. Because `R` has a unit diagonal, the test does not depend on the
+/// inputs' scales; it assumes the variances are normal numbers, since a
+/// subnormal variance carries more than a unit roundoff of relative error.
+/// Every comparison refuses NaN. Runs in `O(n³)`, with `n²` scalars of stack
+/// scratch, and allocates nothing.
 ///
 /// # Errors
 /// [`PropagationError::EmptyDimension`] for `N == 0`,
@@ -159,9 +172,14 @@ pub fn validate_covariance<T: RealField, const N: usize>(
     if N == 0 {
         return Err(PropagationError::EmptyDimension);
     }
-    let mut work = *covariance;
-    let mut order: [usize; N] = core::array::from_fn(|index| index);
-    let rank = pivoted_rank(work.as_flattened_mut(), &mut order, N)?;
+    let mut work = [[T::ZERO; N]; N];
+    let mut active = [0; N];
+    let rank = check_covariance(
+        covariance.as_flattened(),
+        work.as_flattened_mut(),
+        &mut active,
+        N,
+    )?;
     Ok(CovarianceRank { rank, dimension: N })
 }
 
@@ -179,8 +197,9 @@ pub fn validate_covariance<T: RealField, const N: usize>(
 /// # Errors
 /// Any [`validate_covariance`] error, [`PropagationError::NonFinite`] for a
 /// nonfinite Jacobian entry, [`PropagationError::EmptyDimension`] for no
-/// outputs, and [`PropagationError::Overflow`] when an entry, or a single
-/// term `J_ak J_bl C_kl`, is outside the finite range.
+/// outputs, and [`PropagationError::Overflow`] when an entry is outside the
+/// finite range or a term `J_ak J_bl C_kl` has all three pairwise products
+/// outside it.
 pub fn propagate_covariance<T: RealField, const INPUTS: usize, const OUTPUTS: usize>(
     jacobian: &[[T; INPUTS]; OUTPUTS],
     covariance: &[[T; INPUTS]; INPUTS],
@@ -305,6 +324,12 @@ impl<T: RealField, const INPUTS: usize> VarianceBudget<T, INPUTS> {
         self.terms[input][input]
     }
 
+    /// Every input's share, as [`share`](Self::share) gives it.
+    #[must_use]
+    pub const fn shares(&self) -> &[T; INPUTS] {
+        &self.shares
+    }
+
     /// Input `k`'s share `Σ_l g_k C_kl g_l`, correctly rounded from the exact
     /// terms: its direct term plus one of the two equal halves
     /// `term(k, l) = term(l, k)` of each cross pair it is in. The shares sum
@@ -331,7 +356,9 @@ impl<T: RealField, const INPUTS: usize> VarianceBudget<T, INPUTS> {
 /// [`propagate_covariance`].
 ///
 /// # Errors
-/// As [`propagate_covariance`].
+/// As [`propagate_covariance`], and also [`PropagationError::Overflow`] when
+/// any single term `g_k C_kl g_l` or share is outside the finite range, even
+/// if the total is not (cross terms of opposite sign can cancel in the total).
 pub fn variance_budget<T: RealField, const INPUTS: usize>(
     gradient: &[T; INPUTS],
     covariance: &[[T; INPUTS]; INPUTS],
@@ -509,117 +536,119 @@ fn budget_terms<T: RealField>(
     Ok(())
 }
 
-// Finiteness, exact symmetry, nonnegative variances, zero rows for zero
-// variances, then pivoted Cholesky of the correlation matrix (n × n,
-// row-major, overwritten). `order` tracks the original input of each pivot.
-// Every comparison is written so that NaN refuses.
-fn pivoted_rank<T: RealField>(
-    matrix: &mut [T],
-    order: &mut [usize],
+// Finiteness, exact symmetry, nonnegative variances and zero rows for zero
+// variances; then, on the active inputs' correlation matrix R (scratch
+// `work`, at least n², and `active`, at least n), unpivoted Cholesky of
+// R + δI decides positive semidefiniteness and pivoted Cholesky of R gives
+// the rank. Every comparison refuses NaN.
+fn check_covariance<T: RealField>(
+    covariance: &[T],
+    work: &mut [T],
+    active: &mut [usize],
     n: usize,
 ) -> Result<usize, PropagationError> {
-    finite(matrix)?;
+    finite(covariance)?;
     for row in 0..n {
         for column in 0..row {
-            if matrix[row * n + column] != matrix[column * n + row] {
+            if covariance[row * n + column] != covariance[column * n + row] {
                 return Err(PropagationError::Asymmetric { row, column });
             }
         }
     }
-    // Move zero-variance inputs, which must be uncorrelated with everything,
-    // to the end; the rest is `active`.
-    let mut active = n;
-    let mut index = 0;
-    while index < active {
-        let variance = matrix[index * n + index];
-        if variance < T::ZERO {
+    let mut count = 0;
+    for input in 0..n {
+        let variance = covariance[input * n + input];
+        if variance < T::ZERO
+            || (variance == T::ZERO
+                && covariance[input * n..(input + 1) * n]
+                    .iter()
+                    .any(|value| *value != T::ZERO))
+        {
+            return Err(PropagationError::NotPositiveSemidefinite { index: input });
+        }
+        if variance > T::ZERO {
+            active[count] = input;
+            count += 1;
+        }
+    }
+    if count == 0 {
+        return Ok(0);
+    }
+    let active = &active[..count];
+    let work = &mut work[..count * count];
+    let shift = semidefinite_shift::<T>(count);
+    correlations(covariance, n, active, work, shift);
+    for step in 0..count {
+        let pivot = work[step * count + step];
+        if !exceeds(pivot, T::ZERO) {
             return Err(PropagationError::NotPositiveSemidefinite {
-                index: order[index],
+                index: active[step],
             });
         }
-        if variance == T::ZERO {
-            if matrix[index * n..(index + 1) * n]
-                .iter()
-                .any(|value| *value != T::ZERO)
-            {
-                return Err(PropagationError::NotPositiveSemidefinite {
-                    index: order[index],
-                });
-            }
-            active -= 1;
-            swap_symmetric(matrix, n, index, active);
-            order.swap(index, active);
-        } else {
-            index += 1;
-        }
+        eliminate(work, count, step, pivot.sqrt());
     }
-    let tolerance =
-        crate::statistics::count_as::<T>(u64::try_from(n).expect("supported pointer width"))
-            * T::EPSILON;
-    // Correlations: R_kl = (C_kl / σ_k) / σ_l, unit diagonal, |R_kl| <= 1.
-    for row in 0..active {
-        let deviation = matrix[row * n + row].sqrt();
-        for column in 0..active {
-            matrix[row * n + column] = matrix[row * n + column] / deviation;
-            matrix[column * n + row] = matrix[column * n + row] / deviation;
-        }
-    }
-    for row in 0..active {
-        matrix[row * n + row] = T::ONE;
-        for column in 0..row {
-            let correlation = matrix[row * n + column];
-            if !at_most(correlation.abs(), T::ONE + tolerance) {
-                return Err(PropagationError::NotPositiveSemidefinite { index: order[row] });
-            }
-        }
-    }
-    for step in 0..active {
+    correlations(covariance, n, active, work, T::ZERO);
+    for step in 0..count {
         let mut pivot = step;
-        for candidate in step + 1..active {
-            if matrix[candidate * n + candidate] > matrix[pivot * n + pivot] {
+        for candidate in step + 1..count {
+            if work[candidate * count + candidate] > work[pivot * count + pivot] {
                 pivot = candidate;
             }
         }
-        swap_symmetric(matrix, n, step, pivot);
-        order.swap(step, pivot);
-        let diagonal = matrix[step * n + step];
-        if !at_most(-tolerance, diagonal) {
-            return Err(PropagationError::NotPositiveSemidefinite { index: order[step] });
-        }
-        if !exceeds(diagonal, tolerance) {
-            for row in step..active {
-                for column in step..active {
-                    if !at_most(matrix[row * n + column].abs(), tolerance) {
-                        return Err(PropagationError::NotPositiveSemidefinite {
-                            index: order[row],
-                        });
-                    }
-                }
-            }
+        swap_symmetric(work, count, step, pivot);
+        let diagonal = work[step * count + step];
+        if !exceeds(diagonal, shift) {
             return Ok(step);
         }
-        let root = diagonal.sqrt();
-        for row in step + 1..active {
-            matrix[row * n + step] = matrix[row * n + step] / root;
-        }
-        for row in step + 1..active {
-            let left = matrix[row * n + step];
-            for column in step + 1..=row {
-                let updated = matrix[row * n + column] - left * matrix[column * n + step];
-                matrix[row * n + column] = updated;
-                matrix[column * n + row] = updated;
-            }
-        }
+        eliminate(work, count, step, diagonal.sqrt());
     }
-    Ok(active)
+    Ok(count)
 }
 
-// `value <= limit`, false when either is NaN.
-fn at_most<T: PartialOrd + Copy>(value: T, limit: T) -> bool {
-    matches!(
-        value.partial_cmp(&limit),
-        Some(core::cmp::Ordering::Less | core::cmp::Ordering::Equal)
-    )
+// δ = n (n + 5) ε: twice the unit roundoff times n² + 5n, which covers the
+// Cholesky backward error n γ_(n+1) and the equilibration's few roundings per
+// entry (see `validate_covariance`).
+fn semidefinite_shift<T: RealField>(count: usize) -> T {
+    let count = u64::try_from(count).expect("supported pointer width");
+    crate::statistics::count_as::<T>(count * (count + 5)) * T::EPSILON
+}
+
+// work = R + shift·I over the active inputs, R_kl = (C_kl / σ_k) / σ_l. For
+// a PSD C, |C_kl / σ_k| <= σ_l, so nothing overflows; otherwise an infinite
+// or NaN correlation fails the elimination.
+fn correlations<T: RealField>(
+    covariance: &[T],
+    n: usize,
+    active: &[usize],
+    work: &mut [T],
+    shift: T,
+) {
+    let count = active.len();
+    for (row, &input) in active.iter().enumerate() {
+        let deviation = covariance[input * n + input].sqrt();
+        for (column, &other) in active.iter().enumerate() {
+            work[row * count + column] = if row == column {
+                T::ONE + shift
+            } else {
+                covariance[input * n + other] / deviation / covariance[other * n + other].sqrt()
+            };
+        }
+    }
+}
+
+// One Cholesky step on the symmetric trailing block below `step`.
+fn eliminate<T: RealField>(work: &mut [T], count: usize, step: usize, root: T) {
+    for row in step + 1..count {
+        work[row * count + step] = work[row * count + step] / root;
+    }
+    for row in step + 1..count {
+        let left = work[row * count + step];
+        for column in step + 1..=row {
+            let updated = work[row * count + column] - left * work[column * count + step];
+            work[row * count + column] = updated;
+            work[column * count + row] = updated;
+        }
+    }
 }
 
 // `value > limit`, false when either is NaN.

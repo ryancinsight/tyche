@@ -37,12 +37,13 @@
 - Next step: record estimator contract and independent oracle before implementation; add docs and regression together.
 
 <a id="tyche-prop-001"></a>
-## TYCHE-PROP-001 — Dimension-aware covariance and Jacobian propagation [minor] — todo
+## TYCHE-PROP-001 — Dimension-aware covariance and Jacobian propagation [minor] — partial
 - priority: feature; milestone: M-propagation; target: 0.8.0; basis: `fa50fbdfcb90e479c16cc9c594ee89dca2d290f7`.
+- Delivered in tyche-core 0.7.10 (#247): correctly rounded dense `J C Jᵀ`, the factor form, signed variance budgets, and PSD validation with rank (rank-deficient allowed); tests `propagation_reference::*` and example `propagation_reference`. Still open: unit transformation (physical dimensions) and shared-source checks.
 - Outcome: implement the corresponding capability sprint in [statistics/UQ roadmap](docs/statistics-uq-v1.md) with typed APIs and shared ownership, without duplicating provider primitives.
 - Acceptance: J C J^T exact integer matrix and signed correlation, unit transformation, invalid PSD and singular covariance, typed errors and high precision extremes; test propagation_reference::correlated_joint_output_covariance; example propagation_reference asserts 0/8/16 variance and matrix entries. All applicable [verification gates](docs/checklist.md) pass on reviewed head; exact named tests and examples are planned, absent until delivered.
 - Scope: crates/tyche-core/src/uncertainty/; crates/tyche-core/tests/main/propagation_reference.rs; crates/tyche-core/examples/propagation_reference.rs.
-- Next step: record estimator contract and independent oracle before implementation; add docs and regression together.
+- Next step: add unit transformation through Aequitas dimensions and shared-source checks; a correctly rounded quadratic form in Eunomia would cut the dense form's cost.
 
 <a id="tyche-prop-002"></a>
 ## TYCHE-PROP-002 — Joint distribution Monte Carlo propagation [minor] — todo

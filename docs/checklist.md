@@ -20,7 +20,7 @@ All boxes are intentionally open until evidence on an exact reviewed revision ex
 - [ ] TYCHE-STAT-001: descriptive, weighted and covariance contracts and NIST StRD oracles; native precision and allocation evidence.
 - [ ] TYCHE-RESAMPLE-001: independent interval fixtures; deterministic and dependence-aware resampling semantics.
 - [ ] TYCHE-005: manifest-last reader/writer schema and negative controls; document Consus durability boundary.
-- [ ] TYCHE-PROP-001: covariance/Jacobian propagation, physical dimensions, PSD and shared-source checks.
+- [ ] TYCHE-PROP-001: covariance/Jacobian propagation, physical dimensions, PSD and shared-source checks. Propagation, budgets and PSD/rank validation shipped in 0.7.10; physical dimensions and shared-source checks remain.
 - [ ] TYCHE-PROP-002: joint Monte Carlo propagation, nonlinear witness, sampling/coverage uncertainty and replay.
 - [ ] TYCHE-INFER-001: supported distributions/inference/regression scope, reference matrix, hypothesis/interval semantics.
 - [ ] TYCHE-ATLAS-001: pinned all-member inventory and consumer owner acceptance; remove redundant local algorithms.

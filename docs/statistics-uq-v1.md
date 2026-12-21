@@ -15,7 +15,7 @@ Version numbers below are core package targets; adapters keep independent versio
 | 0.5.1 | Released-core correctness/replay and registry receipt, compatible repairs only | 0.5.2: additional compatible numerical repairs |
 | 0.6.0 | Existing UQ closure; stable moments, covariance, weighted and robust summaries, exact quantile policies; remove unsupported claims | 0.6.1: numeric extremes; 0.6.2: first consumer/performance corrections |
 | 0.7.0 | Reproducible resampling/intervals and versioned study schema; preserve manifest-last logical completeness | 0.7.1: bootstrap/replay fixes; 0.7.2: archive/consumer fixes |
-| 0.8.0 | Measurement uncertainty, covariance validation, first-order propagation and joint-output covariance | 0.8.1: units/range/PSD repairs |
+| 0.8.0 | Measurement uncertainty, covariance validation, first-order propagation and joint-output covariance (propagation, budgets and PSD validation shipped early in 0.7.10; units remain) | 0.8.1: units/range/PSD repairs |
 | 0.8.2 | Compatible fixes to 0.8 only, if needed; nonlinear features do not enter here | — |
 | 0.9.0 | Joint-distribution Monte Carlo propagation, nonlinear diagnostics, uncertainty budgets and coverage | 0.9.1: sampling/coverage fixes; 0.9.2: consumer corrections |
 | 0.10.0 | Distribution functions, inference and regression statistics; explicit supported parity subset | 0.10.1: tail/solver/degenerate-case repairs |

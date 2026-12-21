@@ -22,7 +22,7 @@
   `g_k C_kl g_l` of one output's variance and each input's correctly rounded
   share, with a total equal to the propagated variance bit for bit), `validate_covariance` /
   `CovarianceRank` (finite, exactly symmetric, positive semidefinite to
-  rounding by pivoted Cholesky, with the numerical rank) and
+  rounding, with the numerical rank) and
   `PropagationError`.
 - Every contraction goes through Eunomia's correctly rounded `fused_dot`
   (added in 0.13.9 and made cheap for short rows in 0.13.10, the new floor).
@@ -32,14 +32,18 @@
   (`J = [2^53, 1, -2^53]`, `L = [1, 1, 1]ᵀ` gives variance 1, not 0), and
   products that overflow alone but cancel are kept rather than refused; a
   term whose pair product `J_ak J_bl` overflows or underflows is split on
-  another pair of its three factors, so only a single out-of-range term is
-  refused.
+  another pair of its three factors, so a term is refused only when all
+  three pairwise products overflow. `variance_budget` also refuses an
+  out-of-range individual term or share.
   This replaces draft #214's interim policy of refusing absorbed summands
   (eunomia #316).
-- Validation equilibrates the covariance to correlations before the pivoted
-  Cholesky, so the PSD test is scale-free (`|r_kl| <= 1 + n·ε`), rejects NaN
-  anywhere, and needs a zero-variance input's whole row to be zero. The
-  propagated matrix itself is not certified PSD.
+- Validation scales the covariance to its correlation matrix `R` and accepts
+  it when Cholesky of `R + δI`, `δ = n (n + 5) ε`, completes: by Higham's
+  backward error bound this refuses only eigenvalues below about `-δ/2`, so
+  rounded rank-deficient covariances pass, and the test is scale-free. The
+  rank comes from pivoted Cholesky of `R` with the same tolerance. NaN is
+  refused in every comparison and a zero-variance input's whole row must be
+  zero. The propagated matrix itself is not certified PSD.
 - Shapes are const generics over shape-independent slice kernels; nothing
   is allocated. A `propagation` benchmark compares naive, dense and factor
   forms at 3, 8 and 16 inputs.
