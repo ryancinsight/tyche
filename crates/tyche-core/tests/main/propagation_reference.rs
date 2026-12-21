@@ -343,7 +343,8 @@ fn semidefinite_tolerance_sits_between_rounding_and_indefiniteness() {
         validate_covariance(&pair(1.0 + 64.0 * f64::EPSILON)),
         Err(NotPositiveSemidefinite { index: 1 })
     );
-    // Rank: eigenvalue 2^-40 is kept, 2^-50 (about 4ε) is below δ = 14ε.
+    // Rank: a second pivot 1 - r² of about 2^-40 is kept, and of about
+    // 2^-50 (4ε) is below δ = 14ε.
     assert_eq!(
         validate_covariance(&pair(1.0 - 2.0_f64.powi(-41)))
             .map(tyche_core::uncertainty::CovarianceRank::rank),
@@ -461,5 +462,50 @@ fn overflow_is_judged_per_term() {
     assert_eq!(
         variance_budget(&gradient, &covariance),
         Err(PropagationError::Overflow)
+    );
+}
+
+#[test]
+fn validation_pins_tolerance_index_and_nan() {
+    use PropagationError::{NotPositiveSemidefinite, Overflow};
+    use tyche_core::uncertainty::CovarianceRank;
+    let epsilon = f64::EPSILON;
+    // Equicorrelation -1/2 - t in three inputs has least eigenvalue -2t;
+    // δ = 24ε: -20ε (about -0.83δ) is accepted, -40ε (about -1.67δ) refused.
+    let equicorrelated = |offset: f64| {
+        let r = -0.5 - offset;
+        [[1.0, r, r], [r, 1.0, r], [r, r, 1.0]]
+    };
+    assert_eq!(
+        validate_covariance(&equicorrelated(10.0 * epsilon)).map(CovarianceRank::rank),
+        Ok(2)
+    );
+    assert_eq!(
+        validate_covariance(&equicorrelated(20.0 * epsilon)),
+        Err(NotPositiveSemidefinite { index: 2 })
+    );
+    // A leading zero-variance input: δ counts the three active inputs (24ε,
+    // not 36ε), and the refusal names the original index.
+    let r = -0.5 - 15.0 * epsilon;
+    let padded = [
+        [0.0, 0.0, 0.0, 0.0],
+        [0.0, 1.0, r, r],
+        [0.0, r, 1.0, r],
+        [0.0, r, r, 1.0],
+    ];
+    assert_eq!(
+        validate_covariance(&padded),
+        Err(NotPositiveSemidefinite { index: 3 })
+    );
+    // An overflowing correlation beside a zero one leaves a NaN pivot.
+    let nan_pivot = [[1e-300, 0.0, 1e300], [0.0, 1.0, 0.0], [1e300, 0.0, 1e-300]];
+    assert_eq!(
+        validate_covariance(&nan_pivot),
+        Err(NotPositiveSemidefinite { index: 2 })
+    );
+    // J L = 2^600 is finite; its Gram entry 2^1200 is not.
+    assert_eq!(
+        propagate_factor_covariance(&[[2.0_f64.powi(600)]], &[[1.0]]),
+        Err(Overflow)
     );
 }

@@ -40,7 +40,7 @@
 //!
 //! The kernels allocate nothing. [`propagate_covariance`] keeps `5n²`
 //! scalars of scratch on the stack (`4n²` for the pieces, `n²` for
-//! validation): about 80 KiB for `f64` at `n = 32` and 0.6 MiB at 128, so
+//! validation): about 40 KiB for `f64` at `n = 32` and 0.6 MiB at 128, so
 //! use [`propagate_factor_covariance`] or a larger stack for wide models.
 //! Matrix shapes are const generics; the
 //! arithmetic runs in shape-independent slice kernels, so each scalar type
@@ -159,6 +159,8 @@ impl CovarianceRank {
 /// failed. Because `R` has a unit diagonal, the test does not depend on the
 /// inputs' scales; it assumes the variances are normal numbers, since a
 /// subnormal variance carries more than a unit roundoff of relative error.
+/// `δ` grows as `n²`, so the test is meaningful only while `δ` is well below
+/// one (for `f32`, `n` up to a few hundred).
 /// Every comparison refuses NaN. Runs in `O(n³)`, with `n²` scalars of stack
 /// scratch, and allocates nothing.
 ///
