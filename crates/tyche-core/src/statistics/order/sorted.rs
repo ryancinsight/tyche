@@ -79,11 +79,10 @@ impl<'a, T: RealField> SortedSample<'a, T> {
     }
 
     /// Type-7 quantile using a checked binary64 probability (0.7.0 API).
+    ///
+    /// Superseded by [`Self::linear_quantile_with`], which takes either
+    /// probability type; this forwarder is planned for removal in 0.8.0.
     #[must_use]
-    #[deprecated(
-        since = "0.7.5",
-        note = "use `linear_quantile_with`, which takes `UnitProbability` or `EmpiricalProbability`; removed in 0.8.0"
-    )]
     pub fn linear_quantile_f64(self, probability: UnitProbability) -> T {
         self.linear_quantile_with(probability)
     }

@@ -28,6 +28,10 @@ harness = false
 name = "correlation_report"
 harness = false
 
+[[bench]]
+name = "quantile_interpolation"
+harness = false
+
 [features]
 default = ["std"]
 std = ["eunomia/std"]

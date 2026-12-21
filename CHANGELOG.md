@@ -5,20 +5,24 @@
 ## tyche-core 0.7.5
 
 - Fix type-7 `linear_quantile` interpolation losing or flipping the sign of
-  results near zero between opposite-sign endpoints (#224). The weighted sum
-  `l·c + u·r` now goes through Eunomia 0.13.7's correctly rounded
-  `RealElement::fused_product_sum` instead of a rounded endpoint sum or
-  difference: power-of-two denominators are correctly rounded, other
-  denominators below 2^53 are within one ulp with the sign kept, and larger
-  denominators keep the exact signed midpoint imbalance. Applies to
-  `SortedSample` and `SelectionSample`, `median`, `linear_quantile_with` and
-  `linear_fraction`. Requires `eunomia` 0.13.7.
+  results near zero between opposite-sign endpoints (#224). Between endpoints
+  of opposite signs, the weighted sum `l·c + u·r` now goes through Eunomia
+  0.13.7's correctly rounded `RealElement::fused_product_sum` instead of a
+  rounded endpoint sum or difference: binary64 results are correctly rounded
+  for power-of-two denominators with weights of at most 53 bits, within one
+  ulp with the sign kept for other denominators below 2^53, and keep the exact
+  signed midpoint imbalance beyond that. Same-sign endpoints, which cannot
+  cancel, take one fused multiply-add and are 25% faster than 0.7.4 on the
+  new `quantile_interpolation` benchmark; the pair straddling zero costs about
+  41 ns instead of 17 ns. binary32 is evaluated in binary64 and rounded once
+  more, as before. Applies to `SortedSample` and `SelectionSample`, `median`,
+  `linear_quantile_with` and `linear_fraction`. Requires `eunomia` 0.13.7.
 - `Covariance::pearson` clamps a finite rounded correlation beyond `[-1, 1]`
   to `±1` instead of returning `Unrepresentable` (#216). Exactly linear data
   returns `±1`, matching NumPy `corrcoef` and `CorrelationScreening`.
-- Deprecate `linear_quantile_f64` on `SortedSample` and `SelectionSample` in
-  favour of `linear_quantile_with`, which takes either probability type; it is
-  removed in 0.8.0.
+- Document `linear_quantile_f64` on `SortedSample` and `SelectionSample` as
+  superseded by `linear_quantile_with`, which takes either probability type;
+  it is planned for removal in 0.8.0.
 - [internal] One compensated-summation step serves the shape and entropy
   estimators.
 - Correct Morris screening's `sigma` to use the sample denominator `n - 1`

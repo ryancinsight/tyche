@@ -1,7 +1,7 @@
 //! Type-7 interpolation between adjacent observations without spurious
 //! overflow, cancellation loss or double rounding near the subnormal range.
 
-use eunomia::{RealElement, RealField};
+use eunomia::{FloatElement, NumericElement, RealElement, RealField};
 
 use super::probability::{binary_parts, binary_ratio};
 
@@ -32,16 +32,34 @@ pub(super) fn interpolate_rational<T: RealField>(
     if let Some(value) = interpolate_low_binade(lower, upper, remainder, denominator) {
         return value;
     }
-    // Widen narrower formats before forming interpolation weights. Rounding a
-    // coefficient first in binary32 can magnify its error near cancellation.
-    // Preserve native arithmetic for f64 and any future wider RealField.
-    if T::EPSILON > T::from_f64(f64::EPSILON) {
-        return T::from_f64(interpolate_rational(
-            lower.to_f64(),
-            upper.to_f64(),
-            remainder,
-            denominator,
-        ));
+    // Every RealField format is at most binary64 (f32, f64 and their F32/F64
+    // wrappers), so evaluate in binary64 and round once into `T`: exact for
+    // f64 and F64. Widening binary32 before forming weights also avoids
+    // magnifying a rounded binary32 coefficient near cancellation. The
+    // kernels below are concrete binary64, one instantiation for every `T`.
+    T::from_f64(interpolate_binary64(
+        lower.to_f64(),
+        upper.to_f64(),
+        complement,
+        remainder,
+        denominator,
+    ))
+}
+
+// Distinct finite binary64 endpoints above the smallest normal binade, with
+// unequal integer weights `c = complement`, `r = remainder`, `d = c + r`.
+fn interpolate_binary64(
+    lower: f64,
+    upper: f64,
+    complement: u64,
+    remainder: u64,
+    denominator: u64,
+) -> f64 {
+    // Only endpoints of opposite signs can cancel (tyche #224). Same-sign
+    // endpoints take the one-fma anchored form, which cannot cancel and costs
+    // a quarter of a provider sum on the common path.
+    if !(lower < 0.0 && upper > 0.0) {
+        return interpolate_anchored(lower, upper, complement, remainder, denominator);
     }
     if let Some(value) = interpolate_dyadic(lower, upper, complement, remainder, denominator) {
         return value;
@@ -52,143 +70,165 @@ pub(super) fn interpolate_rational<T: RealField>(
     interpolate_rounded_weight(lower, upper, complement, remainder, denominator)
 }
 
-// An integer weight below 2^53 converts to binary64 exactly; larger ones only
-// when their low bits are zero. `None` when the conversion would round.
+// An integer weight converts to binary64 exactly when it has at most 53
+// significant bits. `None` when the conversion would round.
 #[expect(
     clippy::cast_precision_loss,
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,
     reason = "the round trip detects any rounding of the integer weight"
 )]
-fn exact_weight<T: RealField>(weight: u64) -> Option<T> {
+fn exact_weight(weight: u64) -> Option<f64> {
     let converted = weight as f64;
-    (converted < 18_446_744_073_709_551_616.0 && converted as u64 == weight)
-        .then(|| T::from_f64(converted))
+    (converted < 18_446_744_073_709_551_616.0 && converted as u64 == weight).then_some(converted)
 }
 
-// Power-of-two denominator: both weights c/d and r/d are exact binary
-// fractions whenever the integers c and r are, so `l·(c/d) + u·(r/d)` is
-// evaluated as if exactly and rounded once, subnormal results included
-// (tyche #224). The provider kernel keeps intermediate products that would
-// overflow or underflow on their own.
-fn interpolate_dyadic<T: RealField>(
-    lower: T,
-    upper: T,
+// Opposite-sign endpoints, power-of-two denominator, weights of at most 53
+// significant bits: both `c/d` and `r/d` are exact binary fractions, so
+// `l·(c/d) + u·(r/d)` is evaluated as if exactly and rounded once, subnormal
+// results included. The
+// provider kernel keeps intermediate products that would overflow or
+// underflow on their own.
+fn interpolate_dyadic(
+    lower: f64,
+    upper: f64,
     complement: u64,
     remainder: u64,
     denominator: u64,
-) -> Option<T> {
+) -> Option<f64> {
     if !denominator.is_power_of_two() {
         return None;
     }
     let shift = i32::try_from(denominator.trailing_zeros()).expect("at most 63");
-    let lower_weight = exact_weight::<T>(complement)?.scale_binary(-shift);
-    let upper_weight = exact_weight::<T>(remainder)?.scale_binary(-shift);
+    let lower_weight = exact_weight(complement)?.scale_binary(-shift);
+    let upper_weight = exact_weight(remainder)?.scale_binary(-shift);
     Some(
-        T::fused_product_sum([lower, upper], [lower_weight, upper_weight], T::ZERO)
+        f64::fused_product_sum([lower, upper], [lower_weight, upper_weight], 0.0)
             .clamp(lower, upper),
     )
 }
 
-// General denominator below 2^53: evaluate the exact numerator `E = l·c + u·r`
-// rounded once, divide, and add back both the division remainder (exact with
-// a fused multiply-add) and the rounding error of `E` (one more provider sum
-// against the rounded numerator). The result is within one unit in the last
-// place and keeps the sign of `E`; it never turns a representable nonzero
-// quotient into zero. Endpoints are rescaled by a power of two so neither the
-// numerator nor the correction terms overflow or leave the normal range.
-fn interpolate_quotient<T: RealField>(
-    lower: T,
-    upper: T,
+// Opposite-sign endpoints, denominator below 2^53 and not a power of two:
+// evaluate the exact numerator `E = l·c + u·r` rounded once, divide, and add
+// back the division remainder (exact with a fused multiply-add) and the
+// rounding error of `E` (one more provider sum against the rounded
+// numerator). The binary64 result is within one unit in the last place and
+// keeps the sign of `E`; a nonzero quotient never becomes zero. Endpoints are
+// rescaled by a power of two so neither the numerator nor the correction
+// terms overflow or leave the normal range. Unscaling a result that lies in
+// the subnormal range rounds once more, still within one unit there.
+fn interpolate_quotient(
+    lower: f64,
+    upper: f64,
     complement: u64,
     remainder: u64,
     denominator: u64,
-) -> Option<T> {
+) -> Option<f64> {
     if denominator >= 1 << 53 {
         return None;
     }
-    let (complement_weight, remainder_weight, divisor) = (
-        exact_weight::<T>(complement)?,
-        exact_weight::<T>(remainder)?,
-        exact_weight::<T>(denominator)?,
-    );
-    let maximum_exponent = T::max_value().binary_exponent().expect("finite maximum");
+    let weights = [exact_weight(complement)?, exact_weight(remainder)?];
+    let divisor = exact_weight(denominator)?;
     let exponent = lower
         .abs()
-        .max_scalar(upper.abs())
+        .max(upper.abs())
         .binary_exponent()
         .expect("distinct finite endpoints");
-    // |E| < 2^(exponent + 1 + 53); a nonzero E near the subnormal range forces
-    // both endpoints below 2^(exponent), so scaling them up cannot overflow.
-    let scale = if exponent > maximum_exponent - 55 {
+    // |E| < 2^(exponent + 1 + 53). A nonzero E near the subnormal range forces
+    // both endpoints below 2^-794, so scaling them up cannot overflow.
+    let scale = if exponent > f64::MAX_EXP - 1 - 55 {
         -55
-    } else if exponent < 160 - maximum_exponent {
+    } else if exponent < 160 + f64::MIN_EXP {
         128
     } else {
         0
     };
-    let least_subnormal = T::ONE.scale_binary(
-        1 - maximum_exponent + T::EPSILON.binary_exponent().expect("positive epsilon"),
-    );
-    let scaled = |value: T| {
+    let least_subnormal = f64::from_bits(1);
+    let scaled = |value: f64| {
         let result = value.scale_binary(scale);
         // Keep the sign of an endpoint flushed by downscaling: it can only
         // break an exact tie of the dominant term.
-        if result == T::ZERO && value != T::ZERO {
+        if result == 0.0 && value != 0.0 {
             least_subnormal.copysign(value)
         } else {
             result
         }
     };
     let endpoints = [scaled(lower), scaled(upper)];
-    let weights = [complement_weight, remainder_weight];
-    let numerator = T::fused_product_sum(endpoints, weights, T::ZERO);
-    if numerator == T::ZERO {
-        return Some(T::ZERO);
+    let numerator = f64::fused_product_sum(endpoints, weights, 0.0);
+    if numerator == 0.0 {
+        return Some(0.0);
     }
     let quotient = numerator / divisor;
     let division_remainder = (-quotient).scalar_fmadd(divisor, numerator);
-    let numerator_error = T::fused_product_sum(endpoints, weights, -numerator);
+    let numerator_error = f64::fused_product_sum(endpoints, weights, -numerator);
     let value = quotient + (division_remainder + numerator_error) / divisor;
     Some(value.scale_binary(-scale).clamp(lower, upper))
 }
 
-// Denominators of 2^53 or more that are not powers of two. Only one weight is
-// rounded, and never as `1 - rounded_near_one_weight`, which can erase the
-// other endpoint's contribution.
+// Opposite-sign endpoints with a denominator of 2^53 or more that is not a
+// power of two, or a weight with more than 53 significant bits. Only one
+// weight is rounded, and never as `1 - rounded_near_one_weight`, which can
+// erase the other endpoint's contribution.
 //
 // Around the midpoint, two independently rounded near-half weights can both
 // become 1/2 and erase a representable cancellation residual. Keep the signed
 // imbalance `|r - c|/d` exact before converting it, and evaluate
-// `l/2 + u/2 + h·(u - l)` with `h = ±imbalance/(2d)`: the small term is one
-// provider sum, and the whole is a second provider sum rounded once.
-// Elsewhere evaluate `anchor + w·(other - anchor)` with the smaller weight `w`
-// as one provider sum.
+// `l/2 + u/2 + h·(u - l)` with `h = ±imbalance/(2d)`: the small term `h·(u - l)`
+// is one provider sum (rounded), and adding it to `l/2 + u/2` is a second
+// provider sum, rounded once. Elsewhere evaluate `anchor + w·(other - anchor)`
+// with the smaller weight `w` as one provider sum. These rounded weights carry
+// no sign or near-zero guarantee.
 #[expect(
     clippy::cast_precision_loss,
     reason = "only the interpolation weight is rounded; rank and complementary numerator were computed exactly"
 )]
-fn interpolate_rounded_weight<T: RealField>(
-    lower: T,
-    upper: T,
+fn interpolate_rounded_weight(
+    lower: f64,
+    upper: f64,
     complement: u64,
     remainder: u64,
     denominator: u64,
-) -> T {
+) -> f64 {
     let near_upper = remainder > complement;
     let imbalance = remainder.abs_diff(complement);
-    let half = T::ONE.scale_binary(-1);
     if imbalance <= denominator / 2 {
-        let magnitude = T::from_f64(imbalance as f64 / denominator as f64).scale_binary(-1);
+        let magnitude = (imbalance as f64 / denominator as f64) * 0.5;
         let signed = if near_upper { magnitude } else { -magnitude };
-        let offset = T::fused_product_difference([upper, lower], [signed, signed], T::ZERO);
-        return T::fused_product_sum([lower, upper], [half, half], offset).clamp(lower, upper);
+        let offset = f64::fused_product_difference([upper, lower], [signed, signed], 0.0);
+        return f64::fused_product_sum([lower, upper], [0.5, 0.5], offset).clamp(lower, upper);
     }
-    let weight = T::from_f64(remainder.min(complement) as f64 / denominator as f64);
+    let weight = remainder.min(complement) as f64 / denominator as f64;
     if near_upper {
-        T::fused_product_difference([lower, upper], [weight, weight], upper)
+        f64::fused_product_difference([lower, upper], [weight, weight], upper)
     } else {
-        T::fused_product_difference([upper, lower], [weight, weight], lower)
+        f64::fused_product_difference([upper, lower], [weight, weight], lower)
+    }
+    .clamp(lower, upper)
+}
+
+// Endpoints of one sign (or one zero): `anchor + w·(other - anchor)` with the
+// smaller weight `w` cannot cancel, so one fused multiply-add suffices. The
+// difference of same-sign finite values cannot overflow, and the fused
+// product cannot underflow before the addition. The result is within two
+// units in the last place.
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "only the interpolation weight is rounded; rank and complementary numerator were computed exactly"
+)]
+fn interpolate_anchored(
+    lower: f64,
+    upper: f64,
+    complement: u64,
+    remainder: u64,
+    denominator: u64,
+) -> f64 {
+    let difference = upper - lower;
+    let weight = remainder.min(complement) as f64 / denominator as f64;
+    if remainder > complement {
+        difference.scalar_fmadd(-weight, upper)
+    } else {
+        difference.scalar_fmadd(weight, lower)
     }
     .clamp(lower, upper)
 }

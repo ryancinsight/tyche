@@ -54,21 +54,26 @@ Exact rank arithmetic does not imply arbitrary-precision interpolation. The
 rational interpolation path widens binary32 inputs into binary64; other scalar
 formats retain their native arithmetic. The output is rounded into the sample
 type. This prevents narrowing a coefficient first from magnifying its rounding
-error near cancellation. Above the smallest normal binade the weighted sum
-`l·c + u·r` is never formed from a rounded endpoint sum or difference
-(tyche #224); it goes through Eunomia's correctly rounded two-product sum
-(`RealElement::fused_product_sum`):
+error near cancellation. Above the smallest normal binade, interpolation
+between endpoints of opposite signs, the only ones that can cancel, never
+forms `l·c + u·r` from a rounded endpoint sum or difference (tyche #224); it
+goes through Eunomia's correctly rounded two-product sum
+(`RealElement::fused_product_sum`). The binary64 result is:
 
-- a power-of-two denominator gives exact weights `c/d` and `r/d`, so the result
-  is `l·c/d + u·r/d` rounded once;
-- any other denominator below 2^53 forms the exact numerator rounded once,
-  divides, and adds back the division remainder and the numerator's rounding
-  error, which is within one unit in the last place and keeps the sign of a
-  near-zero result;
-- larger denominators round one weight: near an endpoint the smaller rational
-  remainder, near the midpoint the exact signed difference between the two
-  rational weights, so rounding both near-half weights to one half cannot
-  erase a representable cancellation residual.
+- correctly rounded for a power-of-two denominator whose weights `c` and `r`
+  have at most 53 significant bits (`l·c/d + u·r/d` is rounded once);
+- within one unit in the last place, with the sign of a near-zero result kept,
+  for any other denominator below 2^53 (the exact numerator is rounded once,
+  divided, and corrected by the division remainder and the numerator's
+  rounding error);
+- otherwise evaluated with one rounded weight: near an endpoint the smaller
+  rational remainder, near the midpoint the exact signed difference between
+  the two rational weights, so rounding both near-half weights to one half
+  cannot erase a representable cancellation residual.
+
+Endpoints of one sign cannot cancel and use one fused multiply-add from the
+nearer endpoint, within two units in the last place. binary32 samples are
+evaluated in binary64 and rounded once more into binary32.
 
 In and below the smallest normal binade, rational interpolation uses
 exact signed integer multiples of the smallest subnormal and an `i128` weighted
