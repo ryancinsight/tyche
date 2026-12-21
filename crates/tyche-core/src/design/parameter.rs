@@ -96,18 +96,27 @@ impl<'a, T: RealField> Parameter<'a, T> {
 
     /// Map a normalized coordinate in `[0, 1)` into the parameter interval.
     ///
-    /// The result lies in `[lower, upper)` for every scalar: a coordinate
-    /// just below one can round to `upper` when narrowed to binary32 or when
-    /// the affine map rounds, so such a result is replaced by the largest
-    /// value below `upper` (#218). In-range results are unchanged.
+    /// For a coordinate in `[0, 1)` the result lies in `[lower, upper)` for
+    /// every scalar: a coordinate just below one can round to `upper` when
+    /// narrowed to binary32 or when the affine map rounds, so such a result is
+    /// replaced by the largest value below `upper` (#218). An interval wider
+    /// than the largest finite value is mapped through its half-width, so the
+    /// result stays finite. In-range results are unchanged, and a `NaN`
+    /// coordinate stays `NaN`.
     #[must_use]
     pub fn map_unit(&self, unit: f64) -> T {
         let coordinate = T::from_f64(unit);
-        let mapped = self.lower + coordinate * (self.upper - self.lower);
-        if mapped < self.upper {
-            mapped
+        let span = self.upper - self.lower;
+        let mapped = if span.is_finite() {
+            self.lower + coordinate * span
         } else {
+            let half = coordinate * (self.upper.scale_binary(-1) - self.lower.scale_binary(-1));
+            self.lower + half + half
+        };
+        if mapped >= self.upper {
             self.upper.next_down().max_scalar(self.lower)
+        } else {
+            mapped
         }
     }
 }

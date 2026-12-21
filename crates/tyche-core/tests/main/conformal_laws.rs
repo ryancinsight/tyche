@@ -111,8 +111,9 @@ fn binary32_rank_is_exact() {
         calibrator.quantile_sorted(&scores),
         Ok(ConformalQuantile::Finite(15.0))
     );
-    assert_eq!(calibrator.calibrate_sorted(&scores), Ok(15.0));
-    // Randomized against an exact rational rank for both formats.
+    // The 0.7 capped form keeps its binary32 rank arithmetic (16).
+    assert_eq!(calibrator.calibrate_sorted(&scores), Ok(16.0));
+    // Randomized binary32 alphas against an exact rational rank.
     let mut state = 0x243F_6A88_85A3_08D3_u64;
     for _ in 0..4_000 {
         state ^= state << 13;
@@ -143,4 +144,50 @@ fn binary32_rank_is_exact() {
         let sorted: Vec<f32> = (1..=len).map(|index| index as f32).collect();
         assert_eq!(calibrator.quantile_sorted(&sorted), Ok(expected));
     }
+}
+
+#[test]
+fn binary64_rank_is_the_ceiling_of_the_exact_product() {
+    // Independent of the implementation's `(n+1) - floor((n+1)·alpha)`:
+    // alpha = k/2^40 exactly, and k = ceil((n+1)(2^40 - k_alpha) / 2^40).
+    let mut state = 0xB7E1_5162_8AED_2A6B_u64;
+    for _ in 0..4_000 {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        let len = usize::try_from(1 + state % 3_000).expect("small");
+        let numerator = 1 + (state >> 24) % ((1 << 40) - 1);
+        #[expect(clippy::cast_precision_loss, reason = "40-bit numerator")]
+        let alpha = numerator as f64 / (1_u64 << 40) as f64;
+        let count = len as u128 + 1;
+        let rank = (count * u128::from((1_u64 << 40) - numerator)).div_ceil(1 << 40);
+        let rank = usize::try_from(rank).expect("small");
+        #[expect(clippy::cast_precision_loss, reason = "small integers")]
+        let sorted: Vec<f64> = (1..=len).map(|index| index as f64).collect();
+        let expected = if rank > len {
+            ConformalQuantile::Unbounded
+        } else {
+            #[expect(clippy::cast_precision_loss, reason = "small integers")]
+            ConformalQuantile::Finite(rank as f64)
+        };
+        let calibrator = ConformalCalibrator::new(alpha).expect("valid");
+        assert_eq!(calibrator.quantile_sorted(&sorted), Ok(expected));
+        let wrapped = ConformalCalibrator::new(eunomia::F64(alpha)).expect("valid");
+        let wrapped_sorted: Vec<eunomia::F64> = sorted.iter().map(|&v| eunomia::F64(v)).collect();
+        let wrapped_radius = wrapped
+            .quantile_sorted(&wrapped_sorted)
+            .expect("valid")
+            .radius();
+        let native_radius = calibrator.quantile_sorted(&sorted).expect("valid").radius();
+        assert_eq!(wrapped_radius.0.to_bits(), native_radius.to_bits());
+    }
+    // Decimal 0.3 is stored slightly low: rank 8 of 9, one more conservative
+    // than the decimal arithmetic of the 0.7 capped form (rank 7).
+    let nine: Vec<f64> = (1..=9).map(f64::from).collect();
+    let calibrator = ConformalCalibrator::new(0.3_f64).expect("valid");
+    assert_eq!(
+        calibrator.quantile_sorted(&nine),
+        Ok(ConformalQuantile::Finite(8.0))
+    );
+    assert_eq!(calibrator.calibrate_sorted(&nine), Ok(7.0));
 }

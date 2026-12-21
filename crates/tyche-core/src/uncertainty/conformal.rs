@@ -40,26 +40,33 @@ impl<T: RealField> ConformalCalibrator<T> {
     /// Sort caller scores and return `ceil((n+1)(1-alpha))`, capped at `n`.
     ///
     /// The cap returns the largest score when `alpha < 1/(n+1)`, where the
-    /// finite-sample-valid quantile is `+∞`, so that case under-covers (#217).
-    /// [`Self::quantile_in_place`] reports it as
-    /// [`ConformalQuantile::Unbounded`]; this method is kept for 0.7
-    /// compatibility and is planned for removal in 0.8.0.
+    /// finite-sample-valid quantile is `+∞`, so that case under-covers, and
+    /// the rank is evaluated in `T`, which can round one rank high in
+    /// binary32 (#217). [`Self::quantile_in_place`] reports the first case as
+    /// [`ConformalQuantile::Unbounded`] and computes the rank exactly; this
+    /// method keeps its 0.7 values and is planned for removal in 0.8.0.
     ///
     /// # Errors
     ///
     /// Rejects empty, negative, or non-finite scores.
     pub fn calibrate_in_place(self, scores: &mut [T]) -> Result<T, ConformalError<T>> {
-        let rank = self.sort_and_rank(scores)?;
-        Ok(scores[rank.min(scores.len()) - 1])
+        self.sort_and_rank(scores)?;
+        Ok(self.legacy_select_sorted(scores))
     }
 
     /// Sort caller scores and return the split-conformal quantile.
     ///
     /// The quantile is the order statistic of rank `k = ceil((n+1)(1-alpha))`,
-    /// computed exactly in integers from the binary64 value of `alpha` (no
-    /// rank rounds across an integer in binary32), or
+    /// computed exactly in integers from the stored binary value of `alpha`
+    /// (no rank rounds across an integer in binary32), or
     /// [`ConformalQuantile::Unbounded`] when `k > n`: then no finite score
     /// gives the advertised coverage of at least `1 - alpha`.
+    ///
+    /// A decimal `alpha` that binary64 stores slightly low, such as `0.3`,
+    /// gives one rank higher than the decimal arithmetic when `(n+1)·alpha`
+    /// is an integer (for `alpha = 0.3`, `n = 9`: rank 8, not 7). The
+    /// selection is then one rank more conservative and still covers the
+    /// stored `alpha`.
     ///
     /// # Errors
     ///
@@ -122,6 +129,32 @@ impl<T: RealField> ConformalCalibrator<T> {
         Ok(self.corrected_rank(scores.len()))
     }
 
+    // The 0.7 capped selection, kept bit for bit: the rank is evaluated in
+    // `T` arithmetic, so it follows the decimal intent of a typed `alpha` in
+    // binary64 but can round one rank high in binary32 (#217). Superseded by
+    // the exact rank of `quantile_*`.
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "structural ranks are embedded into T before native-precision arithmetic"
+    )]
+    fn legacy_select_sorted(self, scores: &[T]) -> T {
+        let corrected_rank =
+            (T::from_f64((scores.len() + 1) as f64) * (T::ONE - self.miscoverage)).ceil();
+        scores
+            .iter()
+            .enumerate()
+            .find(|(index, _)| T::from_f64((index + 1) as f64) >= corrected_rank)
+            .map_or_else(
+                || {
+                    scores
+                        .last()
+                        .copied()
+                        .expect("invariant: score validation rejects empty slices")
+                },
+                |(_, &score)| score,
+            )
+    }
+
     // `ceil((n+1)(1-alpha)) = (n+1) - floor((n+1)·alpha)`, exactly: `alpha`
     // is the binary64 value `m·2^-s` (exact for every RealField format), and
     // `(n+1)·m` fits u128.
@@ -147,7 +180,7 @@ impl<T: RealField> ConformalCalibrator<T> {
     /// Rejects empty, negative, non-finite, or decreasing scores.
     pub fn calibrate_sorted(self, scores: &[T]) -> Result<T, ConformalError<T>> {
         validate_sorted(scores)?;
-        Ok(scores[self.corrected_rank(scores.len()).min(scores.len()) - 1])
+        Ok(self.legacy_select_sorted(scores))
     }
     /// Form a symmetric interval.
     pub fn interval(self, prediction: T, radius: T) -> PredictionInterval<T> {

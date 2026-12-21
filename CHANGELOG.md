@@ -17,9 +17,13 @@
 - Add `ConformalQuantile` and `ConformalCalibrator::quantile_in_place` and
   `quantile_sorted`, which return `Unbounded` when `ceil((n+1)(1-alpha)) > n`
   instead of under-covering with the largest score, and compute the rank
-  exactly in integers (#217). The capped `calibrate_in_place` and
-  `calibrate_sorted` keep their values, now with the exact rank (fixing a
-  binary32 rank one too high), and are documented as superseded.
+  exactly in integers from the stored `alpha` (#217). A decimal `alpha`
+  stored slightly low, such as 0.3, can select one rank higher than decimal
+  arithmetic (more conservative). The capped `calibrate_in_place` and
+  `calibrate_sorted` keep their 0.7 values bit for bit and are documented as
+  superseded.
+- `Parameter::map_unit` maps an interval wider than the largest finite value
+  through its half-width instead of returning infinity or NaN.
 
 ## tyche-core 0.7.5
 
