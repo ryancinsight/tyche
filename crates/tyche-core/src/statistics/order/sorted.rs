@@ -61,6 +61,13 @@ impl<'a, T: RealField> SortedSample<'a, T> {
         self.values[probability.index(self.values.len())]
     }
 
+    /// Type-1 quantile of a binary64 probability in `[0, 1]`, with the rank
+    /// `max(1, ceil(n p))` computed exactly from the binary value.
+    pub(crate) fn empirical_quantile_binary(self, probability: f64) -> T {
+        debug_assert!((0.0..=1.0).contains(&probability));
+        self.values[super::probability::binary_lower_rank_index(probability, self.values.len())]
+    }
+
     /// Legacy floor-rank quantile: zero-based index `min(floor(n*p), n-1)`.
     ///
     /// The rank is computed exactly from the rational probability. This is

@@ -1354,7 +1354,7 @@ dependencies = [
 
 [[package]]
 name = "tyche-core"
-version = "0.7.8"
+version = "0.7.9"
 dependencies = [
  "criterion",
  "eunomia",

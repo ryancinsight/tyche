@@ -12,6 +12,25 @@
   commit the published 0.13.0 crate was built from, and `deny.toml` allows
   only the consus git source. Supersedes #236.
 
+## tyche-core 0.7.9
+
+- Add `BootstrapIntervalPolicy::bca` and `BcaInterval`: bias-corrected and
+  accelerated intervals for every supported scalar type (endpoints in the
+  replicate type, diagnostics in binary64, read through accessors). Bias
+  uses the midrank proportion below the estimate; acceleration uses the
+  jackknife skewness; endpoints are exact type-1 ranks of the adjusted
+  binary64 probabilities, or the policy's rational ranks when both
+  corrections are exactly zero. New refusals join `BootstrapIntervalError`:
+  `InsufficientJackknife`, `Jackknife`, `DegenerateBias` and
+  `SingularAdjustment`.
+- The standard-normal quantile behind BCa is Wichura's AS 241 with a Halley
+  step in the tails (within four ulps of a 200-bit reference down to the
+  smallest subnormal), replacing #208's 80-step `erfc` bisection.
+- Add `StratifiedBootstrap` and `StratifiedError`: count-preserving
+  resampling within contiguous strata on global draw addresses; one stratum
+  replays the IID design.
+- Salvaged from draft #208 and reviewed against current `main`.
+
 ## tyche-core 0.7.8
 
 - Add `BootstrapIntervalPolicy` with equal-tail `percentile` and `basic`

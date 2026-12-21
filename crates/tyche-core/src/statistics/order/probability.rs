@@ -4,7 +4,7 @@ use core::num::{NonZeroU64, NonZeroUsize};
 use eunomia::RealField;
 
 use super::OrderError;
-use super::interpolation::{interpolate_fraction, interpolate_rational};
+use super::interpolation::{interpolate_fraction, interpolate_rational, rounded_ratio};
 
 // Precondition: finite probability in [0, 1]. The significand is at most
 // 53 bits, so multiplication by a 64-bit observation count fits in u128.
@@ -36,6 +36,20 @@ pub fn binary_upper_tail_index(probability: f64, len: usize) -> Result<usize, Or
     }
     let rank = product.div_ceil(1_u128 << shift).max(1);
     Ok(len - usize::try_from(rank).map_err(|_| OrderError::Unrepresentable)?)
+}
+
+// Zero-based type-1 index `max(1, ceil(n p)) - 1` of a binary64 probability
+// in [0, 1], exact: n * significand fits u128 and the shift is a power of two.
+pub(super) fn binary_lower_rank_index(probability: f64, len: usize) -> usize {
+    let (significand, shift) = binary_parts(probability);
+    let count = u64::try_from(len).expect("supported pointer width");
+    let product = u128::from(count) * u128::from(significand);
+    let rank = if shift >= 128 {
+        u128::from(product != 0)
+    } else {
+        product.div_ceil(1_u128 << shift)
+    };
+    usize::try_from(rank.saturating_sub(1)).expect("rank bounded by slice length")
 }
 
 // Reduce a finite binary64 probability to a u64 ratio when its denominator
@@ -84,6 +98,11 @@ impl EmpiricalProbability {
             numerator,
             denominator,
         })
+    }
+
+    /// The probability correctly rounded to binary64.
+    pub(crate) fn to_binary64(self) -> f64 {
+        rounded_ratio(self.numerator, self.denominator.get())
     }
 
     /// Exact numerator supplied at construction.
