@@ -43,4 +43,4 @@ pub use statistics::{
     SensitivityKind, SensitivityReport, SobolIndices, SobolKind, SobolReport, VariancePolicy,
 };
 pub use study::{Sample, Study, StudyError};
-pub use uncertainty::{ConformalCalibrator, ConformalError, PredictionInterval};
+pub use uncertainty::{ConformalCalibrator, ConformalError, ConformalQuantile, PredictionInterval};

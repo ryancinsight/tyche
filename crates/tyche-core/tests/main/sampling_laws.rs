@@ -110,3 +110,42 @@ proptest::proptest! {
         }
     }
 }
+
+#[test]
+fn map_unit_keeps_the_exclusive_upper_bound() {
+    // #218: coordinates just below one round to `upper` in binary32.
+    let unit = tyche_core::Parameter::<f32>::borrowed("unit", 0.0, 1.0).expect("valid");
+    let shifted = tyche_core::Parameter::<f32>::borrowed("shifted", 100.0, 101.0).expect("valid");
+    let wide = tyche_core::Parameter::<f64>::borrowed("wide", 0.0, 1.0).expect("valid");
+    for coordinate in [
+        1.0 - 2.0_f64.powi(-25),
+        1.0 - 2.0_f64.powi(-32),
+        0.999_996_185_302_734_4,
+        1.0_f64.next_down(),
+    ] {
+        assert!(unit.map_unit(coordinate) < 1.0);
+        #[expect(clippy::cast_possible_truncation, reason = "binary32 narrowing")]
+        if (coordinate as f32).to_bits() == 1.0_f32.to_bits() {
+            assert_eq!(
+                unit.map_unit(coordinate).to_bits(),
+                1.0_f32.next_down().to_bits()
+            );
+        }
+        assert!(shifted.map_unit(coordinate) < 101.0);
+        assert!(wide.map_unit(coordinate) < 1.0);
+    }
+    // An interval wider than the largest finite value stays finite and in
+    // range; a NaN coordinate is not hidden.
+    let full = tyche_core::Parameter::<f64>::borrowed("full", -f64::MAX, f64::MAX).expect("valid");
+    for coordinate in [0.0, 0.25, 0.5, 0.75, 1.0_f64.next_down()] {
+        let value = full.map_unit(coordinate);
+        assert!(value.is_finite() && value < f64::MAX, "{coordinate}");
+    }
+    assert_eq!(full.map_unit(0.0).to_bits(), (-f64::MAX).to_bits());
+    assert_eq!(full.map_unit(0.5).to_bits(), 0.0_f64.to_bits());
+    assert!(wide.map_unit(f64::NAN).is_nan());
+    // In-range values are untouched.
+    assert_eq!(unit.map_unit(0.5).to_bits(), 0.5_f32.to_bits());
+    assert_eq!(shifted.map_unit(0.0).to_bits(), 100.0_f32.to_bits());
+    assert_eq!(wide.map_unit(0.75).to_bits(), 0.75_f64.to_bits());
+}
