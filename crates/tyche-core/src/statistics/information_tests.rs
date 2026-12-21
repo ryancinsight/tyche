@@ -162,3 +162,21 @@ fn integer_count_index_preserves_policy_for_invalid_and_external_values() {
     let single = BinGrid::<ClampOutOfRange>::uniform(-2.0, 2.0, 1).expect("valid");
     assert_eq!(single.count_index(0.0), Some(0));
 }
+
+#[test]
+fn fractional_counts_use_shared_mass_without_normalized_storage() {
+    use super::information::shannon_entropy;
+    let expected = 1.5 * core::f64::consts::LN_2;
+    for unit in [0.125, 2.0, f64::from_bits(1), f64::MAX / 4.0] {
+        let counts = [0.0, unit, unit * 2.0, 0.0, unit];
+        assert!((shannon_entropy(&counts, unit * 4.0) - expected).abs() < 1e-12);
+    }
+    assert!(shannon_entropy(&[], 0.0).abs() < f64::EPSILON);
+    assert!(shannon_entropy(&[0.0, 0.0], 0.0).abs() < f64::EPSILON);
+    assert!(shannon_entropy(&[0.0, 7.5], 7.5).abs() < f64::EPSILON);
+    assert!(shannon_entropy(&[1.0], 0.0).is_nan());
+    for invalid in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, -1.0] {
+        assert!(shannon_entropy(&[1.0, invalid], 1.0).is_nan());
+        assert!(shannon_entropy(&[1.0], invalid).is_nan());
+    }
+}
