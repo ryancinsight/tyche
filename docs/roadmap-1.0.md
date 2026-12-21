@@ -61,7 +61,7 @@ Mnemosyne 0.11 and `proptest` 1.11.
 | M-nonlinear | `monte_carlo_reference::nonlinear_normal_square_moments` | absent |
 | M-inference | `inference_reference::certified_regression_and_anova` | absent |
 | M-consumer-closure | `consumer_reference::kwavers_bootstrap_and_covariance_contract` + `consumer_reference` example (M-consumer-closure) | absent |
-| M-1.0 | `independent_reader_rejects_inconsistent_archive` | test present; `study_reader` example absent |
+| M-1.0 | `independent_reader_rejects_inconsistent_archive` + `study_reader` example | test and example present |
 
 So 0.7.x shipped the archive half of M-study-schema plus quantiles, histograms
 and information estimators, but not the resampling intervals.
