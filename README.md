@@ -42,7 +42,7 @@ Trusted Publishing (Atlas ADR 0068). The example selects a published compatible 
 from crates.io. The alias keeps the same import as the Git example below.
 
 ```toml
-tyche = { package = "tyche-core", version = "0.7.12" }
+tyche = { package = "tyche-core", version = "0.7.14" }
 ```
 
 Consumers requiring the private integration facade select its Git source
@@ -50,7 +50,7 @@ instead. The package name is `tyche-uncertainty` and the import is `tyche`;
 the facade is not a registry release.
 
 ```toml
-tyche = { package = "tyche-uncertainty", git = "https://github.com/ryancinsight/tyche.git", rev = "2079d6a3ae630306f59901e033f6af29c389e8bd" }
+tyche = { package = "tyche-uncertainty", git = "https://github.com/ryancinsight/tyche.git", rev = "7cf6cf9dfc047565678247abcf5c9780f4b56bba" }
 ```
 
 Select a reviewed revision for each integration and qualify the resolved
