@@ -336,6 +336,23 @@ def gamma_rows(rng):
             lower, upper = gamma_tails(k_m, y_m)
             ln_pdf = (k_m - 1) * mp.log(y_m) - y_m - mp.loggamma(k_m) - mp.log(theta)
             rows.append(row([k, theta, x], [mp.exp(ln_pdf), ln_pdf, lower, upper]))
+    # Lower-tail roots whose x / theta is below 1e-289 while x is normal.
+    far = random.Random(9003)
+    for i in range(40):
+        k = log_uniform(far, 1e-3, 0.9)
+        theta = log_uniform(far, 1e100, 1e300)
+        x = float(mp.mpf(theta) * mp.mpf(10) ** far.uniform(-600, -295))
+        if not (math.isfinite(x) and x > 1e-300):
+            continue
+        k_m, y_m = mp.mpf(k), mp.mpf(x) / mp.mpf(theta)
+        lower, upper = gamma_tails(k_m, y_m)
+        if lower < mp.mpf(10) ** -300:
+            continue
+        ln_pdf = (k_m - 1) * mp.log(y_m) - y_m - mp.loggamma(k_m) - mp.log(theta)
+        for flag, p_ref in [(False, lower), (True, upper)]:
+            q = quantile_row([k, theta], x, p_ref, mp.exp(ln_pdf), flag)
+            if q:
+                quantiles.append(q + ['1.0' if flag else '0.0'])
     return rows, quantiles
 
 
@@ -448,6 +465,20 @@ def student_rows(rng):
             q = quantile_row([nu], t, p_ref, pdf, flag)
             if q:
                 quantiles.append(q + ['1.0' if flag else '0.0'])
+    # Far tails where x = nu / (nu + t^2) is below 1e-289 (or t^2
+    # overflows): small nu, |t| up to 1e300.
+    far = random.Random(9001)
+    for i in range(60):
+        nu = log_uniform(far, 0.01, 2.2)
+        t = far.choice([-1, 1]) * log_uniform(far, 1e145, 1e300)
+        pdf, ln_pdf, cdf, sf = student_reference(nu, t)
+        if min(cdf, sf) < mp.mpf(10) ** -320:
+            continue
+        rows.append(row([nu, t], [pdf, ln_pdf, cdf, sf]))
+        for flag, p_ref in [(False, cdf), (True, sf)]:
+            q = quantile_row([nu], t, p_ref, pdf, flag)
+            if q:
+                quantiles.append(q + ['1.0' if flag else '0.0'])
     return rows, quantiles
 
 
@@ -483,6 +514,17 @@ def fisher_rows(rng):
             q = quantile_row([d1, d2], x, p_ref, pdf, flag)
             if q:
                 quantiles.append(q + ['1.0' if flag else '0.0'])
+    # Arguments whose beta argument w or v is below the normal range, and
+    # densities that the beta density alone would carry out of range.
+    far = random.Random(9002)
+    for i in range(60):
+        d1 = log_uniform(far, 0.05, 4.0)
+        d2 = log_uniform(far, 0.05, 4.0)
+        x = log_uniform(far, 1e-320, 1e-300) if i % 2 else log_uniform(far, 1e290, 1.7e308)
+        pdf, ln_pdf, lower, upper = fisher_reference(d1, d2, x)
+        if min(lower, upper) < mp.mpf(10) ** -320:
+            continue
+        rows.append(row([d1, d2, x], [pdf, ln_pdf, lower, upper]))
     return rows, quantiles
 
 

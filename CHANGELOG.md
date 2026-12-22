@@ -32,8 +32,10 @@
   words whose low word corrects the result to first order. The special
   functions are Eunomia 0.13.13's (eunomia #372 added the densities,
   `erfcx`, `erf_inv` and `erfc_inv` for this release). No allocation.
+  `Binomial::pmf` is at most 1, and a Poisson quantile beyond `u64::MAX`
+  is `None`.
 - Measured against mpmath references at exact binary64 inputs (tests
-  `distribution_reference::*`; 1902 forward and 2494 quantile rows from
+  `distribution_reference::*`; 1980 forward and 2605 quantile rows from
   `scripts/generate_distribution_fixtures.py`, byte-reproducible and
   cross-checked against SciPy 1.18.1), in ulps: normal within 1.69 (cdf
   1.63, quantiles 1.00), exponential and uniform within 1.00, gamma within
@@ -41,19 +43,35 @@
   (cdf), 3.46 (sf) and 3.95 (isf), Student `t` within 3.30, `F` within
   3.07, binomial within 3.79 (sf) and Poisson within 2.58 (sf);
   log-densities within 3.21 (units of `2^-53` absolute where the logarithm
-  is below 1); discrete quantiles exact. Timings on a 2.3 GHz Xeon: normal
+  is below 1); discrete quantiles exact. The fixtures include the far
+  tails: `t` with `|t|` up to `1e300` (where `nu / t^2` underflows and the
+  tail and density come from their leading terms in double-word
+  logarithms), `F` arguments whose beta argument is subnormal, and gamma
+  roots whose `x / theta` is below `1e-289`. An independent sweep of fresh
+  points in review found up to 2.84 ulps for the normal density and 2.47
+  for its distribution function at extreme scales, and 4.14 for the
+  binomial survival function at `n` near `2^53`. Two limits remain: a
+  normal quantile `mu + sigma z` that cancels carries the error of `z`
+  relative to `sigma z`, and a gamma or chi-square density whose unscaled
+  gamma density is subnormal or overflows (a scale far from 1 brings it
+  back into range) goes through a single-word logarithm, off by up to
+  about `|ln f| 2^-53` relative (387 ulps seen); 0.7.14 removes that with
+  scaled densities from Eunomia. Timings on a 2.3 GHz Xeon: normal
   35 to 60 ns (quantile 48 ns, 204 ns in the tail), exponential 3 to
   21 ns, gamma and chi-square 0.18 to 0.52 µs (quantiles 0.7 to 1.7 µs),
   beta 0.21 to 0.70 µs (quantiles 2.6 to 3.8 µs), `t` 0.38 to 2.1 µs
-  (quantiles up to 9.4 µs at `nu = 1e9` in the tail), `F` 0.46 to 1.2 µs
+  (quantiles up to 9.4 µs at `nu = 1e9` in the tail and 12 µs at `nu = 1e15`), `F` 0.46 to 1.2 µs
   (quantiles 2.5 to 3.6 µs), binomial 0.40 to 1.3 µs and Poisson 0.20 to
   0.30 µs (quantiles 0.33 to 2.6 µs) (bench `distribution_functions`).
 - The `BCa` interval's normal distribution and quantile functions now come
   from the same Eunomia kernels (`erfc` on a double-word argument,
-  `erfc_inv`) in place of Tyche's own AS 241 copy. They differ from the
-  previous values by at most one ulp (on about half of all arguments), so
-  an interval endpoint moves to the neighbouring order statistic only when
-  the adjusted probability lies within an ulp of a rank boundary.
+  `erfc_inv`) in place of Tyche's own AS 241 copy, and are more accurate:
+  the quantile differs from before on about half of all arguments, by up
+  to 7 ulps, and the distribution function on about a quarter, by up to
+  1707 ulps near its underflow (`z = -37.5`), each time toward the mpmath
+  value. An interval endpoint moves to the neighbouring order statistic
+  only when the adjusted probability lies that close to a rank boundary;
+  no pinned result changed.
 - Eunomia moves to 0.13.13.
 
 ## tyche-core 0.7.12

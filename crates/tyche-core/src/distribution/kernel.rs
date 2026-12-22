@@ -271,13 +271,14 @@ pub(crate) fn exp_scaled(e: Dw, multiplier: f64, k: i32) -> f64 {
 /// `high` is `None`, `holds` must become true eventually) and a starting
 /// guess. Gallops from the guess, then bisects, so a guess within a few
 /// steps costs a few evaluations. The answer is exact for the predicate as
-/// evaluated: `holds(k)` and, for `k > low`, not `holds(k - 1)`.
+/// evaluated: `holds(k)` and, for `k > low`, not `holds(k - 1)`. `None`
+/// only where `high` is `None` and `holds` fails up to `u64::MAX`.
 pub(crate) fn smallest_holding(
     guess: u64,
     low: u64,
     high: Option<u64>,
     mut holds: impl FnMut(u64) -> bool,
-) -> u64 {
+) -> Option<u64> {
     let clamp = |k: u64| high.map_or(k, |high| k.min(high)).max(low);
     let mut k = clamp(guess);
     if holds(k) {
@@ -286,14 +287,14 @@ pub(crate) fn smallest_holding(
         let mut above = k;
         loop {
             if above == low {
-                return low;
+                return Some(low);
             }
             let below = above.saturating_sub(step).max(low);
             if holds(below) {
                 above = below;
                 step = step.saturating_mul(2);
             } else {
-                return bisect(below, above, &mut holds);
+                return Some(bisect(below, above, &mut holds));
             }
         }
     }
@@ -304,10 +305,10 @@ pub(crate) fn smallest_holding(
         if next == k {
             // `high` reached without holding: the predicate's contract says
             // `holds(high)`, so this is only reachable at `u64::MAX`.
-            return k;
+            return None;
         }
         if holds(next) {
-            return bisect(k, next, &mut holds);
+            return Some(bisect(k, next, &mut holds));
         }
         k = next;
         step = step.saturating_mul(2);
@@ -372,9 +373,11 @@ mod tests {
     fn search_is_exact_from_any_guess() {
         for target in [0u64, 1, 2, 37, 1000, 123_456] {
             for guess in [0u64, 1, 36, 37, 38, 999, 5000, 1 << 40] {
-                let found = smallest_holding(guess, 0, Some(1 << 40), |k| k >= target);
+                let found = smallest_holding(guess, 0, Some(1 << 40), |k| k >= target)
+                    .expect("holds at the upper end");
                 assert_eq!(found, target, "guess {guess}");
-                let open = smallest_holding(guess, 0, None, |k| k >= target);
+                let open =
+                    smallest_holding(guess, 0, None, |k| k >= target).expect("holds eventually");
                 assert_eq!(open, target, "guess {guess}, unbounded");
             }
         }

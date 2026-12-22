@@ -13,8 +13,8 @@ use eunomia::{FloatElement, NumericElement, RealField};
 use super::error::{DistributionError, positive, probability};
 use super::gamma::{cornish_fisher, guess, successor};
 use super::kernel::{
-    Dw, add, add_f64, div, frexp, is_normal_positive, ln_dw, scale2, smallest_holding, two_prod,
-    two_sum,
+    Dw, add, add_f64, div, exp_scaled, frexp, is_normal_positive, ln_2_times, ln_dw, mul, mul_f64,
+    scale2, smallest_holding, two_prod, two_sum,
 };
 use super::normal::{
     standard_cdf, standard_density_scaled, standard_ln_density, standard_quantile,
@@ -208,6 +208,14 @@ const NORMAL_LIMIT: f64 = 1_208_925_819_614_629_174_706_176.0;
 /// density (`(1 - z)^((nu + 1) / 2) = 1` to rounding for `nu < 2^80`).
 const TINY_Z: f64 = 6.223_015_277_861_142e-61;
 
+/// `1e-289` (about `2^-960`): below it `x = nu / (nu + t^2)` is no longer
+/// carried to full precision (or underflows), and the far tail and density
+/// come from the leading terms in `x`, in logarithms as double words.
+const TINY_X: f64 = 1.0e-289;
+
+/// `ln TINY_X`, rounded down.
+const TINY_LN_X: f64 = -665.4;
+
 /// `t^2 / (nu + t^2)` and `nu / (nu + t^2)` as double words.
 #[derive(Clone, Copy)]
 struct Split {
@@ -230,6 +238,14 @@ pub(crate) struct StudentCore {
     peak: f64,
     ln_sqrt_nu: f64,
     sqrt_nu: f64,
+    /// `ln nu` as a double word.
+    ln_nu: Dw,
+    /// `ln(a B(a, 1/2)) = ln(a + 1/2) + ln B(a + 1, 1/2)`, `a = nu/2`: the
+    /// far tail is `P(|T| > t) = x^a / (a B(a, 1/2))` to leading order.
+    ln_tail_constant: f64,
+    /// `ln(1 / (sqrt(nu) B(a, 1/2))) = ln nu / 2 - ln 2 - ln(a + 1/2) -
+    /// ln B(a + 1, 1/2)`: the density is `x^((nu + 1)/2)` times this.
+    ln_density_constant: Dw,
     normal: bool,
 }
 
@@ -241,6 +257,10 @@ impl StudentCore {
         // z ~ Beta(1/2, nu/2) at z0 = 2^-200: f(0) = g(z0) sqrt(z0) / sqrt(nu),
         // with (1 - z0)^(3/2) and (1 - z0)^((nu+1)/2) equal to 1 to rounding.
         let peak = density(0.5, half, TINY_Z) * sqrt(TINY_Z) / sqrt_nu;
+        let ln_nu = ln_dw(nu);
+        // B(a, 1/2) = B(a + 1, 1/2) (a + 1/2) / a, so neither constant
+        // carries ln B(a, 1/2) ~ -ln a, which is large for small nu.
+        let ln_shifted = ln(half + 0.5) + <f64 as FloatElement>::ln_beta(half + 1.0, 0.5);
         Self {
             nu,
             half,
@@ -248,6 +268,9 @@ impl StudentCore {
             peak,
             ln_sqrt_nu: 0.5 * ln(nu),
             sqrt_nu,
+            ln_nu,
+            ln_tail_constant: ln_shifted,
+            ln_density_constant: add_f64(add(mul_f64(ln_nu, 0.5), ln_2_times(-1)), -ln_shifted),
             normal: nu >= NORMAL_LIMIT,
         }
     }
@@ -268,9 +291,40 @@ impl StudentCore {
         }
     }
 
+    /// `ln x`, `x = nu / (nu + s^2)`, as a double word for the far side.
+    fn ln_far_x(&self, s: f64, split: &Split) -> Dw {
+        if split.x.hi >= TINY_X {
+            add_f64(ln_dw(split.x.hi), split.x.lo / split.x.hi)
+        } else {
+            // nu / s^2 < 1e-289, so ln x = ln nu - 2 ln s to rounding.
+            add(self.ln_nu, mul_f64(ln_dw(s), -2.0))
+        }
+    }
+
+    /// `ln f(s)` on the far side as a double word: `((nu + 1)/2) ln x + ln
+    /// (1 / (sqrt(nu) B(nu/2, 1/2)))`, exact in form since `1 + t^2/nu =
+    /// 1/x`.
+    fn ln_far_density(&self, s: f64, split: &Split) -> Dw {
+        // (nu + 1) / 2 as a double word: rounding nu + 1 would cost
+        // |ln f| 2^-53 relative in the density.
+        let exponent = mul_f64(two_sum(self.nu, 1.0), 0.5);
+        add(
+            mul(self.ln_far_x(s, split), exponent),
+            self.ln_density_constant,
+        )
+    }
+
     /// `P(|T| > s)` for finite `s >= 0`.
     fn two_sided(&self, s: f64) -> f64 {
         let split = self.split(s);
+        if split.far && split.x.hi < TINY_X {
+            // I_x(a, 1/2) = x^a / (a B(a, 1/2)) (1 + O(x)).
+            let exponent = add_f64(
+                mul_f64(self.ln_far_x(s, &split), self.half),
+                -self.ln_tail_constant,
+            );
+            return exp_scaled(exponent, 1.0, 0);
+        }
         if split.far {
             let (x, a, b) = (split.x, self.half, 0.5);
             let value = ibeta(a, b, x.hi);
@@ -312,20 +366,15 @@ impl StudentCore {
     fn ln_density_at(&self, s: f64) -> f64 {
         let split = self.split(s);
         if split.far {
-            // f = g(x) x^(3/2) sqrt(1 - x) / sqrt(nu), g ~ Beta(nu/2, 1/2),
-            // and ln f has slope (nu + 1) / (2 x) in x.
-            let x = split.x;
-            let step = (self.nu + 1.0) / (2.0 * x.hi) * x.lo;
-            ln_density(self.half, 0.5, x.hi) + 1.5 * ln(x.hi) + 0.5 * ln(split.z.hi)
-                - self.ln_sqrt_nu
-                + step
+            let value = self.ln_far_density(s, &split);
+            value.hi + value.lo
         } else if split.z.hi < TINY_Z {
             ln(self.peak) - 0.5 * (self.nu + 1.0) * split.z.hi
         } else {
             // f = g(z) sqrt(z) (1 - z)^(3/2) / sqrt(nu), g ~ Beta(1/2, nu/2),
             // and ln f has slope -(nu + 1) / (2 (1 - z)) in z.
             let z = split.z;
-            let step = -(self.nu + 1.0) / (2.0 * split.x.hi) * z.lo;
+            let step = -0.5 * (self.nu + 1.0) * (z.lo / split.x.hi);
             ln_density(0.5, self.half, z.hi) + 0.5 * ln(z.hi) + 1.5 * ln(split.x.hi)
                 - self.ln_sqrt_nu
                 + step
@@ -337,9 +386,12 @@ impl StudentCore {
     /// range; `None` where the logarithm must be used instead.
     fn direct_density(&self, s: f64) -> Option<f64> {
         let split = self.split(s);
+        if split.far && split.x.hi < TINY_X {
+            return None;
+        }
         let value = if split.far {
             let x = split.x;
-            let step = (self.nu + 1.0) / (2.0 * x.hi) * x.lo;
+            let step = 0.5 * (self.nu + 1.0) * (x.lo / x.hi);
             let g = density(self.half, 0.5, x.hi);
             if !in_product_range(g) {
                 return None;
@@ -349,7 +401,7 @@ impl StudentCore {
             self.peak * exp(-0.5 * (self.nu + 1.0) * split.z.hi)
         } else {
             let z = split.z;
-            let step = -(self.nu + 1.0) / (2.0 * split.x.hi) * z.lo;
+            let step = -0.5 * (self.nu + 1.0) * (z.lo / split.x.hi);
             let g = density(0.5, self.half, z.hi);
             if !in_product_range(g) {
                 return None;
@@ -370,8 +422,14 @@ impl StudentCore {
             return 0.0;
         }
         let s = t.abs();
-        self.direct_density(s)
-            .unwrap_or_else(|| exp(self.ln_density_at(s)))
+        self.direct_density(s).unwrap_or_else(|| {
+            let split = self.split(s);
+            if split.far {
+                exp_scaled(self.ln_far_density(s, &split), 1.0, 0)
+            } else {
+                exp(self.ln_density_at(s))
+            }
+        })
     }
 
     pub(crate) fn ln_pdf(&self, t: f64) -> f64 {
@@ -396,6 +454,17 @@ impl StudentCore {
 
     /// `|t|` with `P(|T| > |t|) = tail` for `tail` in `(0, 1]`.
     fn magnitude(&self, tail: f64) -> f64 {
+        // Where the root's x = nu / (nu + t^2) falls below TINY_X, invert
+        // the leading term: ln x = (ln tail + ln(a B(a, 1/2))) / a and
+        // t = sqrt(nu / x).
+        let ln_tail = ln_dw(tail);
+        if (ln_tail.hi + self.ln_tail_constant) / self.half < TINY_LN_X {
+            let ln_x = div(
+                add_f64(ln_tail, self.ln_tail_constant),
+                Dw::exact(self.half),
+            );
+            return exp_scaled(mul_f64(add(self.ln_nu, ln_x.neg()), 0.5), 1.0, 0);
+        }
         if tail <= self.boundary {
             let x = <f64 as FloatElement>::ibeta_inv(self.half, 0.5, tail);
             self.sqrt_nu * sqrt(1.0 - x) / sqrt(x)
@@ -518,9 +587,14 @@ pub(crate) struct FisherCore {
     d2: f64,
     a: f64,
     b: f64,
-    ln_beta: f64,
-    ln_d1: f64,
-    ln_d2: f64,
+    /// `ln d1`, `ln d2` as double words.
+    ln_d1: Dw,
+    ln_d2: Dw,
+    /// `ln(a B(a, b)) = ln(a + b) + ln B(a + 1, b)` and `ln(b B(a, b))`:
+    /// the tails below the normal range are `w^a / (a B(a, b))` and
+    /// `v^b / (b B(a, b))`, and `ln(1 / B) = ln a - ln(a B)`.
+    ln_lower_constant: f64,
+    ln_upper_constant: f64,
     /// `I_(1/2)(a, b)` and `1 - I_(1/2)(a, b)`: the probabilities at
     /// `d1 x = d2`.
     lower_boundary: f64,
@@ -535,9 +609,10 @@ impl FisherCore {
             d2,
             a,
             b,
-            ln_beta: <f64 as FloatElement>::ln_beta(a, b),
-            ln_d1: ln(d1),
-            ln_d2: ln(d2),
+            ln_d1: ln_dw(d1),
+            ln_d2: ln_dw(d2),
+            ln_lower_constant: ln(a + b) + <f64 as FloatElement>::ln_beta(a + 1.0, b),
+            ln_upper_constant: ln(a + b) + <f64 as FloatElement>::ln_beta(b + 1.0, a),
             lower_boundary: ibeta(a, b, 0.5),
             upper_boundary: ibetac(a, b, 0.5),
         }
@@ -586,15 +661,27 @@ impl FisherCore {
         }
     }
 
-    /// `ln I_w(a, b)` for `w` below the normal range: `a ln w - ln a - ln
-    /// B(a, b)` with `ln w = ln d1 + ln x - ln d2`.
-    fn tiny_ln_lower(&self, x: f64) -> f64 {
-        self.a * (self.ln_d1 + ln(x) - self.ln_d2) - ln(self.a) - self.ln_beta
+    /// `ln w = ln d1 + ln x - ln d2` for `w = d1 x / (d1 x + d2)` below the
+    /// normal range (`d2` swamps `d1 x`).
+    fn tiny_ln_w(&self, x: f64) -> Dw {
+        add(add(self.ln_d1, ln_dw(x)), self.ln_d2.neg())
     }
 
-    /// `ln I_v(b, a)` for `v = d2 / (d1 x)` below the normal range.
-    fn tiny_ln_upper(&self, x: f64) -> f64 {
-        self.b * (self.ln_d2 - self.ln_d1 - ln(x)) - ln(self.b) - self.ln_beta
+    /// `ln v = ln d2 - ln d1 - ln x` for `v = d2 / (d1 x + d2)` below the
+    /// normal range.
+    fn tiny_ln_v(&self, x: f64) -> Dw {
+        add(add(self.ln_d2, ln_dw(x).neg()), self.ln_d1.neg())
+    }
+
+    /// `ln I_w(a, b) = a ln w - ln(a B(a, b))` for `w` below the normal
+    /// range, as a double word.
+    fn tiny_ln_lower(&self, x: f64) -> Dw {
+        add_f64(mul_f64(self.tiny_ln_w(x), self.a), -self.ln_lower_constant)
+    }
+
+    /// `ln I_v(b, a)` for `v` below the normal range.
+    fn tiny_ln_upper(&self, x: f64) -> Dw {
+        add_f64(mul_f64(self.tiny_ln_v(x), self.b), -self.ln_upper_constant)
     }
 
     pub(crate) fn cdf(&self, x: f64) -> f64 {
@@ -603,13 +690,13 @@ impl FisherCore {
             FisherArgument::Negative | FisherArgument::Zero => 0.0,
             FisherArgument::Infinite => 1.0,
             FisherArgument::Lower { w, .. } if w.hi < f64::MIN_POSITIVE => {
-                exp(self.tiny_ln_lower(x))
+                exp_scaled(self.tiny_ln_lower(x), 1.0, 0)
             }
             FisherArgument::Lower { w, .. } => {
                 ibeta(self.a, self.b, w.hi) + density(self.a, self.b, w.hi) * w.lo
             }
             FisherArgument::Upper { v, .. } if v.hi < f64::MIN_POSITIVE => {
-                -<f64 as FloatElement>::exp_m1(self.tiny_ln_upper(x))
+                -<f64 as FloatElement>::exp_m1(self.tiny_ln_upper(x).hi)
             }
             FisherArgument::Upper { v, .. } => {
                 ibetac(self.b, self.a, v.hi) - density(self.b, self.a, v.hi) * v.lo
@@ -623,13 +710,13 @@ impl FisherCore {
             FisherArgument::Negative | FisherArgument::Zero => 1.0,
             FisherArgument::Infinite => 0.0,
             FisherArgument::Lower { w, .. } if w.hi < f64::MIN_POSITIVE => {
-                -<f64 as FloatElement>::exp_m1(self.tiny_ln_lower(x))
+                -<f64 as FloatElement>::exp_m1(self.tiny_ln_lower(x).hi)
             }
             FisherArgument::Lower { w, .. } => {
                 ibetac(self.a, self.b, w.hi) - density(self.a, self.b, w.hi) * w.lo
             }
             FisherArgument::Upper { v, .. } if v.hi < f64::MIN_POSITIVE => {
-                exp(self.tiny_ln_upper(x))
+                exp_scaled(self.tiny_ln_upper(x), 1.0, 0)
             }
             FisherArgument::Upper { v, .. } => {
                 ibeta(self.b, self.a, v.hi) + density(self.b, self.a, v.hi) * v.lo
@@ -649,31 +736,33 @@ impl FisherCore {
         }
     }
 
-    /// `ln` of the density as a sum of logarithms.
-    fn log_density(&self, x: f64, argument: FisherArgument) -> f64 {
-        match argument {
-            FisherArgument::Nan => f64::NAN,
-            FisherArgument::Negative | FisherArgument::Infinite => f64::NEG_INFINITY,
-            FisherArgument::Zero => ln(self.density_at_zero()),
+    /// `ln` of the density as a double word: `a ln w + b ln v - ln x - ln
+    /// B(a, b)` (`f = w^a v^b / (x B)`), with `ln w` and `ln v` from their
+    /// double words, or from `ln d1`, `ln d2` and `ln x` where one is below
+    /// the normal range (the other's logarithm is then `-w` or `-v`, below
+    /// rounding), and `ln(1 / B) = ln a - ln(a B(a, b))` so the constant
+    /// does not carry `ln B ~ -ln a` for small `a`.
+    fn log_density(&self, x: f64, argument: FisherArgument) -> Dw {
+        let ln_of = |d: Dw| add_f64(ln_dw(d.hi), d.lo / d.hi);
+        let (ln_w, ln_v) = match argument {
+            FisherArgument::Nan => return Dw::exact(f64::NAN),
+            FisherArgument::Negative | FisherArgument::Infinite => {
+                return Dw::exact(f64::NEG_INFINITY);
+            }
+            FisherArgument::Zero => return Dw::exact(ln(self.density_at_zero())),
             FisherArgument::Lower { w, .. } if w.hi < f64::MIN_POSITIVE => {
-                // w^(a-1) / B times dw/dx = d1 / d2 near zero.
-                self.a * (self.ln_d1 - self.ln_d2) + (self.a - 1.0) * ln(x) - self.ln_beta
+                (self.tiny_ln_w(x), Dw::exact(0.0))
             }
-            FisherArgument::Upper { v, ratio, .. } if v.hi < f64::MIN_POSITIVE => {
-                // v^(b-1) / B times v d1 / (d1 x + d2) = v / x near infinity.
-                self.b * (self.ln_d2 - self.ln_d1 - ln(x)) + ln(ratio) - self.ln_beta
+            FisherArgument::Upper { v, .. } if v.hi < f64::MIN_POSITIVE => {
+                (Dw::exact(0.0), self.tiny_ln_v(x))
             }
-            FisherArgument::Lower { w, v, ratio } => {
-                let step = ((self.a - 1.0) / w.hi - (self.b - 1.0) / v.hi) * w.lo;
-                let sum = two_sum(ln_density(self.a, self.b, w.hi), ln(v.hi) + ln(ratio));
-                sum.hi + (sum.lo + step)
+            FisherArgument::Lower { w, v, .. } | FisherArgument::Upper { w, v, .. } => {
+                (ln_of(w), ln_of(v))
             }
-            FisherArgument::Upper { w, v, ratio } => {
-                let step = ((self.b - 1.0) / v.hi - (self.a - 1.0) / w.hi) * v.lo;
-                let sum = two_sum(ln_density(self.b, self.a, v.hi), ln(v.hi) + ln(ratio));
-                sum.hi + (sum.lo + step)
-            }
-        }
+        };
+        let ln_a = add(self.ln_d1, ln_2_times(-1));
+        let sum = add(mul_f64(ln_w, self.a), mul_f64(ln_v, self.b));
+        add_f64(add(add(sum, ln_dw(x).neg()), ln_a), -self.ln_lower_constant)
     }
 
     /// The density as a product of the beta density and its change of
@@ -682,7 +771,7 @@ impl FisherCore {
     fn direct_density(&self, argument: &FisherArgument) -> Option<f64> {
         let value = match *argument {
             FisherArgument::Lower { w, v, ratio } if w.hi >= f64::MIN_POSITIVE => {
-                let step = ((self.a - 1.0) / w.hi - (self.b - 1.0) / v.hi) * w.lo;
+                let step = (self.a - 1.0) * (w.lo / w.hi) - (self.b - 1.0) * (w.lo / v.hi);
                 let g = density(self.a, self.b, w.hi);
                 if !in_product_range(g) {
                     return None;
@@ -690,7 +779,7 @@ impl FisherCore {
                 g * exp(step) * v.hi * ratio
             }
             FisherArgument::Upper { w, v, ratio } if v.hi >= f64::MIN_POSITIVE => {
-                let step = ((self.b - 1.0) / v.hi - (self.a - 1.0) / w.hi) * v.lo;
+                let step = (self.b - 1.0) * (v.lo / v.hi) - (self.a - 1.0) * (v.lo / w.hi);
                 let g = density(self.b, self.a, v.hi);
                 if !in_product_range(g) {
                     return None;
@@ -709,7 +798,8 @@ impl FisherCore {
         if let Some(value) = self.direct_density(&argument) {
             return ln(value);
         }
-        self.log_density(x, argument)
+        let value = self.log_density(x, argument);
+        value.hi + value.lo
     }
 
     pub(crate) fn pdf(&self, x: f64) -> f64 {
@@ -720,7 +810,7 @@ impl FisherCore {
             FisherArgument::Zero => self.density_at_zero(),
             _ => self
                 .direct_density(&argument)
-                .unwrap_or_else(|| exp(self.log_density(x, argument))),
+                .unwrap_or_else(|| exp_scaled(self.log_density(x, argument), 1.0, 0)),
         }
     }
 
@@ -968,7 +1058,8 @@ impl BinomialCore {
             return 0.0;
         }
         let rest = successor(self.n - k);
-        density(successor(k), rest, self.p) / successor(self.n)
+        // Two roundings can carry a certain outcome's mass just above 1.
+        (density(successor(k), rest, self.p) / successor(self.n)).min(1.0)
     }
 
     pub(crate) fn ln_pmf(&self, k: u64) -> f64 {
@@ -1036,9 +1127,7 @@ impl BinomialCore {
             return Some(self.upper());
         }
         let z = standard_quantile(p).hi;
-        Some(smallest_holding(self.start(z), 0, Some(self.n), |k| {
-            round(self.cdf(k)) >= p
-        }))
+        smallest_holding(self.start(z), 0, Some(self.n), |k| round(self.cdf(k)) >= p)
     }
 
     pub(crate) fn isf(&self, q: f64, round: impl Fn(f64) -> f64) -> Option<u64> {
@@ -1050,9 +1139,7 @@ impl BinomialCore {
             return Some(self.upper());
         }
         let z = -standard_quantile(q).hi;
-        Some(smallest_holding(self.start(z), 0, Some(self.n), |k| {
-            round(self.sf(k)) <= q
-        }))
+        smallest_holding(self.start(z), 0, Some(self.n), |k| round(self.sf(k)) <= q)
     }
 
     pub(crate) fn mean(&self) -> f64 {

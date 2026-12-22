@@ -42,7 +42,8 @@
 //!   computed survival function is at most `q`), found by search from a normal approximation
 //!   and exact for the computed function: `cdf(k) >= p` and, above the
 //!   lower end of the support, `cdf(k - 1) < p`. It is `None` where the
-//!   answer is the unbounded upper end of a Poisson support.
+//!   answer is the unbounded upper end of a Poisson support, or beyond
+//!   `u64::MAX` (a Poisson mean near `2^64` or more).
 //! - `mean` and `variance` are `None` where the moment does not exist or
 //!   is infinite (a Student `t` mean for `nu <= 1`, its variance for
 //!   `nu <= 2`, an `F` mean for `d2 <= 2` and variance for `d2 <= 4`); a
@@ -118,11 +119,15 @@ pub trait DiscreteDistribution<T: RealField>: Sealed {
     fn cdf(&self, k: u64) -> T;
     /// Survival function `P(X > k)`, computed directly.
     fn sf(&self, k: u64) -> T;
-    /// Smallest `k` with `cdf(k) >= p`; `None` for `p` outside `[0, 1]`, NaN,
-    /// or an unbounded upper end.
+    /// Smallest `k` with `cdf(k) >= p` for `p < 1`, and the upper end of the
+    /// support at `p = 1` (as for a continuous distribution, even where
+    /// `cdf` reaches 1 earlier in rounding); `None` for `p` outside
+    /// `[0, 1]`, NaN, an unbounded upper end, or an answer beyond
+    /// `u64::MAX`.
     fn quantile(&self, p: T) -> Option<u64>;
-    /// Smallest `k` with `sf(k) <= q`; `None` for `q` outside `[0, 1]`, NaN,
-    /// or an unbounded upper end.
+    /// Smallest `k` with `sf(k) <= q` for `q > 0`, and the upper end of the
+    /// support at `q = 0`; `None` for `q` outside `[0, 1]`, NaN, an
+    /// unbounded upper end, or an answer beyond `u64::MAX`.
     fn isf(&self, q: T) -> Option<u64>;
     /// Mean.
     fn mean(&self) -> Option<T>;

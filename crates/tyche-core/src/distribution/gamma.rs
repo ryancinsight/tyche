@@ -62,6 +62,10 @@ fn ln_gamma_1p_small(k: f64) -> f64 {
 /// `e^-y_s = 1` to rounding just as `e^-y` is.
 const TINY_EXPONENT: i32 = -600;
 
+/// `1e-289` (about `2^-960`): below it a gamma root is taken from the
+/// leading term of the lower series in logarithms.
+const TINY_ROOT: f64 = 1.0e-289;
+
 /// Where `x / theta` lands.
 enum Argument {
     Nan,
@@ -140,7 +144,9 @@ impl GammaCore {
 
     /// `d ln f / dy` of the gamma density in `y`, times `y_lo`.
     fn density_step(&self, y: Dw) -> f64 {
-        ((self.shape - 1.0) / y.hi - 1.0) * y.lo
+        // `(k - 1) (y_lo / y_hi)`: the quotient is below `2^-53`, so the
+        // product cannot overflow where `(k - 1) / y_hi` would.
+        (self.shape - 1.0) * (y.lo / y.hi) - y.lo
     }
 
     /// `P(k, y)` for `y = y_s 2^n` below the normal range:
@@ -323,25 +329,39 @@ impl GammaCore {
         }
     }
 
+    /// `x = theta y` with `P(k, y) = lower`, `lower <= 1/2`. Where `y`
+    /// falls below [`TINY_ROOT`] it is no longer carried by binary64 to full
+    /// precision (or underflows) while `theta y` can still be normal, so
+    /// `y` is taken from `P(k, y) = y^k / Gamma(k + 1)` (the next term is
+    /// below `y` relative) in logarithms as double words: `ln x = (ln p +
+    /// ln Gamma(k + 1)) / k + ln theta`.
+    fn lower_root(&self, lower: f64) -> f64 {
+        let y = <f64 as FloatElement>::gamma_p_inv(self.shape, lower);
+        if y >= TINY_ROOT || lower == 0.0 {
+            return y * self.scale;
+        }
+        let ln_gamma = <f64 as FloatElement>::lgamma(self.shape + 1.0);
+        let ln_y = div(add_f64(ln_dw(lower), ln_gamma), Dw::exact(self.shape));
+        exp_scaled(add(ln_y, self.ln_scale), 1.0, 0)
+    }
+
     pub(crate) fn quantile(&self, p: f64) -> f64 {
         unit(p).map_or(f64::NAN, |p| {
-            let y = if p <= 0.5 {
-                <f64 as FloatElement>::gamma_p_inv(self.shape, p)
+            if p <= 0.5 {
+                self.lower_root(p)
             } else {
-                <f64 as FloatElement>::gamma_q_inv(self.shape, 1.0 - p)
-            };
-            y * self.scale
+                <f64 as FloatElement>::gamma_q_inv(self.shape, 1.0 - p) * self.scale
+            }
         })
     }
 
     pub(crate) fn isf(&self, q: f64) -> f64 {
         unit(q).map_or(f64::NAN, |q| {
-            let y = if q <= 0.5 {
-                <f64 as FloatElement>::gamma_q_inv(self.shape, q)
+            if q <= 0.5 {
+                <f64 as FloatElement>::gamma_q_inv(self.shape, q) * self.scale
             } else {
-                <f64 as FloatElement>::gamma_p_inv(self.shape, 1.0 - q)
-            };
-            y * self.scale
+                self.lower_root(1.0 - q)
+            }
         })
     }
 
@@ -529,9 +549,7 @@ impl PoissonCore {
             return None;
         }
         let z = standard_quantile(p).hi;
-        Some(smallest_holding(self.start(z), 0, None, |k| {
-            round(self.cdf(k)) >= p
-        }))
+        smallest_holding(self.start(z), 0, None, |k| round(self.cdf(k)) >= p)
     }
 
     pub(crate) fn isf(self, q: f64, round: impl Fn(f64) -> f64) -> Option<u64> {
@@ -543,9 +561,7 @@ impl PoissonCore {
             return None;
         }
         let z = -standard_quantile(q).hi;
-        Some(smallest_holding(self.start(z), 0, None, |k| {
-            round(self.sf(k)) <= q
-        }))
+        smallest_holding(self.start(z), 0, None, |k| round(self.sf(k)) <= q)
     }
 
     pub(crate) fn mean(self) -> f64 {
