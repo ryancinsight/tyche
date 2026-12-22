@@ -2,8 +2,8 @@
 //!
 //! Estimators reject any nonfinite observation (rather than silently assigning
 //! it a category or changing the population between marginal and joint
-//! estimates). Constant channels are valid and occupy category zero. Soft
-//! assignment and Parzen kernels have different semantics and are not used here.
+//! estimates). Constant channels are valid and occupy category zero.
+//! The `shannon_entropy` function also accepts fractional counts from external kernels.
 
 use alloc::vec::Vec;
 use core::fmt;
@@ -427,20 +427,39 @@ pub fn entropy_from_probabilities(probabilities: &[f64]) -> Result<f64, Informat
     if (sum - 1.0).abs() > 1e-10 {
         return Err(InformationError::InvalidProbabilities);
     }
-    Ok(entropy_of_valid_pmf(probabilities))
+    Ok(shannon_entropy(probabilities, 1.0))
 }
 
-fn entropy_of_valid_pmf(probabilities: &[f64]) -> f64 {
-    entropy_terms(probabilities.iter().copied())
-}
-
-fn entropy_terms(probabilities: impl Iterator<Item = f64>) -> f64 {
+/// Shannon entropy in nats of a histogram with a known total mass.
+///
+/// Each nonzero count `c` contributes `−(c / mass) ln(c / mass)`. Fractional
+/// counts are supported. The caller supplies their sum so a joint histogram
+/// and its marginals can share one normalizer. This allocation-free reduction
+/// does not recompute the total. Use [`entropy_from_probabilities`] when the
+/// normalization of a probability vector needs to be checked.
+///
+/// Empty or all-zero counts with zero mass yield zero. Negative or nonfinite
+/// counts or mass, and positive counts with zero mass, yield `NaN`.
+#[must_use]
+pub fn shannon_entropy(counts: &[f64], mass: f64) -> f64 {
+    if !mass.is_finite() || mass < 0.0 {
+        return f64::NAN;
+    }
     let mut sum = 0.0;
     let mut correction = 0.0;
-    for p in probabilities.filter(|&p| p > 0.0) {
-        let mass = p.min(1.0);
-        let term = -mass * <f64 as eunomia::FloatElement>::ln(mass);
-        add_compensated(&mut sum, &mut correction, term);
+    for &count in counts {
+        if count == 0.0 {
+            continue;
+        }
+        if count < 0.0 || !count.is_finite() || mass == 0.0 {
+            return f64::NAN;
+        }
+        let probability = (count / mass).min(1.0);
+        // A ratio rounded to zero must skip the logarithm.
+        if probability > 0.0 {
+            let term = -probability * <f64 as eunomia::FloatElement>::ln(probability);
+            add_compensated(&mut sum, &mut correction, term);
+        }
     }
     sum
 }

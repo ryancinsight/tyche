@@ -1,5 +1,6 @@
 use core::convert::Infallible;
 use core::num::{NonZeroU64, NonZeroUsize};
+use tyche_core::statistics::information::shannon_entropy;
 use tyche_core::{
     Bootstrap, BootstrapIntervalPolicy, CheckedMean, CheckedMoments, Covariance, CovarianceError,
     MovingBlockBootstrap, SampleVariance, Seed, SplitMix64, StratifiedBootstrap,
@@ -7,6 +8,8 @@ use tyche_core::{
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     assert_eq!(SplitMix64::VERSION.get(), 2);
+    let entropy = shannon_entropy(&[0.5, 0.25, 0.0, 0.25], 1.0);
+    assert!((entropy - 1.5 * core::f64::consts::LN_2).abs() < 1e-12);
     let mut mean = CheckedMean::<f64>::new();
     mean.update(0.0)?;
     mean.update(2.0_f64.powi(600))?;
