@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `sample_shape` now rescales opposite finite extremes when translation
+  around the first observation overflows (#253).
+
 - Move the Moirai adapter and the test-only Mnemosyne dependency from git
   mains to the newest crates.io releases: `moirai-core` and `moirai-executor`
   0.13.0, `mnemosyne-memory` 0.12.0 (Moirai 0.13 uses the same Mnemosyne line,

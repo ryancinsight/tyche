@@ -73,9 +73,11 @@ pub(super) fn add_compensated<T: RealField>(sum: &mut T, correction: &mut T, val
 
 /// Compute unadjusted population skewness and excess kurtosis from borrowed data.
 ///
-/// Uses three linear passes and constant extra storage, with no heap
+/// Uses three linear passes on ordinary inputs and constant extra storage, with no heap
 /// allocation or input mutation. First subtract the first observation and
-/// normalize by the largest absolute translated observation. Reuse the
+/// normalize by the largest absolute translated observation. If translation
+/// overflows, retry the scale scan at zero origin and normalize directly by
+/// the largest absolute observation. Reuse the
 /// checked covariance kernel for the normalized mean and population variance,
 /// then accumulate the third and fourth central powers with compensation.
 /// Shape is dimensionless; the normalization avoids raising physical-scale
@@ -85,24 +87,17 @@ pub(super) fn add_compensated<T: RealField>(sum: &mut T, correction: &mut T, val
 /// # Errors
 /// Rejects fewer than two observations, nonfinite values, constant data,
 /// unrepresentable translation/normalization or shared moment arithmetic.
-/// Opposite extreme endpoints whose difference overflows are rejected even
-/// if a standardized result would be finite.
 pub fn sample_shape<T: RealField>(values: &[T]) -> Result<ShapeStatistics<T>, ShapeError> {
     if values.len() < 2 {
         return Err(ShapeError::InsufficientSamples);
     }
-    let origin = values[0];
-    let mut scale = T::ZERO;
-    for (index, &value) in values.iter().enumerate() {
-        if !value.is_finite() {
-            return Err(ShapeError::NonFinite { index });
-        }
-        let delta = value - origin;
-        if !delta.is_finite() {
-            return Err(ShapeError::Unrepresentable);
-        }
-        scale = scale.max_scalar(delta.abs());
-    }
+    let (origin, scale) = match translated_scale(values, values[0]) {
+        Ok(scale) => (values[0], scale),
+        // Zero is an exact origin for all finite observations, so even
+        // opposite-sign extremes fit before division by the common scale.
+        Err(ShapeError::Unrepresentable) => (T::ZERO, translated_scale(values, T::ZERO)?),
+        Err(error) => return Err(error),
+    };
     if scale == T::ZERO {
         return Err(ShapeError::Constant);
     }
@@ -145,4 +140,19 @@ pub fn sample_shape<T: RealField>(values: &[T]) -> Result<ShapeStatistics<T>, Sh
         skewness,
         excess_kurtosis,
     })
+}
+
+fn translated_scale<T: RealField>(values: &[T], origin: T) -> Result<T, ShapeError> {
+    let mut scale = T::ZERO;
+    for (index, &value) in values.iter().enumerate() {
+        if !value.is_finite() {
+            return Err(ShapeError::NonFinite { index });
+        }
+        let delta = value - origin;
+        if !delta.is_finite() {
+            return Err(ShapeError::Unrepresentable);
+        }
+        scale = scale.max_scalar(delta.abs());
+    }
+    Ok(scale)
 }

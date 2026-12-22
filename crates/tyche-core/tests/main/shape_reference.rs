@@ -65,8 +65,8 @@ fn shape_scale_and_invalid_contract() {
         Some(ShapeError::NonFinite { index: 1 })
     );
     assert_eq!(
-        sample_shape(&[-f64::MAX, f64::MAX]).err(),
-        Some(ShapeError::Unrepresentable)
+        sample_shape(&[-f64::MAX, f64::MAX, f64::NAN]).err(),
+        Some(ShapeError::NonFinite { index: 2 })
     );
 }
 
@@ -76,4 +76,29 @@ fn shape_allocates_nothing() {
     let (report, allocations) = measure(|| sample_shape(&data).expect("finite"));
     assert!(report.skewness() > 1.0);
     assert_eq!(allocations, AllocationDelta::default());
+    let extremes = [-f64::MAX, 0.0, f64::MAX];
+    let (report, allocations) = measure(|| sample_shape(&extremes).expect("finite"));
+    assert!(report.skewness().abs() <= 128.0 * f64::EPSILON);
+    assert_eq!(allocations, AllocationDelta::default());
+}
+
+#[test]
+fn shape_is_defined_when_finite_extremes_span_more_than_max() {
+    for values in [
+        [-f64::MAX, 0.0, f64::MAX],
+        [0.0, f64::MAX, -f64::MAX],
+        [f64::MAX, 0.0, -f64::MAX],
+    ] {
+        // Uniformly weighted {-1, 0, 1}: variance 2/3, fourth moment 2/3.
+        let report = sample_shape(&values).expect("finite dimensionless shape");
+        assert!(report.skewness().abs() <= 128.0 * f64::EPSILON);
+        assert!((report.excess_kurtosis() + 1.5).abs() <= 128.0 * f64::EPSILON);
+    }
+    let asymmetric = sample_shape(&[-f64::MAX, -f64::MAX, -f64::MAX, f64::MAX])
+        .expect("finite dimensionless shape");
+    assert!((asymmetric.skewness() - 2.0 / 3.0_f64.sqrt()).abs() <= 128.0 * f64::EPSILON);
+    assert!((asymmetric.excess_kurtosis() + 2.0 / 3.0).abs() <= 128.0 * f64::EPSILON);
+    let pair = sample_shape(&[-f32::MAX, f32::MAX]).expect("finite dimensionless shape");
+    assert!(pair.skewness().abs() <= 128.0 * f32::EPSILON);
+    assert!((pair.excess_kurtosis() + 2.0).abs() <= 128.0 * f32::EPSILON);
 }
