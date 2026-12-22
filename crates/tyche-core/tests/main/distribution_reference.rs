@@ -626,8 +626,8 @@ fn extreme_inputs_give_limits_not_nan() {
     assert_eq!(tiny_t.quantile(1e-300), f64::NEG_INFINITY);
     let tiny_gamma = Gamma::new(1e-306_f64, 1.0).expect("valid parameters");
     assert_eq!(tiny_gamma.quantile(1e-300), 0.0);
-    // Degrees of freedom above 2^50 are refused (their arguments' rounding
-    // outgrows the distribution's width); at 2^50 the median stays exact.
+    // Parameters above 2^46 are refused (the first-order correction for their
+    // rounded argument no longer holds); at 2^46 the F median stays exact.
     assert_eq!(
         FisherF::new(f64::MAX, 0.5),
         Err(DistributionError::TooLarge {
@@ -638,7 +638,7 @@ fn extreme_inputs_give_limits_not_nan() {
         Gamma::new(1e40_f64, 3.0),
         Err(DistributionError::TooLarge { parameter: "shape" })
     );
-    let wide = 1_125_899_906_842_624.0_f64; // 2^50
+    let wide = 70_368_744_177_664.0_f64; // 2^46
     let fisher = FisherF::new(wide, wide).expect("valid parameters");
     assert!(
         (fisher.cdf(1.0) - 0.5).abs() <= f64::EPSILON,
@@ -647,11 +647,34 @@ fn extreme_inputs_give_limits_not_nan() {
     );
     // A power-of-two scale keeps x / theta exact, so any shape works:
     // P(k, k) = 1/2 + 1 / (3 sqrt(2 pi k)) + O(1/k).
-    let gamma = Gamma::new(1e40_f64, 4.0).expect("valid parameters");
-    let median_gap = gamma.cdf(4e40) - 0.5;
-    assert!(
-        (median_gap - 1.0 / (3.0 * (2.0 * core::f64::consts::PI * 1e40).sqrt())).abs() < 1e-20,
-        "{median_gap:e}"
+    // P(k, k) = 1/2 + 1 / (3 sqrt(2 pi k)) + O(1/k): 1/2 + 1.33e-16 at
+    // k = 1e30, which rounds to 1/2 + 2^-53.
+    let gamma = Gamma::new(1e30_f64, 4.0).expect("valid parameters");
+    assert_eq!(gamma.cdf(4e30), 0.5 + f64::EPSILON / 2.0);
+    assert_eq!(gamma.sf(4e30), 0.5 - f64::EPSILON / 2.0);
+    // Power-of-two scales, subnormal ones included, admit any shape.
+    assert!(Gamma::new(1e40_f64, f64::from_bits(1)).is_ok());
+    assert_eq!(
+        Gamma::new(1e40_f64, 3.0 * f64::from_bits(1)),
+        Err(DistributionError::TooLarge { parameter: "shape" })
+    );
+    assert_eq!(
+        FisherF::new(1.0, 1e20_f64),
+        Err(DistributionError::TooLarge {
+            parameter: "denominator"
+        })
+    );
+    // A tiny degree of freedom cancels the tail constant: the probabilities
+    // stay inside [0, 1] (the complement near 0 is a documented limit).
+    let skewed = FisherF::new(0.333_818_145_103_357_83_f64, 8.754_338_425_579_417e-301)
+        .expect("valid parameters");
+    let x = 1.473_304_938_149_459_8e151;
+    assert!((0.0..=1.0).contains(&skewed.cdf(x)) && skewed.sf(x) == 1.0);
+    let tiny_shape = ChiSquared::new(1e-20_f64).expect("valid parameters");
+    assert_eq!(tiny_shape.cdf(f64::from_bits(1)), 1.0);
+    assert_eq!(
+        DistributionError::TooLarge { parameter: "shape" }.to_string(),
+        "distribution parameter shape is above 2^46"
     );
     for (d1, d2) in [
         (wide, wide),

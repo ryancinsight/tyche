@@ -35,10 +35,11 @@ pub enum DistributionError {
         /// Parameter name as in the constructor's documentation.
         parameter: &'static str,
     },
-    /// A parameter above `2^50` where rounding the distribution's argument
-    /// to binary64 would move it by more than the distribution's width (a
-    /// gamma shape with a scale that is not a power of two, `F` degrees of
-    /// freedom). Planned to lift once Eunomia takes double-word arguments.
+    /// A parameter above `2^46` where the distribution's argument, rounded
+    /// to binary64, is off by so much against the distribution's width that
+    /// the first-order correction no longer holds (a gamma shape with a scale
+    /// that is not a power of two, `F` degrees of freedom). Planned to lift
+    /// once Eunomia takes double-word arguments.
     TooLarge {
         /// Parameter name as in the constructor's documentation.
         parameter: &'static str,
@@ -82,7 +83,7 @@ impl fmt::Display for DistributionError {
             Self::TooLarge { parameter } => {
                 write!(
                     formatter,
-                    "distribution parameter {parameter} is above 2^50"
+                    "distribution parameter {parameter} is above 2^46"
                 )
             }
             Self::TooManyTrials => formatter.write_str("binomial trial count is 2^53 or more"),
@@ -115,10 +116,10 @@ pub(crate) fn shape_parameter(
     Ok(value)
 }
 
-/// `2^50`: the largest gamma shape (with a scale that is not a power of
-/// two) and `F` degrees of freedom whose distributions are wider than the
-/// rounding of their binary64 arguments by a margin.
-pub(crate) const LARGEST_WIDE_SHAPE: f64 = 1_125_899_906_842_624.0;
+/// `2^46`: the largest gamma shape (with a scale that is not a power of
+/// two) and `F` degrees of freedom whose results keep a few ulps out to the
+/// far tails with a first-order correction for their rounded argument.
+pub(crate) const LARGEST_WIDE_SHAPE: f64 = 70_368_744_177_664.0;
 
 /// Checks that `value` is at most [`LARGEST_WIDE_SHAPE`].
 pub(crate) fn wide_enough(value: f64, parameter: &'static str) -> Result<f64, DistributionError> {

@@ -947,7 +947,7 @@ impl<T: RealField> FisherF<T> {
     /// [`DistributionError::NonFinite`] for a NaN or infinite parameter,
     /// [`DistributionError::NotPositive`] for a parameter `<= 0`,
     /// [`DistributionError::Subnormal`] for one below the normal range, and
-    /// [`DistributionError::TooLarge`] for one above `2^50`.
+    /// [`DistributionError::TooLarge`] for one above `2^46`.
     pub fn new(numerator: T, denominator: T) -> Result<Self, DistributionError> {
         let d1 = wide_enough(
             shape_parameter(numerator.to_f64(), "numerator")?,

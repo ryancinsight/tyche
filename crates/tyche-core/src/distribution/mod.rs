@@ -12,11 +12,11 @@
 //! | [`Normal`] | location `mu`, scale `sigma > 0` | real line |
 //! | [`Uniform`] | `low < high` | `[low, high]` |
 //! | [`Exponential`] | rate `lambda > 0` (density `lambda e^(-lambda x)`) | `x >= 0` |
-//! | [`Gamma`] | shape `k > 0` (at most `2^50` unless `theta` is a power of two), scale `theta > 0` (density `x^(k-1) e^(-x/theta) / (Gamma(k) theta^k)`) | `x >= 0` |
+//! | [`Gamma`] | shape `k > 0` (at most `2^46` unless `theta` is a power of two), scale `theta > 0` (density `x^(k-1) e^(-x/theta) / (Gamma(k) theta^k)`) | `x >= 0` |
 //! | [`ChiSquared`] | degrees of freedom `nu > 0` | `x >= 0` |
 //! | [`Beta`] | `alpha > 0`, `beta > 0` | `[0, 1]` |
 //! | [`StudentT`] | degrees of freedom `nu > 0` | real line |
-//! | [`FisherF`] | degrees of freedom `d1, d2` in `(0, 2^50]` | `x >= 0` |
+//! | [`FisherF`] | degrees of freedom `d1, d2` in `(0, 2^46]` | `x >= 0` |
 //! | [`Bernoulli`] | success probability `p` in `[0, 1]` | `{0, 1}` |
 //! | [`Binomial`] | trials `n < 2^53`, probability `p` in `[0, 1]` | `{0, ..., n}` |
 //! | [`Poisson`] | mean `lambda >= 0` | `{0, 1, ...}` |
@@ -159,11 +159,21 @@ macro_rules! continuous_via_core {
             }
             #[inline]
             fn cdf(&self, x: T) -> T {
-                T::from_f64(self.core.cdf(eunomia::NumericElement::to_f64(x)))
+                // A first-order correction or a cancelling constant can carry
+                // a probability an ulp past [0, 1]; NaN stays NaN.
+                T::from_f64(
+                    self.core
+                        .cdf(eunomia::NumericElement::to_f64(x))
+                        .clamp(0.0, 1.0),
+                )
             }
             #[inline]
             fn sf(&self, x: T) -> T {
-                T::from_f64(self.core.sf(eunomia::NumericElement::to_f64(x)))
+                T::from_f64(
+                    self.core
+                        .sf(eunomia::NumericElement::to_f64(x))
+                        .clamp(0.0, 1.0),
+                )
             }
             #[inline]
             fn quantile(&self, p: T) -> T {
@@ -202,11 +212,11 @@ macro_rules! discrete_via_core {
             }
             #[inline]
             fn cdf(&self, k: u64) -> T {
-                T::from_f64(self.core.cdf(k))
+                T::from_f64(self.core.cdf(k).clamp(0.0, 1.0))
             }
             #[inline]
             fn sf(&self, k: u64) -> T {
-                T::from_f64(self.core.sf(k))
+                T::from_f64(self.core.sf(k).clamp(0.0, 1.0))
             }
             #[inline]
             fn quantile(&self, p: T) -> Option<u64> {

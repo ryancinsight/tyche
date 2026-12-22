@@ -416,7 +416,7 @@ impl<T: RealField> Gamma<T> {
     /// [`DistributionError::NotPositive`] for a parameter `<= 0`,
     /// [`DistributionError::Subnormal`] for a shape parameter below the
     /// normal range, and [`DistributionError::TooLarge`] for a shape above
-    /// `2^50` with a scale that is not a power of two.
+    /// `2^46` with a scale that is not a power of two.
     pub fn new(shape: T, scale: T) -> Result<Self, DistributionError> {
         let k = shape_parameter(shape.to_f64(), "shape")?;
         let theta = positive(scale.to_f64(), "scale")?;
