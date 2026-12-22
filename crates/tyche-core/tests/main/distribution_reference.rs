@@ -669,7 +669,7 @@ fn extreme_inputs_give_limits_not_nan() {
     let skewed = FisherF::new(0.333_818_145_103_357_83_f64, 8.754_338_425_579_417e-301)
         .expect("valid parameters");
     let x = 1.473_304_938_149_459_8e151;
-    assert!((0.0..=1.0).contains(&skewed.cdf(x)) && skewed.sf(x) == 1.0);
+    assert_eq!((skewed.cdf(x), skewed.sf(x)), (0.0, 1.0));
     let tiny_shape = ChiSquared::new(1e-20_f64).expect("valid parameters");
     assert_eq!(tiny_shape.cdf(f64::from_bits(1)), 1.0);
     assert_eq!(

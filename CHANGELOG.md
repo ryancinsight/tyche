@@ -41,9 +41,11 @@
   `2^46`, are refused as `DistributionError::TooLarge`: their binary64
   argument (`x / theta`, or the beta argument) is then off by so much
   against the distribution's width that the first-order correction no
-  longer holds (far tails lose up to 25 ulps near `2^50`, results drift
-  from about `1e16`, and by `1e30` distribution functions leave `[0, 1]`). Chi-square, beta, `t`,
-  binomial and Poisson parameters have no such bound.
+  longer holds (far tails lose up to 27 ulps near `2^50`, results drift
+  from about `1e16`, and by `1e30` distribution functions leave
+  `[0, 1]`). At `2^46` the far tails stay within 3.8 ulps (gamma) and 5.5
+  (`F`). Chi-square, beta, `t`, binomial and Poisson parameters have no
+  such bound.
 - Measured against mpmath references at exact binary64 inputs (tests
   `distribution_reference::*`; 1980 forward and 2605 quantile rows from
   `scripts/generate_distribution_fixtures.py`, byte-reproducible and
@@ -77,11 +79,16 @@
   `F` tail whose beta argument is subnormal takes its constant `ln(a B(a,
   b))` as the sum of two single-word logarithms, which cancel when the
   degrees of freedom are far apart: the tail itself loses up to 56 ulps
-  (at `1e14`), and where one degree of freedom is tiny (seen below
-  `1e-17`) the complementary probability near 0 has no relative accuracy (it is
-  kept inside `[0, 1]`, as every distribution and survival function is).
+  (at `1e14`), and the complementary probability carries that tail's
+  absolute error (about `50 2^-53`), so where one degree of freedom is
+  small it loses relative accuracy as it falls (370 ulps seen at 0.086
+  with a degree of freedom of `2.5e-4`, `5e8` ulps at `4.6e-8` with
+  `1.3e-10`) and has none below about `1e-14` (degrees of freedom below
+  about `1e-16`); it is kept inside `[0, 1]`, as every distribution and
+  survival function is.
   0.7.14 removes the last two, and the `2^46` bound, with scaled densities,
-  double-word logarithms and double-word arguments from Eunomia. Timings on a 2.3 GHz Xeon: normal
+  double-word logarithms and double-word arguments from Eunomia. Timings
+  on a 2.3 GHz Xeon: normal
   35 to 60 ns (quantile 48 ns, 204 ns in the tail), exponential 3 to
   21 ns, gamma and chi-square 0.18 to 0.52 µs (quantiles 0.7 to 1.7 µs),
   beta 0.21 to 0.70 µs (quantiles 2.6 to 3.8 µs), `t` 0.38 to 2.1 µs
