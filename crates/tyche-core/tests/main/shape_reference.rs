@@ -102,3 +102,31 @@ fn shape_is_defined_when_finite_extremes_span_more_than_max() {
     assert!(pair.skewness().abs() <= 128.0 * f32::EPSILON);
     assert!((pair.excess_kurtosis() + 2.0).abs() <= 128.0 * f32::EPSILON);
 }
+
+#[test]
+fn shape_accepts_every_order_after_extreme_cancellation() {
+    fn check<T: RealField>(maximum: f64) {
+        let a = -maximum;
+        let b = 1.0;
+        let c = maximum;
+        let tol = T::from_f64(128.0) * T::EPSILON;
+        for values in [
+            [a, b, c],
+            [a, c, b],
+            [b, a, c],
+            [b, c, a],
+            [c, a, b],
+            [c, b, a],
+        ] {
+            // At native precision the shape of {-MAX, 1, MAX} agrees with {-1, 0, 1}.
+            let report =
+                sample_shape(&values.map(T::from_f64)).expect("finite dimensionless shape");
+            assert!(report.skewness().abs() <= tol);
+            assert!((report.excess_kurtosis() + T::from_f64(1.5)).abs() <= tol);
+        }
+    }
+    check::<f32>(f64::from(f32::MAX));
+    check::<f64>(f64::MAX);
+    check::<F32>(f64::from(f32::MAX));
+    check::<F64>(f64::MAX);
+}

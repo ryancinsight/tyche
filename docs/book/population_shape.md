@@ -12,11 +12,13 @@ estimators. Reflection reverses skewness and leaves kurtosis unchanged.
 The normalized calculation subtracts the first observation, divides by the
 largest absolute translated observation, reuses `CheckedMoments` for the
 mean and second moment, and accumulates the two higher powers with
-compensation. Three linear passes, O(1) extra storage; no allocation,
-no input mutation. It is a batch API, not a mergeable higher-moment stream.
-Finite nonconstant inputs with an overflowing origin difference, a nonzero
-normalized difference rounded to zero, or rejected checked second-moment
-arithmetic can fail even where exact shape exists. No missing-value
+compensation. The ordinary path takes three linear passes. If the first
+translation overflows, the scale scan retries with both subtraction operands
+halved; their common factor cancels in normalization. Both paths use O(1)
+extra storage, without allocation or input mutation. This is a batch API, not
+a mergeable higher-moment stream. A nonzero normalized difference rounded
+to zero or rejected checked second-moment arithmetic can still cause a
+range error even where exact shape exists. No missing-value
 imputation, bias correction or general relative accuracy near zero is claimed.
 
 For [0,0,0,4], exact mean 1, m2=3, m3=6, m4=21, so g1=2/sqrt(3)
