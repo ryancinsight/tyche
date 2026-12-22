@@ -15,6 +15,13 @@
   commit the published 0.13.0 crate was built from, and `deny.toml` allows
   only the consus git source. Supersedes #236.
 
+## tyche-core 0.7.13
+
+- Add `statistics::information::shannon_entropy(counts, mass)` for fractional
+  or integer-valued histogram masses. The shared reduction computes entropy
+  in nats with compensated summation and no normalized scratch allocation.
+  Hard histogram estimators retain their exact integer count path.
+
 ## tyche-core 0.7.12
 
 - Add joint Monte Carlo propagation in `uncertainty` (re-exported at the
