@@ -22,7 +22,7 @@ All boxes are intentionally open until evidence on an exact reviewed revision ex
 - [ ] TYCHE-005: manifest-last reader/writer schema and negative controls; document Consus durability boundary.
 - [ ] TYCHE-PROP-001: covariance/Jacobian propagation, physical dimensions, PSD and shared-source checks. Propagation, budgets and PSD/rank validation shipped in 0.7.10; physical dimensions and shared-source checks remain.
 - [ ] TYCHE-PROP-002: joint Monte Carlo propagation, nonlinear witness, sampling/coverage uncertainty and replay. Correlated Gaussian moments, batch standard errors, adaptive stopping, first-order comparison and replay shipped in 0.7.12; quantile coverage intervals and non-Gaussian marginals remain.
-- [ ] TYCHE-INFER-001: supported distributions/inference/regression scope, reference matrix, hypothesis/interval semantics. Distribution functions with tail and quantile references shipped in 0.7.13; inference and regression remain.
+- [ ] TYCHE-INFER-001: supported distributions/inference/regression scope, reference matrix, hypothesis/interval semantics. Distribution functions with tail and quantile references shipped in 0.7.14; inference and regression remain.
 - [ ] TYCHE-ATLAS-001: pinned all-member inventory and consumer owner acceptance; remove redundant local algorithms.
 - [ ] Existing TYCHE-STABLE-QUALIFICATION, correctness, documentation, replay, benchmark and adapter items remain applicable; reconcile stale entries against current source without marking unrun tests passed.
 

@@ -98,7 +98,7 @@ probability and reversed endpoints are refused with typed errors rather
 than clipped.
 
 The normal distribution and quantile functions are those of the
-`Normal` distribution (since tyche-core 0.7.13): Eunomia's `erfc` on a
+`Normal` distribution (since tyche-core 0.7.14): Eunomia's `erfc` on a
 double-word argument and its `erfc_inv`, within two ulps of mpmath over
 the whole open unit interval, down to the smallest subnormal.
 

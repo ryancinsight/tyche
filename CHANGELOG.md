@@ -12,7 +12,7 @@
   commit the published 0.13.0 crate was built from, and `deny.toml` allows
   only the consus git source. Supersedes #236.
 
-## tyche-core 0.7.13
+## tyche-core 0.7.14
 
 - Add scalar distribution functions in `distribution` (re-exported at the
   root): `Normal`, `Uniform`, `Exponential`, `Gamma`, `ChiSquared`, `Beta`,
@@ -86,7 +86,7 @@
   `1.3e-10`) and has none below about `1e-14` (degrees of freedom below
   about `1e-16`); it is kept inside `[0, 1]`, as every distribution and
   survival function is.
-  0.7.14 removes the last two, and the `2^46` bound, with scaled densities,
+  0.7.15 removes the last two, and the `2^46` bound, with scaled densities,
   double-word logarithms and double-word arguments from Eunomia. Timings
   on a 2.3 GHz Xeon: normal
   35 to 60 ns (quantile 48 ns, 204 ns in the tail), exponential 3 to
@@ -105,6 +105,13 @@
   only when the adjusted probability lies that close to a rank boundary;
   no pinned result changed.
 - Eunomia moves to 0.13.13.
+
+## tyche-core 0.7.13
+
+- Add `statistics::information::shannon_entropy(counts, mass)` for fractional
+  or integer-valued histogram masses. The shared reduction computes entropy
+  in nats with compensated summation and no normalized scratch allocation.
+  Hard histogram estimators retain their exact integer count path.
 
 ## tyche-core 0.7.12
 

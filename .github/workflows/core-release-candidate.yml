@@ -35,6 +35,11 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
       - uses: dtolnay/rust-toolchain@a5f673d0ba8626c3977bb416a1612774bc82181b
+      - name: Verify entropy provider and no-std compatibility
+        run: |
+          cargo fmt --all -- --check
+          cargo test --locked -p tyche-core --lib information
+          cargo clippy --locked -p tyche-core --lib --no-default-features -- -D warnings
       - name: Verify actual candidate package and install from archive
         shell: bash
         run: |
@@ -49,7 +54,7 @@ jobs:
           git diff --exit-code -- Cargo.lock
           cargo package --locked -p tyche-core
           cargo publish --dry-run --locked -p tyche-core
-          archive="$PWD/target/package/tyche-core-0.7.13.crate"
+          archive="$PWD/target/package/tyche-core-0.7.14.crate"
           sha256sum "$archive"
           checkout="$PWD"
           scratch="$(mktemp -d)"
@@ -62,7 +67,7 @@ jobs:
           version = "0.0.0"
           edition = "2024"
           [dependencies]
-          tyche-core = { path = "../tyche-core-0.7.13", version = "=0.7.13", default-features = false }
+          tyche-core = { path = "../tyche-core-0.7.14", version = "=0.7.14", default-features = false }
           TOML
           cp "$checkout/tests/consumer/release_reference.rs" consumer/src/main.rs
           cd consumer
