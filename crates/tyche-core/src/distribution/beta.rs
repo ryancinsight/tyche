@@ -10,7 +10,7 @@
 
 use eunomia::{FloatElement, NumericElement, RealField};
 
-use super::error::{DistributionError, probability, shape_parameter};
+use super::error::{DistributionError, probability, shape_parameter, wide_enough};
 use super::gamma::{cornish_fisher, guess, successor};
 use super::kernel::{
     Dw, add, add_f64, div, exp_scaled, frexp, is_normal_positive, ln_2_times, ln_dw, mul, mul_f64,
@@ -945,12 +945,18 @@ impl<T: RealField> FisherF<T> {
     ///
     /// # Errors
     /// [`DistributionError::NonFinite`] for a NaN or infinite parameter,
-    /// [`DistributionError::NotPositive`] for a parameter `<= 0`, and
-    /// [`DistributionError::Subnormal`] for a shape parameter below the
-    /// normal range.
+    /// [`DistributionError::NotPositive`] for a parameter `<= 0`,
+    /// [`DistributionError::Subnormal`] for one below the normal range, and
+    /// [`DistributionError::TooLarge`] for one above `2^50`.
     pub fn new(numerator: T, denominator: T) -> Result<Self, DistributionError> {
-        let d1 = shape_parameter(numerator.to_f64(), "numerator")?;
-        let d2 = shape_parameter(denominator.to_f64(), "denominator")?;
+        let d1 = wide_enough(
+            shape_parameter(numerator.to_f64(), "numerator")?,
+            "numerator",
+        )?;
+        let d2 = wide_enough(
+            shape_parameter(denominator.to_f64(), "denominator")?,
+            "denominator",
+        )?;
         Ok(Self {
             numerator,
             denominator,

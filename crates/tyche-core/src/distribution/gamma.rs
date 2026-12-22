@@ -9,7 +9,7 @@
 
 use eunomia::{FloatElement, NumericElement, RealField};
 
-use super::error::{DistributionError, positive, shape_parameter};
+use super::error::{DistributionError, positive, shape_parameter, wide_enough};
 use super::kernel::{
     Dw, add, add_f64, div, exp_scaled, frexp, is_normal_positive, ln_2_times, ln_dw, mul, scale2,
     scaled_product, smallest_holding,
@@ -278,11 +278,11 @@ impl GammaCore {
         if !is_normal_positive(density) {
             return None;
         }
-        let value = scaled_product(&[
-            density,
-            <f64 as FloatElement>::exp(self.density_step(y)),
-            1.0 / self.scale_mantissa,
-        ]);
+        let step = <f64 as FloatElement>::exp(self.density_step(y));
+        if !(step > 0.0 && step.is_finite()) {
+            return None;
+        }
+        let value = scaled_product(&[density, step, 1.0 / self.scale_mantissa]);
         Some(scale2(value, -self.scale_exponent))
     }
 
@@ -413,12 +413,17 @@ impl<T: RealField> Gamma<T> {
     ///
     /// # Errors
     /// [`DistributionError::NonFinite`] for a NaN or infinite parameter,
-    /// [`DistributionError::NotPositive`] for a parameter `<= 0`, and
+    /// [`DistributionError::NotPositive`] for a parameter `<= 0`,
     /// [`DistributionError::Subnormal`] for a shape parameter below the
-    /// normal range.
+    /// normal range, and [`DistributionError::TooLarge`] for a shape above
+    /// `2^50` with a scale that is not a power of two.
     pub fn new(shape: T, scale: T) -> Result<Self, DistributionError> {
         let k = shape_parameter(shape.to_f64(), "shape")?;
         let theta = positive(scale.to_f64(), "scale")?;
+        // x / theta is exact for a power-of-two scale, so any shape works.
+        if frexp(theta).0 != 0.5 {
+            wide_enough(k, "shape")?;
+        }
         Ok(Self {
             shape,
             scale,

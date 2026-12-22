@@ -12,11 +12,11 @@
 //! | [`Normal`] | location `mu`, scale `sigma > 0` | real line |
 //! | [`Uniform`] | `low < high` | `[low, high]` |
 //! | [`Exponential`] | rate `lambda > 0` (density `lambda e^(-lambda x)`) | `x >= 0` |
-//! | [`Gamma`] | shape `k > 0`, scale `theta > 0` (density `x^(k-1) e^(-x/theta) / (Gamma(k) theta^k)`) | `x >= 0` |
+//! | [`Gamma`] | shape `k > 0` (at most `2^50` unless `theta` is a power of two), scale `theta > 0` (density `x^(k-1) e^(-x/theta) / (Gamma(k) theta^k)`) | `x >= 0` |
 //! | [`ChiSquared`] | degrees of freedom `nu > 0` | `x >= 0` |
 //! | [`Beta`] | `alpha > 0`, `beta > 0` | `[0, 1]` |
 //! | [`StudentT`] | degrees of freedom `nu > 0` | real line |
-//! | [`FisherF`] | degrees of freedom `d1 > 0`, `d2 > 0` | `x >= 0` |
+//! | [`FisherF`] | degrees of freedom `d1, d2` in `(0, 2^50]` | `x >= 0` |
 //! | [`Bernoulli`] | success probability `p` in `[0, 1]` | `{0, 1}` |
 //! | [`Binomial`] | trials `n < 2^53`, probability `p` in `[0, 1]` | `{0, ..., n}` |
 //! | [`Poisson`] | mean `lambda >= 0` | `{0, 1, ...}` |

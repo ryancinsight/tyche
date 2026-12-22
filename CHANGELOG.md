@@ -36,7 +36,13 @@
   is `None`. Shape parameters (degrees of freedom, gamma shapes, beta
   parameters) below the normal range are refused as
   `DistributionError::Subnormal`: half of one is rounded, and the
-  special functions lose their accuracy there.
+  special functions lose their accuracy there. A gamma shape above `2^50`
+  with a scale that is not a power of two, and `F` degrees of freedom above
+  `2^50`, are refused as `DistributionError::TooLarge`: rounding `x /
+  theta` or the beta argument to binary64 would then move it by more than
+  the distribution's width (from about `1e16` the results drift, and by
+  `1e30` distribution functions leave `[0, 1]`). Chi-square, beta, `t`,
+  binomial and Poisson parameters have no such bound.
 - Measured against mpmath references at exact binary64 inputs (tests
   `distribution_reference::*`; 1980 forward and 2605 quantile rows from
   `scripts/generate_distribution_fixtures.py`, byte-reproducible and
@@ -53,8 +59,9 @@
   roots whose `x / theta` is below `1e-289`. An independent sweep of fresh
   points in review found up to 2.84 ulps for the normal density and 2.47
   for its distribution function at extreme scales, 4.14 for the binomial
-  survival function at `n` near `2^53`, 5.59 for the `t` density and 4.51
-  for its logarithm near the centre at large `nu`, and 5.16 for a `t`
+  survival function at `n` near `2^53`, 5.59 for the `t` density and 5.50
+  for its logarithm near the centre, 3.19 for the gamma density, and 5.16
+  for a `t`
   quantile and 4.13 for an `F` inverse survival function (scaled by
   conditioning). Densities
   multiply the gamma or beta density by the change of variables through
@@ -64,13 +71,12 @@
   carries the error of `z` relative to `sigma z`; a density whose gamma or
   beta density alone is subnormal or overflows (a gamma scale far from 1,
   or an `F` far into a tail) goes through a single-word logarithm, off by
-  up to about `|ln f| 2^-53` relative (387 ulps seen); and an `F` tail
+  up to about `|ln f| 2^-53` relative (442 ulps seen); and an `F` tail
   whose beta argument is subnormal takes its constant `ln(a B(a, b))` as
   the sum of two single-word logarithms, which cancel when the other
-  degrees of freedom are large (up to 52 ulps seen at `1e14`), and drops a
-  factor `(1 - w)^b` that matters once they exceed about `1e290`. 0.7.14
-  removes the last two with scaled densities and double-word logarithms
-  from Eunomia. Timings on a 2.3 GHz Xeon: normal
+  degrees of freedom are large (up to 52 ulps seen at `1e14`). 0.7.14
+  removes the last two, and the `2^50` bound, with scaled densities,
+  double-word logarithms and double-word arguments from Eunomia. Timings on a 2.3 GHz Xeon: normal
   35 to 60 ns (quantile 48 ns, 204 ns in the tail), exponential 3 to
   21 ns, gamma and chi-square 0.18 to 0.52 µs (quantiles 0.7 to 1.7 µs),
   beta 0.21 to 0.70 µs (quantiles 2.6 to 3.8 µs), `t` 0.38 to 2.1 µs

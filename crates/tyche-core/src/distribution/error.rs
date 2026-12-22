@@ -35,6 +35,14 @@ pub enum DistributionError {
         /// Parameter name as in the constructor's documentation.
         parameter: &'static str,
     },
+    /// A parameter above `2^50` where rounding the distribution's argument
+    /// to binary64 would move it by more than the distribution's width (a
+    /// gamma shape with a scale that is not a power of two, `F` degrees of
+    /// freedom). Planned to lift once Eunomia takes double-word arguments.
+    TooLarge {
+        /// Parameter name as in the constructor's documentation.
+        parameter: &'static str,
+    },
     /// A binomial trial count of `2^53` or more, where counts are no longer
     /// exact in binary64.
     TooManyTrials,
@@ -71,6 +79,12 @@ impl fmt::Display for DistributionError {
                     "distribution parameter {parameter} is below the normal range"
                 )
             }
+            Self::TooLarge { parameter } => {
+                write!(
+                    formatter,
+                    "distribution parameter {parameter} is above 2^50"
+                )
+            }
             Self::TooManyTrials => formatter.write_str("binomial trial count is 2^53 or more"),
         }
     }
@@ -97,6 +111,19 @@ pub(crate) fn shape_parameter(
     let value = positive(value, parameter)?;
     if value < f64::MIN_POSITIVE {
         return Err(DistributionError::Subnormal { parameter });
+    }
+    Ok(value)
+}
+
+/// `2^50`: the largest gamma shape (with a scale that is not a power of
+/// two) and `F` degrees of freedom whose distributions are wider than the
+/// rounding of their binary64 arguments by a margin.
+pub(crate) const LARGEST_WIDE_SHAPE: f64 = 1_125_899_906_842_624.0;
+
+/// Checks that `value` is at most [`LARGEST_WIDE_SHAPE`].
+pub(crate) fn wide_enough(value: f64, parameter: &'static str) -> Result<f64, DistributionError> {
+    if value > LARGEST_WIDE_SHAPE {
+        return Err(DistributionError::TooLarge { parameter });
     }
     Ok(value)
 }

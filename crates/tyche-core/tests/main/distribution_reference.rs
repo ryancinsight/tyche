@@ -626,23 +626,45 @@ fn extreme_inputs_give_limits_not_nan() {
     assert_eq!(tiny_t.quantile(1e-300), f64::NEG_INFINITY);
     let tiny_gamma = Gamma::new(1e-306_f64, 1.0).expect("valid parameters");
     assert_eq!(tiny_gamma.quantile(1e-300), 0.0);
-    // Degrees of freedom at the largest number: finite log-densities
-    // (mpmath at 800 digits: -2.5000000000000001e19, -4.9979842258800116e304).
-    let huge = FisherF::new(f64::MAX, 0.5).expect("valid parameters");
-    let value = huge.ln_pdf(1e-20);
-    assert!((value / -2.5e19 - 1.0).abs() < 1e-15, "{value:e}");
-    let huge = FisherF::new(f64::MAX, 1e300).expect("valid parameters");
-    let value = huge.ln_pdf(1e-5);
-    assert!(
-        (value / -4.997_984_225_880_012e304 - 1.0).abs() < 1e-15,
-        "{value:e}"
+    // Degrees of freedom above 2^50 are refused (their arguments' rounding
+    // outgrows the distribution's width); at 2^50 the median stays exact.
+    assert_eq!(
+        FisherF::new(f64::MAX, 0.5),
+        Err(DistributionError::TooLarge {
+            parameter: "numerator"
+        })
     );
-    for (d1, d2) in [(f64::MAX, f64::MAX), (1e-300, f64::MAX), (f64::MAX, 1e-300)] {
+    assert_eq!(
+        Gamma::new(1e40_f64, 3.0),
+        Err(DistributionError::TooLarge { parameter: "shape" })
+    );
+    let wide = 1_125_899_906_842_624.0_f64; // 2^50
+    let fisher = FisherF::new(wide, wide).expect("valid parameters");
+    assert!(
+        (fisher.cdf(1.0) - 0.5).abs() <= f64::EPSILON,
+        "{}",
+        fisher.cdf(1.0)
+    );
+    // A power-of-two scale keeps x / theta exact, so any shape works:
+    // P(k, k) = 1/2 + 1 / (3 sqrt(2 pi k)) + O(1/k).
+    let gamma = Gamma::new(1e40_f64, 4.0).expect("valid parameters");
+    let median_gap = gamma.cdf(4e40) - 0.5;
+    assert!(
+        (median_gap - 1.0 / (3.0 * (2.0 * core::f64::consts::PI * 1e40).sqrt())).abs() < 1e-20,
+        "{median_gap:e}"
+    );
+    for (d1, d2) in [
+        (wide, wide),
+        (1e-300, wide),
+        (wide, 1e-300),
+        (1e-300, 1e-300),
+    ] {
         let fisher = FisherF::new(d1, d2).expect("valid parameters");
         for x in [f64::from_bits(1), 1e-300, 1.0, 1e300, f64::MAX] {
             for value in [fisher.pdf(x), fisher.ln_pdf(x), fisher.cdf(x), fisher.sf(x)] {
                 assert!(!value.is_nan(), "F({d1:e}, {d2:e}) at {x:e}");
             }
+            assert!((0.0..=1.0).contains(&fisher.cdf(x)) && (0.0..=1.0).contains(&fisher.sf(x)));
         }
     }
 }
