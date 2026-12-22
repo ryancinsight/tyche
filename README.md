@@ -38,11 +38,11 @@ contracts and release authority are established (planned for 0.8.3 in
 [the 1.0 roadmap](docs/roadmap-1.0.md)). The release pipeline is
 package-generic for publishable packages: a manifest version bump merged to
 `main` publishes through the `crates-io` GitHub environment and crates.io
-Trusted Publishing (Atlas ADR 0068). The released core can be selected
-directly from crates.io. The alias below keeps the import used by the example:
+Trusted Publishing (Atlas ADR 0068). The example selects a published compatible core
+from crates.io. The alias keeps the same import as the Git example below.
 
 ```toml
-tyche = { package = "tyche-core", version = "0.7.13" }
+tyche = { package = "tyche-core", version = "0.7.12" }
 ```
 
 Consumers requiring the private integration facade select its Git source
