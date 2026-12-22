@@ -3,7 +3,7 @@
 //! Estimators reject any nonfinite observation (rather than silently assigning
 //! it a category or changing the population between marginal and joint
 //! estimates). Constant channels are valid and occupy category zero.
-//! [`shannon_entropy`] also accepts fractional counts from external kernels.
+//! The `shannon_entropy` function also accepts fractional counts from external kernels.
 
 use alloc::vec::Vec;
 use core::fmt;
