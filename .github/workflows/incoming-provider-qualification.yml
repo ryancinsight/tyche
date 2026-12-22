@@ -142,7 +142,7 @@ jobs:
           version = "0.0.0"
           edition = "2024"
           [dependencies]
-          aequitas = { version = "=0.12.0", default-features = false }
+          aequitas = { version = "=0.14.0", default-features = false }
           TOML
           export CARGO_HOME="$consumer/cargo-home"
           export CARGO_TARGET_DIR="$consumer/target"
@@ -158,25 +158,25 @@ jobs:
 
           packages = tomllib.loads(pathlib.Path("Cargo.lock").read_text())["package"]
           provider = [p for p in packages if p["name"] == "aequitas"]
-          assert len(provider) == 1 and provider[0]["version"] == "0.12.0", provider
+          assert len(provider) == 1 and provider[0]["version"] == "0.14.0", provider
           for package in packages:
               if package["name"] != "tyche-aequitas-provider-probe":
                   assert package.get("source") == "registry+https://github.com/rust-lang/crates.io-index", package
                   assert package.get("checksum"), package
-          archives = list(pathlib.Path(sys.argv[1]).glob("registry/cache/*/aequitas-0.12.0.crate"))
+          archives = list(pathlib.Path(sys.argv[1]).glob("registry/cache/*/aequitas-0.14.0.crate"))
           assert len(archives) == 1, archives
           digest = hashlib.sha256(archives[0].read_bytes()).hexdigest()
-          assert digest == provider[0]["checksum"] == "fe41f8003444281beb1724a105e7e98b991978a581474588614d9fb23fa4fff8", (digest, provider)
+          assert digest == provider[0]["checksum"] == "c9d3de224411dfa8748443c096de82a673a875611ce6e506381d4e777651bba3", (digest, provider)
           workspace = [p for p in tomllib.loads(pathlib.Path(sys.argv[2]).read_text())["package"] if p["name"] == "aequitas"]
           assert len(workspace) == 1, workspace
           for key in ("version", "source", "checksum"):
               assert workspace[0].get(key) == provider[0].get(key), (key, workspace, provider)
           with tarfile.open(archives[0], "r:gz") as archive:
-              source = archive.extractfile("aequitas-0.12.0/.cargo_vcs_info.json")
+              source = archive.extractfile("aequitas-0.14.0/.cargo_vcs_info.json")
               assert source is not None
               vcs = json.load(source)
           # The provider revision tyche-consus records for coordinate metadata.
-          assert vcs["git"]["sha1"] == "23a050d6f4fe4209361418c116c1fd601f746e7a", vcs
+          assert vcs["git"]["sha1"] == "de63eec7f02ae98d1715521ac0fd8695d85d06d3", vcs
           assert not vcs["git"].get("dirty", False), vcs
           print("Aequitas registry receipt:", digest, vcs)
           PY
