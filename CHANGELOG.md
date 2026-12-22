@@ -12,6 +12,100 @@
   commit the published 0.13.0 crate was built from, and `deny.toml` allows
   only the consus git source. Supersedes #236.
 
+## tyche-core 0.7.14
+
+- Add scalar distribution functions in `distribution` (re-exported at the
+  root): `Normal`, `Uniform`, `Exponential`, `Gamma`, `ChiSquared`, `Beta`,
+  `StudentT` and `FisherF` implement the sealed `ContinuousDistribution`
+  (`pdf`, `ln_pdf`, `cdf`, `sf`, `quantile`, `isf`, `mean`, `variance`);
+  `Bernoulli`, `Binomial` and `Poisson` implement the sealed
+  `DiscreteDistribution` (`pmf`, `ln_pmf`, `cdf`, `sf = P(X > k)`, and
+  `quantile` and `isf` returning the exact smallest `k` for the computed
+  function). Each is generic over Eunomia's `RealField`: it evaluates in
+  binary64 and rounds once. Constructors validate the parameters and
+  return `DistributionError`, so evaluation never fails: NaN gives NaN (a
+  discrete quantile `None`), arguments outside the support give the
+  limits there, and `quantile` and `isf` give NaN outside `[0, 1]` and
+  the support's ends at 0 and 1. Survival functions and inverse survival
+  functions solve the upper tail directly, log-densities stay finite where
+  densities under- or overflow, and standardized arguments are double
+  words whose low word corrects the result to first order. The special
+  functions are Eunomia 0.13.13's (eunomia #372 added the densities,
+  `erfcx`, `erf_inv` and `erfc_inv` for this release). No allocation.
+  `Binomial::pmf` is at most 1, and a Poisson quantile beyond `u64::MAX`
+  is `None`. Shape parameters (degrees of freedom, gamma shapes, beta
+  parameters) below the normal range are refused as
+  `DistributionError::Subnormal`: half of one is rounded, and the
+  special functions lose their accuracy there. A gamma shape above `2^46`
+  with a scale that is not a power of two, and `F` degrees of freedom above
+  `2^46`, are refused as `DistributionError::TooLarge`: their binary64
+  argument (`x / theta`, or the beta argument) is then off by so much
+  against the distribution's width that the first-order correction no
+  longer holds (far tails lose up to 27 ulps near `2^50`, results drift
+  from about `1e16`, and by `1e30` distribution functions leave
+  `[0, 1]`). At `2^46` the far tails stay within 3.8 ulps (gamma) and 5.5
+  (`F`). Chi-square, beta, `t`, binomial and Poisson parameters have no
+  such bound.
+- Measured against mpmath references at exact binary64 inputs (tests
+  `distribution_reference::*`; 1980 forward and 2605 quantile rows from
+  `scripts/generate_distribution_fixtures.py`, byte-reproducible and
+  cross-checked against SciPy 1.18.1), in ulps: normal within 1.69 (cdf
+  1.63, quantiles 1.00), exponential and uniform within 1.00, gamma within
+  2.67 for the density and 1.66 otherwise, chi-square within 1.65, beta within 3.49
+  (cdf), 3.46 (sf), 3.70 (quantile) and 3.95 (isf), Student `t` within 3.30, `F` within
+  3.07, binomial within 3.79 (sf) and Poisson within 2.58 (sf);
+  log-densities within 3.22 (units of `2^-53` absolute where the logarithm
+  is below 1); discrete quantiles exact. The fixtures include the far
+  tails: `t` with `|t|` up to `1e300` (where `nu / t^2` underflows and the
+  tail and density come from their leading terms in double-word
+  logarithms), `F` arguments whose beta argument is subnormal, and gamma
+  roots whose `x / theta` is below `1e-289`. An independent sweep of fresh
+  points in review found up to 2.84 ulps for the normal density and 2.47
+  for its distribution function at extreme scales, 4.14 for the binomial
+  survival function at `n` near `2^53`, 5.59 for the `t` density and 5.50
+  for its logarithm near the centre, 3.19 for the gamma density, and 5.16
+  for a `t`
+  quantile and 4.13 for an `F` inverse survival function (scaled by
+  conditioning). Densities
+  multiply the gamma or beta density by the change of variables through
+  mantissas and exponents, so a density near the ends of the range keeps
+  its accuracy while that special-function density is a normal number.
+  Three limits remain: a normal quantile `mu + sigma z` that cancels
+  carries the error of `z` relative to `sigma z`; a density whose gamma or
+  beta density alone is subnormal or overflows (a gamma scale far from 1,
+  or an `F` far into a tail) goes through a single-word logarithm, off by
+  up to about `|ln f_y| 2^-53` relative, `f_y` the gamma or beta density
+  (961 ulps seen; a log-density then loses as much absolutely); and an
+  `F` tail whose beta argument is subnormal takes its constant `ln(a B(a,
+  b))` as the sum of two single-word logarithms, which cancel when the
+  degrees of freedom are far apart: the tail itself loses up to 56 ulps
+  (at `1e14`), and the complementary probability carries that tail's
+  absolute error (about `50 2^-53`), so where one degree of freedom is
+  small it loses relative accuracy as it falls (370 ulps seen at 0.086
+  with a degree of freedom of `2.5e-4`, `5e8` ulps at `4.6e-8` with
+  `1.3e-10`) and has none below about `1e-14` (degrees of freedom below
+  about `1e-16`); it is kept inside `[0, 1]`, as every distribution and
+  survival function is.
+  0.7.15 removes the last two, and the `2^46` bound, with scaled densities,
+  double-word logarithms and double-word arguments from Eunomia. Timings
+  on a 2.3 GHz Xeon: normal
+  35 to 60 ns (quantile 48 ns, 204 ns in the tail), exponential 3 to
+  21 ns, gamma and chi-square 0.18 to 0.52 µs (quantiles 0.7 to 1.7 µs),
+  beta 0.21 to 0.70 µs (quantiles 2.6 to 3.8 µs), `t` 0.38 to 2.1 µs
+  (quantiles up to 9.4 µs at `nu = 1e9` in the tail and 12 µs at `nu = 1e15`), `F` 0.46 to 1.2 µs
+  (quantiles 2.5 to 3.6 µs), binomial 0.40 to 1.3 µs and Poisson 0.20 to
+  0.30 µs (quantiles 0.33 to 2.6 µs) (bench `distribution_functions`).
+- The `BCa` interval's normal distribution and quantile functions now come
+  from the same Eunomia kernels (`erfc` on a double-word argument,
+  `erfc_inv`) in place of Tyche's own AS 241 copy, and are more accurate:
+  the quantile differs from before on about half of all arguments, by up
+  to 7 ulps, and the distribution function on about a quarter, by up to
+  1707 ulps near its underflow (`z = -37.5`), each time toward the mpmath
+  value. An interval endpoint moves to the neighbouring order statistic
+  only when the adjusted probability lies that close to a rank boundary;
+  no pinned result changed.
+- Eunomia moves to 0.13.13.
+
 ## tyche-core 0.7.13
 
 - Add `statistics::information::shannon_entropy(counts, mass)` for fractional

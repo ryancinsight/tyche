@@ -3,7 +3,7 @@
 use eunomia::RealField;
 
 use super::{BootstrapConfidenceInterval, BootstrapIntervalError, BootstrapIntervalPolicy};
-use crate::statistics::normal::{standard_normal_cdf, standard_normal_quantile};
+use crate::distribution::normal::{standard_normal_cdf, standard_normal_quantile};
 use crate::statistics::{SortedSample, count_as, sample_shape};
 
 /// A `BCa` confidence interval and the adjustment that produced it.
@@ -60,8 +60,9 @@ impl BootstrapIntervalPolicy {
     /// type-1 ranks of those binary64 probabilities, computed exactly from
     /// their bits. When both corrections are exactly zero the policy's exact
     /// rational ranks are kept, so the result equals [`Self::percentile`].
-    /// The normal quantile is Wichura's AS 241 with a Halley step in the
-    /// tails, within a few binary64 ulps. The caller owns the estimator,
+    /// The normal distribution and quantile functions are those of
+    /// [`Normal`](crate::Normal): Eunomia's `erfc` on a double-word argument
+    /// and `erfc_inv`, within two binary64 ulps. The caller owns the estimator,
     /// resampling design and jackknife; nominal coverage is not guaranteed.
     ///
     /// # Errors

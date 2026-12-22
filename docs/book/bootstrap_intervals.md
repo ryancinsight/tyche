@@ -97,11 +97,10 @@ values), a crossed pole, a saturated
 probability and reversed endpoints are refused with typed errors rather
 than clipped.
 
-The normal quantile is Wichura's AS 241, with one Halley step against the
-same CDF in the tails; against a 200-bit reference it is within four ulps
-over the whole open unit interval, down to the smallest subnormal. It
-replaces a bisection of up to 80 `erfc` calls with one logarithm, one
-`erfc` and one exponential.
+The normal distribution and quantile functions are those of the
+`Normal` distribution (since tyche-core 0.7.14): Eunomia's `erfc` on a
+double-word argument and its `erfc_inv`, within two ulps of mpmath over
+the whole open unit interval, down to the smallest subnormal.
 
 Independent reference: for the 256 ordered means of [1,2,4,8], SciPy 1.17
 `ndtri`/`ndtr` give z0 = 0.0784124127331122, a = 0.054733977874974894 and
