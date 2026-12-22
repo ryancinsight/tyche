@@ -10,11 +10,11 @@
 
 use eunomia::{FloatElement, NumericElement, RealField};
 
-use super::error::{DistributionError, positive, probability};
+use super::error::{DistributionError, probability, shape_parameter};
 use super::gamma::{cornish_fisher, guess, successor};
 use super::kernel::{
     Dw, add, add_f64, div, exp_scaled, frexp, is_normal_positive, ln_2_times, ln_dw, mul, mul_f64,
-    scale2, smallest_holding, two_prod, two_sum,
+    scale2, scaled_product, smallest_holding, two_prod, two_sum,
 };
 use super::normal::{
     standard_cdf, standard_density_scaled, standard_ln_density, standard_quantile,
@@ -59,8 +59,17 @@ fn exp(x: f64) -> f64 {
 /// Whether a density computed as a product of factors near 1 is safe from
 /// under- and overflow; outside, the logarithm is exponentiated instead.
 #[inline]
-fn in_product_range(value: f64) -> bool {
-    (1e-300..=1e300).contains(&value)
+/// A density's factors multiplied without intermediate overflow or
+/// underflow, where the beta density `g` is a normal binary64 number (so it
+/// carries full precision) and the other factors are positive and finite;
+/// `None` otherwise, where the logarithm must be used.
+fn density_product(g: f64, factors: &[f64]) -> Option<f64> {
+    if !is_normal_positive(g) || !factors.iter().all(|f| *f > 0.0 && f.is_finite()) {
+        return None;
+    }
+    let mut all = [g; 6];
+    all[1..=factors.len()].copy_from_slice(factors);
+    Some(scaled_product(&all[..=factors.len()]))
 }
 
 /// Binary64 core of [`Beta`].
@@ -171,11 +180,13 @@ impl<T: RealField> Beta<T> {
     /// Beta distribution with shape parameters `alpha` and `beta`.
     ///
     /// # Errors
-    /// [`DistributionError::NonFinite`] for a NaN or infinite parameter, and
-    /// [`DistributionError::NotPositive`] for a parameter `<= 0`.
+    /// [`DistributionError::NonFinite`] for a NaN or infinite parameter,
+    /// [`DistributionError::NotPositive`] for a parameter `<= 0`, and
+    /// [`DistributionError::Subnormal`] for a shape parameter below the
+    /// normal range.
     pub fn new(alpha: T, beta: T) -> Result<Self, DistributionError> {
-        let a = positive(alpha.to_f64(), "alpha")?;
-        let b = positive(beta.to_f64(), "beta")?;
+        let a = shape_parameter(alpha.to_f64(), "alpha")?;
+        let b = shape_parameter(beta.to_f64(), "beta")?;
         Ok(Self {
             shape_a: alpha,
             shape_b: beta,
@@ -389,26 +400,37 @@ impl StudentCore {
         if split.far && split.x.hi < TINY_X {
             return None;
         }
-        let value = if split.far {
+        if split.far {
             let x = split.x;
             let step = 0.5 * (self.nu + 1.0) * (x.lo / x.hi);
             let g = density(self.half, 0.5, x.hi);
-            if !in_product_range(g) {
-                return None;
-            }
-            g * x.hi * sqrt(x.hi) * sqrt(split.z.hi) / self.sqrt_nu * exp(step)
+            density_product(
+                g,
+                &[
+                    x.hi,
+                    sqrt(x.hi),
+                    sqrt(split.z.hi),
+                    1.0 / self.sqrt_nu,
+                    exp(step),
+                ],
+            )
         } else if split.z.hi < TINY_Z {
-            self.peak * exp(-0.5 * (self.nu + 1.0) * split.z.hi)
+            Some(self.peak * exp(-0.5 * (self.nu + 1.0) * split.z.hi))
         } else {
             let z = split.z;
             let step = -0.5 * (self.nu + 1.0) * (z.lo / split.x.hi);
             let g = density(0.5, self.half, z.hi);
-            if !in_product_range(g) {
-                return None;
-            }
-            g * sqrt(z.hi) * split.x.hi * sqrt(split.x.hi) / self.sqrt_nu * exp(step)
-        };
-        in_product_range(value).then_some(value)
+            density_product(
+                g,
+                &[
+                    sqrt(z.hi),
+                    split.x.hi,
+                    sqrt(split.x.hi),
+                    1.0 / self.sqrt_nu,
+                    exp(step),
+                ],
+            )
+        }
     }
 
     pub(crate) fn pdf(&self, t: f64) -> f64 {
@@ -446,7 +468,7 @@ impl StudentCore {
         let s = t.abs();
         // The density to a few ulps gives its logarithm to as many units of
         // 2^-53 absolute, where the sum of logarithms would cancel.
-        match self.direct_density(s) {
+        match self.direct_density(s).filter(|v| is_normal_positive(*v)) {
             Some(value) => ln(value),
             None => self.ln_density_at(s),
         }
@@ -539,10 +561,11 @@ impl<T: RealField> StudentT<T> {
     /// freedom.
     ///
     /// # Errors
-    /// [`DistributionError::NonFinite`] for a NaN or infinite `nu`, and
-    /// [`DistributionError::NotPositive`] for `nu <= 0`.
+    /// [`DistributionError::NonFinite`] for a NaN or infinite `nu`,
+    /// [`DistributionError::NotPositive`] for `nu <= 0`, and
+    /// [`DistributionError::Subnormal`] for `nu` below the normal range.
     pub fn new(degrees_of_freedom: T) -> Result<Self, DistributionError> {
-        let nu = positive(degrees_of_freedom.to_f64(), "degrees_of_freedom")?;
+        let nu = shape_parameter(degrees_of_freedom.to_f64(), "degrees_of_freedom")?;
         Ok(Self {
             degrees_of_freedom,
             core: StudentCore::new(nu),
@@ -736,14 +759,15 @@ impl FisherCore {
         }
     }
 
-    /// `ln` of the density as a double word: `a ln w + b ln v - ln x - ln
-    /// B(a, b)` (`f = w^a v^b / (x B)`), with `ln w` and `ln v` from their
-    /// double words, or from `ln d1`, `ln d2` and `ln x` where one is below
-    /// the normal range (the other's logarithm is then `-w` or `-v`, below
-    /// rounding), and `ln(1 / B) = ln a - ln(a B(a, b))` so the constant
-    /// does not carry `ln B ~ -ln a` for small `a`.
+    /// `ln` of the density as a double word. Where `w` and `v` are normal,
+    /// Eunomia's beta log-density plus `ln(dw/dx) = ln(v d1 / (d1 x + d2))`
+    /// (its `ln Gamma` terms, which cancel for large degrees of freedom, stay
+    /// apart inside it). Where one of them is below the normal range, `a ln
+    /// w + b ln v - ln x - ln B(a, b)` with that logarithm from `ln d1`,
+    /// `ln d2` and `ln x` as double words, the other logarithm `-w` or `-v`
+    /// (below rounding), and `ln(1 / B) = ln a - ln(a B(a, b))`, so the
+    /// constant does not carry `ln B ~ -ln a` for small `a`.
     fn log_density(&self, x: f64, argument: FisherArgument) -> Dw {
-        let ln_of = |d: Dw| add_f64(ln_dw(d.hi), d.lo / d.hi);
         let (ln_w, ln_v) = match argument {
             FisherArgument::Nan => return Dw::exact(f64::NAN),
             FisherArgument::Negative | FisherArgument::Infinite => {
@@ -756,8 +780,18 @@ impl FisherCore {
             FisherArgument::Upper { v, .. } if v.hi < f64::MIN_POSITIVE => {
                 (Dw::exact(0.0), self.tiny_ln_v(x))
             }
-            FisherArgument::Lower { w, v, .. } | FisherArgument::Upper { w, v, .. } => {
-                (ln_of(w), ln_of(v))
+            FisherArgument::Lower { w, v, ratio } => {
+                // Eunomia's log-density keeps ln Gamma's large terms apart
+                // (they cancel for large degrees of freedom), then the change
+                // of variables dw/dx = v d1 / (d1 x + d2).
+                let step = (self.a - 1.0) * (w.lo / w.hi) - (self.b - 1.0) * (w.lo / v.hi);
+                let sum = two_sum(ln_density(self.a, self.b, w.hi), ln(v.hi) + ln(ratio));
+                return add_f64(sum, step);
+            }
+            FisherArgument::Upper { w, v, ratio } => {
+                let step = (self.b - 1.0) * (v.lo / v.hi) - (self.a - 1.0) * (v.lo / w.hi);
+                let sum = two_sum(ln_density(self.b, self.a, v.hi), ln(v.hi) + ln(ratio));
+                return add_f64(sum, step);
             }
         };
         let ln_a = add(self.ln_d1, ln_2_times(-1));
@@ -769,33 +803,29 @@ impl FisherCore {
     /// variables, while every factor and the product stay in range; `None`
     /// where the logarithm must be used instead.
     fn direct_density(&self, argument: &FisherArgument) -> Option<f64> {
-        let value = match *argument {
+        match *argument {
             FisherArgument::Lower { w, v, ratio } if w.hi >= f64::MIN_POSITIVE => {
                 let step = (self.a - 1.0) * (w.lo / w.hi) - (self.b - 1.0) * (w.lo / v.hi);
                 let g = density(self.a, self.b, w.hi);
-                if !in_product_range(g) {
-                    return None;
-                }
-                g * exp(step) * v.hi * ratio
+                density_product(g, &[exp(step), v.hi, ratio])
             }
             FisherArgument::Upper { w, v, ratio } if v.hi >= f64::MIN_POSITIVE => {
                 let step = (self.b - 1.0) * (v.lo / v.hi) - (self.a - 1.0) * (v.lo / w.hi);
                 let g = density(self.b, self.a, v.hi);
-                if !in_product_range(g) {
-                    return None;
-                }
-                g * exp(step) * v.hi * ratio
+                density_product(g, &[exp(step), v.hi, ratio])
             }
-            _ => return None,
-        };
-        in_product_range(value).then_some(value)
+            _ => None,
+        }
     }
 
     pub(crate) fn ln_pdf(&self, x: f64) -> f64 {
         let argument = self.argument(x);
         // The density to a few ulps gives its logarithm to as many units of
         // 2^-53 absolute, where the sum of logarithms would cancel.
-        if let Some(value) = self.direct_density(&argument) {
+        if let Some(value) = self
+            .direct_density(&argument)
+            .filter(|v| is_normal_positive(*v))
+        {
             return ln(value);
         }
         let value = self.log_density(x, argument);
@@ -900,11 +930,13 @@ impl<T: RealField> FisherF<T> {
     /// degrees of freedom.
     ///
     /// # Errors
-    /// [`DistributionError::NonFinite`] for a NaN or infinite parameter, and
-    /// [`DistributionError::NotPositive`] for a parameter `<= 0`.
+    /// [`DistributionError::NonFinite`] for a NaN or infinite parameter,
+    /// [`DistributionError::NotPositive`] for a parameter `<= 0`, and
+    /// [`DistributionError::Subnormal`] for a shape parameter below the
+    /// normal range.
     pub fn new(numerator: T, denominator: T) -> Result<Self, DistributionError> {
-        let d1 = positive(numerator.to_f64(), "numerator")?;
-        let d2 = positive(denominator.to_f64(), "denominator")?;
+        let d1 = shape_parameter(numerator.to_f64(), "numerator")?;
+        let d2 = shape_parameter(denominator.to_f64(), "denominator")?;
         Ok(Self {
             numerator,
             denominator,

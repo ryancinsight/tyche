@@ -31,10 +31,15 @@ impl Dw {
     }
 }
 
-/// `a + b = s + e` exactly (Knuth), for finite `s`.
+/// `a + b = s + e` exactly (Knuth); an infinite or NaN `s` comes back
+/// with a zero low word, so double-word arithmetic on an overflowed value
+/// keeps the infinity instead of turning it into NaN.
 #[inline]
 pub(crate) fn two_sum(a: f64, b: f64) -> Dw {
     let hi = a + b;
+    if !hi.is_finite() {
+        return Dw::exact(hi);
+    }
     let b_virtual = hi - a;
     let lo = (a - (hi - b_virtual)) + (b - b_virtual);
     Dw { hi, lo }
@@ -84,6 +89,9 @@ const TWO_M64: f64 = 1.0 / TWO_64;
 #[inline]
 pub(crate) fn add_f64(a: Dw, b: f64) -> Dw {
     let s = two_sum(a.hi, b);
+    if !s.hi.is_finite() {
+        return s;
+    }
     let hi = s.hi + (s.lo + a.lo);
     Dw {
         hi,
@@ -95,6 +103,9 @@ pub(crate) fn add_f64(a: Dw, b: f64) -> Dw {
 #[inline]
 pub(crate) fn add(a: Dw, b: Dw) -> Dw {
     let s = two_sum(a.hi, b.hi);
+    if !s.hi.is_finite() {
+        return s;
+    }
     let tail = s.lo + (a.lo + b.lo);
     let hi = s.hi + tail;
     Dw {
@@ -107,6 +118,9 @@ pub(crate) fn add(a: Dw, b: Dw) -> Dw {
 #[inline]
 pub(crate) fn mul_f64(a: Dw, b: f64) -> Dw {
     let p = two_prod(a.hi, b);
+    if !p.hi.is_finite() {
+        return p;
+    }
     let tail = p.lo + a.lo * b;
     let hi = p.hi + tail;
     Dw {
@@ -136,6 +150,9 @@ pub(crate) fn div(a: Dw, b: Dw) -> Dw {
 #[inline]
 pub(crate) fn mul(a: Dw, b: Dw) -> Dw {
     let p = two_prod(a.hi, b.hi);
+    if !p.hi.is_finite() {
+        return p;
+    }
     let tail = p.lo + (a.hi * b.lo + a.lo * b.hi);
     let hi = p.hi + tail;
     Dw {
@@ -184,6 +201,21 @@ pub(crate) fn frexp(x: f64) -> (f64, i32) {
     let exponent = ((raw & EXPONENT_MASK) >> 52) as i32 - 1022;
     let mantissa = f64::from_bits((raw & !EXPONENT_MASK) | 0x3fe0_0000_0000_0000);
     (mantissa, exponent - bias)
+}
+
+/// The product of positive finite normal factors without intermediate
+/// overflow or underflow: the mantissas are multiplied (each in `[1/2,
+/// 1)`, so their product stays normal for up to 1000 factors) and the
+/// exponents added, then the result is scaled once.
+pub(crate) fn scaled_product(factors: &[f64]) -> f64 {
+    let mut mantissa = 1.0;
+    let mut exponent = 0i32;
+    for &factor in factors {
+        let (m, e) = frexp(factor);
+        mantissa *= m;
+        exponent += e;
+    }
+    scale2(mantissa, exponent)
 }
 
 /// `x 2^n`, rounded once.

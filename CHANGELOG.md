@@ -33,7 +33,10 @@
   functions are Eunomia 0.13.13's (eunomia #372 added the densities,
   `erfcx`, `erf_inv` and `erfc_inv` for this release). No allocation.
   `Binomial::pmf` is at most 1, and a Poisson quantile beyond `u64::MAX`
-  is `None`.
+  is `None`. Shape parameters (degrees of freedom, gamma shapes, beta
+  parameters) below the normal range are refused as
+  `DistributionError::Subnormal`, since half or the reciprocal of one is
+  no longer representable.
 - Measured against mpmath references at exact binary64 inputs (tests
   `distribution_reference::*`; 1980 forward and 2605 quantile rows from
   `scripts/generate_distribution_fixtures.py`, byte-reproducible and
@@ -42,21 +45,27 @@
   2.67 for the density and 1.66 otherwise, chi-square within 1.65, beta within 3.49
   (cdf), 3.46 (sf) and 3.95 (isf), Student `t` within 3.30, `F` within
   3.07, binomial within 3.79 (sf) and Poisson within 2.58 (sf);
-  log-densities within 3.21 (units of `2^-53` absolute where the logarithm
+  log-densities within 3.22 (units of `2^-53` absolute where the logarithm
   is below 1); discrete quantiles exact. The fixtures include the far
   tails: `t` with `|t|` up to `1e300` (where `nu / t^2` underflows and the
   tail and density come from their leading terms in double-word
   logarithms), `F` arguments whose beta argument is subnormal, and gamma
   roots whose `x / theta` is below `1e-289`. An independent sweep of fresh
   points in review found up to 2.84 ulps for the normal density and 2.47
-  for its distribution function at extreme scales, and 4.14 for the
-  binomial survival function at `n` near `2^53`. Two limits remain: a
-  normal quantile `mu + sigma z` that cancels carries the error of `z`
-  relative to `sigma z`, and a gamma or chi-square density whose unscaled
-  gamma density is subnormal or overflows (a scale far from 1 brings it
-  back into range) goes through a single-word logarithm, off by up to
-  about `|ln f| 2^-53` relative (387 ulps seen); 0.7.14 removes that with
-  scaled densities from Eunomia. Timings on a 2.3 GHz Xeon: normal
+  for its distribution function at extreme scales, 4.14 for the binomial
+  survival function at `n` near `2^53`, 5.16 for a `t` quantile and 4.13
+  for an `F` inverse survival function (scaled by conditioning). Densities
+  multiply the gamma or beta density by the change of variables through
+  mantissas and exponents, so a density near the ends of the range keeps
+  its accuracy while that special-function density is a normal number.
+  Three limits remain: a normal quantile `mu + sigma z` that cancels
+  carries the error of `z` relative to `sigma z`; a density whose gamma or
+  beta density alone is subnormal or overflows (a gamma scale far from 1,
+  or an `F` far into a tail) goes through a single-word logarithm, off by
+  up to about `|ln f| 2^-53` relative (387 ulps seen); and an `F` tail
+  whose beta argument is subnormal drops a factor `(1 - w)^b` that matters
+  only once the other degrees of freedom exceed about `1e290`. 0.7.14
+  removes the second with scaled densities from Eunomia. Timings on a 2.3 GHz Xeon: normal
   35 to 60 ns (quantile 48 ns, 204 ns in the tail), exponential 3 to
   21 ns, gamma and chi-square 0.18 to 0.52 µs (quantiles 0.7 to 1.7 µs),
   beta 0.21 to 0.70 µs (quantiles 2.6 to 3.8 µs), `t` 0.38 to 2.1 µs

@@ -28,6 +28,13 @@ pub enum DistributionError {
     },
     /// A uniform distribution's lower end is not below its upper end.
     EmptyInterval,
+    /// A shape parameter (degrees of freedom, a gamma shape, a beta
+    /// parameter) below the smallest normal binary64 number, where its half
+    /// or its reciprocal is no longer representable.
+    Subnormal {
+        /// Parameter name as in the constructor's documentation.
+        parameter: &'static str,
+    },
     /// A binomial trial count of `2^53` or more, where counts are no longer
     /// exact in binary64.
     TooManyTrials,
@@ -58,6 +65,12 @@ impl fmt::Display for DistributionError {
                 )
             }
             Self::EmptyInterval => formatter.write_str("uniform lower end is not below upper end"),
+            Self::Subnormal { parameter } => {
+                write!(
+                    formatter,
+                    "distribution parameter {parameter} is below the normal range"
+                )
+            }
             Self::TooManyTrials => formatter.write_str("binomial trial count is 2^53 or more"),
         }
     }
@@ -74,6 +87,18 @@ pub(crate) fn positive(value: f64, parameter: &'static str) -> Result<f64, Distr
     } else {
         Ok(value)
     }
+}
+
+/// Checks that a shape parameter is finite, positive and normal.
+pub(crate) fn shape_parameter(
+    value: f64,
+    parameter: &'static str,
+) -> Result<f64, DistributionError> {
+    let value = positive(value, parameter)?;
+    if value < f64::MIN_POSITIVE {
+        return Err(DistributionError::Subnormal { parameter });
+    }
+    Ok(value)
 }
 
 /// Checks that `value` is finite.

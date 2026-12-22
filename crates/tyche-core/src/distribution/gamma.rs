@@ -9,7 +9,7 @@
 
 use eunomia::{FloatElement, NumericElement, RealField};
 
-use super::error::{DistributionError, positive};
+use super::error::{DistributionError, positive, shape_parameter};
 use super::kernel::{
     Dw, add, add_f64, div, exp_scaled, frexp, is_normal_positive, ln_2_times, ln_dw, mul, scale2,
     smallest_holding,
@@ -407,10 +407,12 @@ impl<T: RealField> Gamma<T> {
     /// Gamma distribution with shape `shape` and scale `scale`.
     ///
     /// # Errors
-    /// [`DistributionError::NonFinite`] for a NaN or infinite parameter, and
-    /// [`DistributionError::NotPositive`] for a parameter `<= 0`.
+    /// [`DistributionError::NonFinite`] for a NaN or infinite parameter,
+    /// [`DistributionError::NotPositive`] for a parameter `<= 0`, and
+    /// [`DistributionError::Subnormal`] for a shape parameter below the
+    /// normal range.
     pub fn new(shape: T, scale: T) -> Result<Self, DistributionError> {
-        let k = positive(shape.to_f64(), "shape")?;
+        let k = shape_parameter(shape.to_f64(), "shape")?;
         let theta = positive(scale.to_f64(), "scale")?;
         Ok(Self {
             shape,
@@ -454,10 +456,11 @@ impl<T: RealField> ChiSquared<T> {
     /// (`nu / 2` is rounded for a subnormal `nu`).
     ///
     /// # Errors
-    /// [`DistributionError::NonFinite`] for a NaN or infinite `nu`, and
-    /// [`DistributionError::NotPositive`] for `nu <= 0`.
+    /// [`DistributionError::NonFinite`] for a NaN or infinite `nu`,
+    /// [`DistributionError::NotPositive`] for `nu <= 0`, and
+    /// [`DistributionError::Subnormal`] for `nu` below the normal range.
     pub fn new(degrees_of_freedom: T) -> Result<Self, DistributionError> {
-        let nu = positive(degrees_of_freedom.to_f64(), "degrees_of_freedom")?;
+        let nu = shape_parameter(degrees_of_freedom.to_f64(), "degrees_of_freedom")?;
         Ok(Self {
             degrees_of_freedom,
             core: GammaCore::new(0.5 * nu, 2.0),
