@@ -1,6 +1,6 @@
 [package]
 name = "tyche-core"
-version = "0.7.12"
+version = "0.7.13"
 edition.workspace = true
 rust-version.workspace = true
 authors.workspace = true
@@ -45,4 +45,8 @@ harness = false
 
 [[bench]]
 name = "monte_carlo"
+harness = false
+
+[[bench]]
+name = "distribution_functions"
 harness = false

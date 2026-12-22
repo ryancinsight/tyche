@@ -1,0 +1,1127 @@
+//! Beta, Student `t`, Fisher `F`, Bernoulli and binomial distributions,
+//! through Eunomia's regularized incomplete beta functions, their inverses
+//! and the beta density `x^(a-1) (1-x)^(b-1) / B(a, b)`
+//! (`ibeta_derivative`).
+
+#![expect(
+    clippy::float_cmp,
+    reason = "exact comparisons with support endpoints and the probabilities 0, 1/2 and 1 are intended"
+)]
+
+use eunomia::{FloatElement, NumericElement, RealField};
+
+use super::error::{DistributionError, positive, probability};
+use super::gamma::{cornish_fisher, guess, successor};
+use super::kernel::{
+    Dw, add, add_f64, div, frexp, is_normal_positive, ln_dw, scale2, smallest_holding, two_prod,
+    two_sum,
+};
+use super::normal::{
+    standard_cdf, standard_density_scaled, standard_ln_density, standard_quantile,
+};
+use super::{continuous_via_core, discrete_via_core, unit};
+
+#[inline]
+fn ibeta(a: f64, b: f64, x: f64) -> f64 {
+    <f64 as FloatElement>::ibeta(a, b, x)
+}
+
+#[inline]
+fn ibetac(a: f64, b: f64, x: f64) -> f64 {
+    <f64 as FloatElement>::ibetac(a, b, x)
+}
+
+#[inline]
+fn density(a: f64, b: f64, x: f64) -> f64 {
+    <f64 as FloatElement>::ibeta_derivative(a, b, x)
+}
+
+#[inline]
+fn ln_density(a: f64, b: f64, x: f64) -> f64 {
+    <f64 as FloatElement>::ln_ibeta_derivative(a, b, x)
+}
+
+#[inline]
+fn ln(x: f64) -> f64 {
+    <f64 as FloatElement>::ln(x)
+}
+
+#[inline]
+fn sqrt(x: f64) -> f64 {
+    <f64 as NumericElement>::sqrt(x)
+}
+
+#[inline]
+fn exp(x: f64) -> f64 {
+    <f64 as FloatElement>::exp(x)
+}
+
+/// Whether a density computed as a product of factors near 1 is safe from
+/// under- and overflow; outside, the logarithm is exponentiated instead.
+#[inline]
+fn in_product_range(value: f64) -> bool {
+    (1e-300..=1e300).contains(&value)
+}
+
+/// Binary64 core of [`Beta`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct BetaCore {
+    a: f64,
+    b: f64,
+}
+
+impl BetaCore {
+    pub(crate) fn pdf(&self, x: f64) -> f64 {
+        if x.is_nan() {
+            f64::NAN
+        } else if !(0.0..=1.0).contains(&x) {
+            0.0
+        } else {
+            density(self.a, self.b, x)
+        }
+    }
+
+    pub(crate) fn ln_pdf(&self, x: f64) -> f64 {
+        if x.is_nan() {
+            f64::NAN
+        } else if !(0.0..=1.0).contains(&x) {
+            f64::NEG_INFINITY
+        } else {
+            ln_density(self.a, self.b, x)
+        }
+    }
+
+    pub(crate) fn cdf(&self, x: f64) -> f64 {
+        if x.is_nan() {
+            f64::NAN
+        } else if x <= 0.0 {
+            0.0
+        } else if x >= 1.0 {
+            1.0
+        } else {
+            ibeta(self.a, self.b, x)
+        }
+    }
+
+    pub(crate) fn sf(&self, x: f64) -> f64 {
+        if x.is_nan() {
+            f64::NAN
+        } else if x <= 0.0 {
+            1.0
+        } else if x >= 1.0 {
+            0.0
+        } else {
+            ibetac(self.a, self.b, x)
+        }
+    }
+
+    pub(crate) fn quantile(&self, p: f64) -> f64 {
+        unit(p).map_or(f64::NAN, |p| match p {
+            0.0 => 0.0,
+            1.0 => 1.0,
+            _ => <f64 as FloatElement>::ibeta_inv(self.a, self.b, p),
+        })
+    }
+
+    pub(crate) fn isf(&self, q: f64) -> f64 {
+        unit(q).map_or(f64::NAN, |q| match q {
+            0.0 => 1.0,
+            1.0 => 0.0,
+            _ => <f64 as FloatElement>::ibetac_inv(self.a, self.b, q),
+        })
+    }
+
+    #[expect(
+        clippy::unnecessary_wraps,
+        reason = "the shared core signature; some distributions have no such moment"
+    )]
+    pub(crate) fn mean(&self) -> Option<f64> {
+        Some(1.0 / (1.0 + self.b / self.a))
+    }
+
+    #[expect(
+        clippy::unnecessary_wraps,
+        reason = "the shared core signature; some distributions have no such moment"
+    )]
+    pub(crate) fn variance(&self) -> Option<f64> {
+        let mean = 1.0 / (1.0 + self.b / self.a);
+        let complement = 1.0 / (1.0 + self.a / self.b);
+        Some(mean * complement / (self.a + self.b + 1.0))
+    }
+}
+
+/// Beta distribution with shape parameters `alpha` and `beta` on `[0, 1]`.
+///
+/// ```
+/// use tyche_core::{Beta, ContinuousDistribution};
+///
+/// let beta = Beta::new(2.0_f64, 5.0).unwrap();
+/// // I_x(2, 5) = 1 - (1 - x)^5 (1 + 5x).
+/// let expected = 1.0 - 0.5_f64.powi(5) * 3.5;
+/// assert!((beta.cdf(0.5) - expected).abs() < 1e-16);
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Beta<T> {
+    shape_a: T,
+    shape_b: T,
+    core: BetaCore,
+}
+
+impl<T: RealField> Beta<T> {
+    /// Beta distribution with shape parameters `alpha` and `beta`.
+    ///
+    /// # Errors
+    /// [`DistributionError::NonFinite`] for a NaN or infinite parameter, and
+    /// [`DistributionError::NotPositive`] for a parameter `<= 0`.
+    pub fn new(alpha: T, beta: T) -> Result<Self, DistributionError> {
+        let a = positive(alpha.to_f64(), "alpha")?;
+        let b = positive(beta.to_f64(), "beta")?;
+        Ok(Self {
+            shape_a: alpha,
+            shape_b: beta,
+            core: BetaCore { a, b },
+        })
+    }
+
+    /// First shape parameter `alpha`.
+    #[must_use]
+    pub fn alpha(&self) -> T {
+        self.shape_a
+    }
+
+    /// Second shape parameter `beta`.
+    #[must_use]
+    pub fn beta(&self) -> T {
+        self.shape_b
+    }
+}
+
+continuous_via_core!(Beta);
+
+/// Degrees of freedom from which a `t` distribution is evaluated as the
+/// standard normal: `2^80`. Between `|t| <= 38.5`, where the normal tail is
+/// still representable, they differ by at most `t^4 / (4 nu) < 2^-63`
+/// relative.
+const NORMAL_LIMIT: f64 = 1_208_925_819_614_629_174_706_176.0;
+
+/// `2^-200`: below it, `z = t^2 / (nu + t^2)` no longer changes the `t`
+/// density (`(1 - z)^((nu + 1) / 2) = 1` to rounding for `nu < 2^80`).
+const TINY_Z: f64 = 6.223_015_277_861_142e-61;
+
+/// `t^2 / (nu + t^2)` and `nu / (nu + t^2)` as double words.
+#[derive(Clone, Copy)]
+struct Split {
+    /// `x = nu / (nu + t^2)`.
+    x: Dw,
+    /// `z = t^2 / (nu + t^2) = 1 - x`.
+    z: Dw,
+    /// `t^2 >= nu`, so `x <= 1/2`.
+    far: bool,
+}
+
+/// Binary64 core of [`StudentT`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct StudentCore {
+    nu: f64,
+    half: f64,
+    /// `P(|T| > sqrt(nu)) = I_(1/2)(nu/2, 1/2)`.
+    boundary: f64,
+    /// Density at `t = 0`.
+    peak: f64,
+    ln_sqrt_nu: f64,
+    sqrt_nu: f64,
+    normal: bool,
+}
+
+impl StudentCore {
+    fn new(nu: f64) -> Self {
+        let half = 0.5 * nu;
+        let sqrt_nu = sqrt(nu);
+        // f(0) = 1 / (sqrt(nu) B(1/2, nu/2)) from the density of
+        // z ~ Beta(1/2, nu/2) at z0 = 2^-200: f(0) = g(z0) sqrt(z0) / sqrt(nu),
+        // with (1 - z0)^(3/2) and (1 - z0)^((nu+1)/2) equal to 1 to rounding.
+        let peak = density(0.5, half, TINY_Z) * sqrt(TINY_Z) / sqrt_nu;
+        Self {
+            nu,
+            half,
+            boundary: ibeta(half, 0.5, 0.5),
+            peak,
+            ln_sqrt_nu: 0.5 * ln(nu),
+            sqrt_nu,
+            normal: nu >= NORMAL_LIMIT,
+        }
+    }
+
+    fn split(&self, s: f64) -> Split {
+        let square = two_prod(s, s);
+        if !square.hi.is_finite() {
+            // nu < 2^80 is negligible beside t^2 > MAX.
+            let x = div(div(Dw::exact(self.nu), Dw::exact(s)), Dw::exact(s));
+            let z = add_f64(x.neg(), 1.0);
+            return Split { x, z, far: true };
+        }
+        let total = add_f64(square, self.nu);
+        Split {
+            x: div(Dw::exact(self.nu), total),
+            z: div(square, total),
+            far: square.hi >= self.nu,
+        }
+    }
+
+    /// `P(|T| > s)` for finite `s >= 0`.
+    fn two_sided(&self, s: f64) -> f64 {
+        let split = self.split(s);
+        if split.far {
+            let (x, a, b) = (split.x, self.half, 0.5);
+            let value = ibeta(a, b, x.hi);
+            if x.lo == 0.0 {
+                value
+            } else {
+                value + density(a, b, x.hi) * x.lo
+            }
+        } else {
+            let (z, a, b) = (split.z, 0.5, self.half);
+            let value = ibetac(a, b, z.hi);
+            if z.lo == 0.0 || z.hi == 0.0 {
+                value
+            } else {
+                value - density(a, b, z.hi) * z.lo
+            }
+        }
+    }
+
+    pub(crate) fn cdf(&self, t: f64) -> f64 {
+        if t.is_nan() {
+            return f64::NAN;
+        }
+        if self.normal {
+            return standard_cdf(Dw::exact(t));
+        }
+        if t.is_infinite() {
+            return if t > 0.0 { 1.0 } else { 0.0 };
+        }
+        let tail = 0.5 * self.two_sided(t.abs());
+        if t < 0.0 { tail } else { 1.0 - tail }
+    }
+
+    pub(crate) fn sf(&self, t: f64) -> f64 {
+        self.cdf(-t)
+    }
+
+    /// `ln f(t)` for finite `t` (not the normal limit).
+    fn ln_density_at(&self, s: f64) -> f64 {
+        let split = self.split(s);
+        if split.far {
+            // f = g(x) x^(3/2) sqrt(1 - x) / sqrt(nu), g ~ Beta(nu/2, 1/2),
+            // and ln f has slope (nu + 1) / (2 x) in x.
+            let x = split.x;
+            let step = (self.nu + 1.0) / (2.0 * x.hi) * x.lo;
+            ln_density(self.half, 0.5, x.hi) + 1.5 * ln(x.hi) + 0.5 * ln(split.z.hi)
+                - self.ln_sqrt_nu
+                + step
+        } else if split.z.hi < TINY_Z {
+            ln(self.peak) - 0.5 * (self.nu + 1.0) * split.z.hi
+        } else {
+            // f = g(z) sqrt(z) (1 - z)^(3/2) / sqrt(nu), g ~ Beta(1/2, nu/2),
+            // and ln f has slope -(nu + 1) / (2 (1 - z)) in z.
+            let z = split.z;
+            let step = -(self.nu + 1.0) / (2.0 * split.x.hi) * z.lo;
+            ln_density(0.5, self.half, z.hi) + 0.5 * ln(z.hi) + 1.5 * ln(split.x.hi)
+                - self.ln_sqrt_nu
+                + step
+        }
+    }
+
+    /// The density at `|t| = s` as a product of the beta density and its
+    /// change of variables, while every factor and the product stay in
+    /// range; `None` where the logarithm must be used instead.
+    fn direct_density(&self, s: f64) -> Option<f64> {
+        let split = self.split(s);
+        let value = if split.far {
+            let x = split.x;
+            let step = (self.nu + 1.0) / (2.0 * x.hi) * x.lo;
+            let g = density(self.half, 0.5, x.hi);
+            if !in_product_range(g) {
+                return None;
+            }
+            g * x.hi * sqrt(x.hi) * sqrt(split.z.hi) / self.sqrt_nu * exp(step)
+        } else if split.z.hi < TINY_Z {
+            self.peak * exp(-0.5 * (self.nu + 1.0) * split.z.hi)
+        } else {
+            let z = split.z;
+            let step = -(self.nu + 1.0) / (2.0 * split.x.hi) * z.lo;
+            let g = density(0.5, self.half, z.hi);
+            if !in_product_range(g) {
+                return None;
+            }
+            g * sqrt(z.hi) * split.x.hi * sqrt(split.x.hi) / self.sqrt_nu * exp(step)
+        };
+        in_product_range(value).then_some(value)
+    }
+
+    pub(crate) fn pdf(&self, t: f64) -> f64 {
+        if t.is_nan() {
+            return f64::NAN;
+        }
+        if self.normal {
+            return standard_density_scaled(Dw::exact(t), 1.0, 0);
+        }
+        if t.is_infinite() {
+            return 0.0;
+        }
+        let s = t.abs();
+        self.direct_density(s)
+            .unwrap_or_else(|| exp(self.ln_density_at(s)))
+    }
+
+    pub(crate) fn ln_pdf(&self, t: f64) -> f64 {
+        if t.is_nan() {
+            return f64::NAN;
+        }
+        if self.normal {
+            let value = standard_ln_density(Dw::exact(t));
+            return value.hi + value.lo;
+        }
+        if t.is_infinite() {
+            return f64::NEG_INFINITY;
+        }
+        let s = t.abs();
+        // The density to a few ulps gives its logarithm to as many units of
+        // 2^-53 absolute, where the sum of logarithms would cancel.
+        match self.direct_density(s) {
+            Some(value) => ln(value),
+            None => self.ln_density_at(s),
+        }
+    }
+
+    /// `|t|` with `P(|T| > |t|) = tail` for `tail` in `(0, 1]`.
+    fn magnitude(&self, tail: f64) -> f64 {
+        if tail <= self.boundary {
+            let x = <f64 as FloatElement>::ibeta_inv(self.half, 0.5, tail);
+            self.sqrt_nu * sqrt(1.0 - x) / sqrt(x)
+        } else {
+            let z = <f64 as FloatElement>::ibetac_inv(0.5, self.half, tail);
+            self.sqrt_nu * sqrt(z) / sqrt(1.0 - z)
+        }
+    }
+
+    pub(crate) fn quantile(&self, p: f64) -> f64 {
+        let Some(p) = unit(p) else {
+            return f64::NAN;
+        };
+        if self.normal {
+            return standard_quantile(p).hi;
+        }
+        if p == 0.0 {
+            return f64::NEG_INFINITY;
+        }
+        if p == 1.0 {
+            return f64::INFINITY;
+        }
+        if p == 0.5 {
+            return 0.0;
+        }
+        if p < 0.5 {
+            -self.magnitude(2.0 * p)
+        } else {
+            self.magnitude(2.0 * (1.0 - p))
+        }
+    }
+
+    pub(crate) fn isf(&self, q: f64) -> f64 {
+        -self.quantile(q) + 0.0
+    }
+
+    pub(crate) fn mean(&self) -> Option<f64> {
+        (self.nu > 1.0).then_some(0.0)
+    }
+
+    pub(crate) fn variance(&self) -> Option<f64> {
+        (self.nu > 2.0).then(|| self.nu / (self.nu - 2.0))
+    }
+}
+
+/// Student's `t` distribution with `nu` degrees of freedom.
+///
+/// With `x = nu / (nu + t^2)` and `z = t^2 / (nu + t^2) = 1 - x`, both as
+/// double words, `P(|T| > |t|)` is `I_x(nu/2, 1/2)` where `t^2 >= nu` and
+/// `1 - I_z(1/2, nu/2)` (Eunomia's `ibetac`) below, so neither tail
+/// cancels; the density is the beta density on the same side times its
+/// change of variables. From `nu = 2^80` the distribution is evaluated as
+/// the standard normal, which it equals to rounding wherever the normal
+/// tail is representable.
+///
+/// ```
+/// use tyche_core::{ContinuousDistribution, StudentT};
+///
+/// let t = StudentT::new(1.0_f64).unwrap(); // Cauchy
+/// assert!((t.cdf(1.0) - 0.75).abs() < 1e-16);
+/// assert!((t.quantile(0.975) - 12.706_204_736_174_698).abs() < 1e-13);
+/// assert_eq!(t.mean(), None);
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct StudentT<T> {
+    degrees_of_freedom: T,
+    core: StudentCore,
+}
+
+impl<T: RealField> StudentT<T> {
+    /// Student `t` distribution with `degrees_of_freedom` degrees of
+    /// freedom.
+    ///
+    /// # Errors
+    /// [`DistributionError::NonFinite`] for a NaN or infinite `nu`, and
+    /// [`DistributionError::NotPositive`] for `nu <= 0`.
+    pub fn new(degrees_of_freedom: T) -> Result<Self, DistributionError> {
+        let nu = positive(degrees_of_freedom.to_f64(), "degrees_of_freedom")?;
+        Ok(Self {
+            degrees_of_freedom,
+            core: StudentCore::new(nu),
+        })
+    }
+
+    /// Degrees of freedom `nu`.
+    #[must_use]
+    pub fn degrees_of_freedom(&self) -> T {
+        self.degrees_of_freedom
+    }
+}
+
+continuous_via_core!(StudentT);
+
+/// The beta arguments of an `F` value.
+#[derive(Clone, Copy)]
+enum FisherArgument {
+    Nan,
+    Negative,
+    Zero,
+    Infinite,
+    /// `w = d1 x / (d1 x + d2) <= 1/2`; `v = 1 - w`; `ratio = d1 / (d1 x +
+    /// d2)`.
+    Lower {
+        w: Dw,
+        v: Dw,
+        ratio: f64,
+    },
+    /// `v = d2 / (d1 x + d2) < 1/2`.
+    Upper {
+        w: Dw,
+        v: Dw,
+        ratio: f64,
+    },
+}
+
+/// Binary64 core of [`FisherF`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct FisherCore {
+    d1: f64,
+    d2: f64,
+    a: f64,
+    b: f64,
+    ln_beta: f64,
+    ln_d1: f64,
+    ln_d2: f64,
+    /// `I_(1/2)(a, b)` and `1 - I_(1/2)(a, b)`: the probabilities at
+    /// `d1 x = d2`.
+    lower_boundary: f64,
+    upper_boundary: f64,
+}
+
+impl FisherCore {
+    fn new(d1: f64, d2: f64) -> Self {
+        let (a, b) = (0.5 * d1, 0.5 * d2);
+        Self {
+            d1,
+            d2,
+            a,
+            b,
+            ln_beta: <f64 as FloatElement>::ln_beta(a, b),
+            ln_d1: ln(d1),
+            ln_d2: ln(d2),
+            lower_boundary: ibeta(a, b, 0.5),
+            upper_boundary: ibetac(a, b, 0.5),
+        }
+    }
+
+    fn argument(&self, x: f64) -> FisherArgument {
+        if x.is_nan() {
+            return FisherArgument::Nan;
+        }
+        if x < 0.0 {
+            return FisherArgument::Negative;
+        }
+        if x == 0.0 {
+            return FisherArgument::Zero;
+        }
+        if x.is_infinite() {
+            return FisherArgument::Infinite;
+        }
+        let y = two_prod(self.d1, x);
+        let (w, v, ratio) = if y.hi.is_finite() {
+            let mut total = add_f64(y, self.d2);
+            let (mut y, mut d1, mut d2) = (y, self.d1, self.d2);
+            if !total.hi.is_finite() {
+                y = Dw {
+                    hi: 0.5 * y.hi,
+                    lo: 0.5 * y.lo,
+                };
+                (d1, d2) = (0.5 * d1, 0.5 * d2);
+                total = add_f64(y, d2);
+            }
+            (
+                div(y, total),
+                div(Dw::exact(d2), total),
+                div(Dw::exact(d1), total).hi,
+            )
+        } else {
+            // d1 x overflows: v = (d2 / d1) / x and d1 / (d1 x + d2) = 1 / x
+            // to rounding (d2 is negligible beside d1 x).
+            let v = div(div(Dw::exact(self.d2), Dw::exact(self.d1)), Dw::exact(x));
+            (add_f64(v.neg(), 1.0), v, 1.0 / x)
+        };
+        if w.hi <= 0.5 {
+            FisherArgument::Lower { w, v, ratio }
+        } else {
+            FisherArgument::Upper { w, v, ratio }
+        }
+    }
+
+    /// `ln I_w(a, b)` for `w` below the normal range: `a ln w - ln a - ln
+    /// B(a, b)` with `ln w = ln d1 + ln x - ln d2`.
+    fn tiny_ln_lower(&self, x: f64) -> f64 {
+        self.a * (self.ln_d1 + ln(x) - self.ln_d2) - ln(self.a) - self.ln_beta
+    }
+
+    /// `ln I_v(b, a)` for `v = d2 / (d1 x)` below the normal range.
+    fn tiny_ln_upper(&self, x: f64) -> f64 {
+        self.b * (self.ln_d2 - self.ln_d1 - ln(x)) - ln(self.b) - self.ln_beta
+    }
+
+    pub(crate) fn cdf(&self, x: f64) -> f64 {
+        match self.argument(x) {
+            FisherArgument::Nan => f64::NAN,
+            FisherArgument::Negative | FisherArgument::Zero => 0.0,
+            FisherArgument::Infinite => 1.0,
+            FisherArgument::Lower { w, .. } if w.hi < f64::MIN_POSITIVE => {
+                exp(self.tiny_ln_lower(x))
+            }
+            FisherArgument::Lower { w, .. } => {
+                ibeta(self.a, self.b, w.hi) + density(self.a, self.b, w.hi) * w.lo
+            }
+            FisherArgument::Upper { v, .. } if v.hi < f64::MIN_POSITIVE => {
+                -<f64 as FloatElement>::exp_m1(self.tiny_ln_upper(x))
+            }
+            FisherArgument::Upper { v, .. } => {
+                ibetac(self.b, self.a, v.hi) - density(self.b, self.a, v.hi) * v.lo
+            }
+        }
+    }
+
+    pub(crate) fn sf(&self, x: f64) -> f64 {
+        match self.argument(x) {
+            FisherArgument::Nan => f64::NAN,
+            FisherArgument::Negative | FisherArgument::Zero => 1.0,
+            FisherArgument::Infinite => 0.0,
+            FisherArgument::Lower { w, .. } if w.hi < f64::MIN_POSITIVE => {
+                -<f64 as FloatElement>::exp_m1(self.tiny_ln_lower(x))
+            }
+            FisherArgument::Lower { w, .. } => {
+                ibetac(self.a, self.b, w.hi) - density(self.a, self.b, w.hi) * w.lo
+            }
+            FisherArgument::Upper { v, .. } if v.hi < f64::MIN_POSITIVE => {
+                exp(self.tiny_ln_upper(x))
+            }
+            FisherArgument::Upper { v, .. } => {
+                ibeta(self.b, self.a, v.hi) + density(self.b, self.a, v.hi) * v.lo
+            }
+        }
+    }
+
+    /// The density at `x = 0`: unbounded for `d1 < 2`, 1 for `d1 = 2`, zero
+    /// above.
+    fn density_at_zero(&self) -> f64 {
+        if self.d1 < 2.0 {
+            f64::INFINITY
+        } else if self.d1 == 2.0 {
+            1.0
+        } else {
+            0.0
+        }
+    }
+
+    /// `ln` of the density as a sum of logarithms.
+    fn log_density(&self, x: f64, argument: FisherArgument) -> f64 {
+        match argument {
+            FisherArgument::Nan => f64::NAN,
+            FisherArgument::Negative | FisherArgument::Infinite => f64::NEG_INFINITY,
+            FisherArgument::Zero => ln(self.density_at_zero()),
+            FisherArgument::Lower { w, .. } if w.hi < f64::MIN_POSITIVE => {
+                // w^(a-1) / B times dw/dx = d1 / d2 near zero.
+                self.a * (self.ln_d1 - self.ln_d2) + (self.a - 1.0) * ln(x) - self.ln_beta
+            }
+            FisherArgument::Upper { v, ratio, .. } if v.hi < f64::MIN_POSITIVE => {
+                // v^(b-1) / B times v d1 / (d1 x + d2) = v / x near infinity.
+                self.b * (self.ln_d2 - self.ln_d1 - ln(x)) + ln(ratio) - self.ln_beta
+            }
+            FisherArgument::Lower { w, v, ratio } => {
+                let step = ((self.a - 1.0) / w.hi - (self.b - 1.0) / v.hi) * w.lo;
+                let sum = two_sum(ln_density(self.a, self.b, w.hi), ln(v.hi) + ln(ratio));
+                sum.hi + (sum.lo + step)
+            }
+            FisherArgument::Upper { w, v, ratio } => {
+                let step = ((self.b - 1.0) / v.hi - (self.a - 1.0) / w.hi) * v.lo;
+                let sum = two_sum(ln_density(self.b, self.a, v.hi), ln(v.hi) + ln(ratio));
+                sum.hi + (sum.lo + step)
+            }
+        }
+    }
+
+    /// The density as a product of the beta density and its change of
+    /// variables, while every factor and the product stay in range; `None`
+    /// where the logarithm must be used instead.
+    fn direct_density(&self, argument: &FisherArgument) -> Option<f64> {
+        let value = match *argument {
+            FisherArgument::Lower { w, v, ratio } if w.hi >= f64::MIN_POSITIVE => {
+                let step = ((self.a - 1.0) / w.hi - (self.b - 1.0) / v.hi) * w.lo;
+                let g = density(self.a, self.b, w.hi);
+                if !in_product_range(g) {
+                    return None;
+                }
+                g * exp(step) * v.hi * ratio
+            }
+            FisherArgument::Upper { w, v, ratio } if v.hi >= f64::MIN_POSITIVE => {
+                let step = ((self.b - 1.0) / v.hi - (self.a - 1.0) / w.hi) * v.lo;
+                let g = density(self.b, self.a, v.hi);
+                if !in_product_range(g) {
+                    return None;
+                }
+                g * exp(step) * v.hi * ratio
+            }
+            _ => return None,
+        };
+        in_product_range(value).then_some(value)
+    }
+
+    pub(crate) fn ln_pdf(&self, x: f64) -> f64 {
+        let argument = self.argument(x);
+        // The density to a few ulps gives its logarithm to as many units of
+        // 2^-53 absolute, where the sum of logarithms would cancel.
+        if let Some(value) = self.direct_density(&argument) {
+            return ln(value);
+        }
+        self.log_density(x, argument)
+    }
+
+    pub(crate) fn pdf(&self, x: f64) -> f64 {
+        let argument = self.argument(x);
+        match argument {
+            FisherArgument::Nan => f64::NAN,
+            FisherArgument::Negative | FisherArgument::Infinite => 0.0,
+            FisherArgument::Zero => self.density_at_zero(),
+            _ => self
+                .direct_density(&argument)
+                .unwrap_or_else(|| exp(self.log_density(x, argument))),
+        }
+    }
+
+    fn ratio_to_x(&self, numerator: f64, denominator: f64) -> f64 {
+        if numerator == 0.0 {
+            return 0.0;
+        }
+        if denominator == 0.0 {
+            return f64::INFINITY;
+        }
+        let (n, en) = frexp(numerator);
+        let (d, ed) = frexp(denominator);
+        let (p, ep) = frexp(self.d2);
+        let (q, eq) = frexp(self.d1);
+        scale2((p * n) / (q * d), en + ep - ed - eq)
+    }
+
+    pub(crate) fn quantile(&self, p: f64) -> f64 {
+        unit(p).map_or(f64::NAN, |p| {
+            if p == 0.0 {
+                0.0
+            } else if p == 1.0 {
+                f64::INFINITY
+            } else if p <= self.lower_boundary {
+                let w = <f64 as FloatElement>::ibeta_inv(self.a, self.b, p);
+                self.ratio_to_x(w, 1.0 - w)
+            } else {
+                let v = <f64 as FloatElement>::ibetac_inv(self.b, self.a, p);
+                self.ratio_to_x(1.0 - v, v)
+            }
+        })
+    }
+
+    pub(crate) fn isf(&self, q: f64) -> f64 {
+        unit(q).map_or(f64::NAN, |q| {
+            if q == 0.0 {
+                f64::INFINITY
+            } else if q == 1.0 {
+                0.0
+            } else if q >= self.upper_boundary {
+                let w = <f64 as FloatElement>::ibetac_inv(self.a, self.b, q);
+                self.ratio_to_x(w, 1.0 - w)
+            } else {
+                let v = <f64 as FloatElement>::ibeta_inv(self.b, self.a, q);
+                self.ratio_to_x(1.0 - v, v)
+            }
+        })
+    }
+
+    pub(crate) fn mean(&self) -> Option<f64> {
+        (self.d2 > 2.0).then(|| self.d2 / (self.d2 - 2.0))
+    }
+
+    pub(crate) fn variance(&self) -> Option<f64> {
+        (self.d2 > 4.0).then(|| {
+            let mean = self.d2 / (self.d2 - 2.0);
+            2.0 * mean * mean * ((self.d1 + self.d2 - 2.0) / self.d1) / (self.d2 - 4.0)
+        })
+    }
+}
+
+/// Fisher-Snedecor `F` distribution with `d1` and `d2` degrees of freedom.
+///
+/// With `w = d1 x / (d1 x + d2)` and `v = d2 / (d1 x + d2) = 1 - w` as
+/// double words, `P(F <= x) = I_w(d1/2, d2/2)` where `w <= 1/2` and
+/// `1 - I_v(d2/2, d1/2)` (Eunomia's `ibetac`) above, so neither tail
+/// cancels; the density is the beta density on the same side times
+/// `v d1 / (d1 x + d2)`.
+///
+/// ```
+/// use tyche_core::{ContinuousDistribution, FisherF};
+///
+/// let f = FisherF::new(2.0_f64, 2.0).unwrap();
+/// // F(2, 2): P(F <= x) = x / (1 + x).
+/// assert!((f.cdf(3.0) - 0.75).abs() < 1e-16);
+/// assert!((f.quantile(0.75) - 3.0).abs() < 1e-14);
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct FisherF<T> {
+    numerator: T,
+    denominator: T,
+    core: FisherCore,
+}
+
+impl<T: RealField> FisherF<T> {
+    /// `F` distribution with `numerator` (`d1`) and `denominator` (`d2`)
+    /// degrees of freedom.
+    ///
+    /// # Errors
+    /// [`DistributionError::NonFinite`] for a NaN or infinite parameter, and
+    /// [`DistributionError::NotPositive`] for a parameter `<= 0`.
+    pub fn new(numerator: T, denominator: T) -> Result<Self, DistributionError> {
+        let d1 = positive(numerator.to_f64(), "numerator")?;
+        let d2 = positive(denominator.to_f64(), "denominator")?;
+        Ok(Self {
+            numerator,
+            denominator,
+            core: FisherCore::new(d1, d2),
+        })
+    }
+
+    /// Numerator degrees of freedom `d1`.
+    #[must_use]
+    pub fn numerator_degrees_of_freedom(&self) -> T {
+        self.numerator
+    }
+
+    /// Denominator degrees of freedom `d2`.
+    #[must_use]
+    pub fn denominator_degrees_of_freedom(&self) -> T {
+        self.denominator
+    }
+}
+
+continuous_via_core!(FisherF);
+
+/// Binary64 core of [`Bernoulli`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct BernoulliCore {
+    p: f64,
+    q: f64,
+}
+
+impl BernoulliCore {
+    pub(crate) fn pmf(&self, k: u64) -> f64 {
+        match k {
+            0 => self.q,
+            1 => self.p,
+            _ => 0.0,
+        }
+    }
+
+    pub(crate) fn ln_pmf(&self, k: u64) -> f64 {
+        match k {
+            0 => <f64 as FloatElement>::ln_1p(-self.p),
+            1 => ln(self.p),
+            _ => f64::NEG_INFINITY,
+        }
+    }
+
+    pub(crate) fn cdf(&self, k: u64) -> f64 {
+        if k == 0 { self.q } else { 1.0 }
+    }
+
+    pub(crate) fn sf(&self, k: u64) -> f64 {
+        if k == 0 { self.p } else { 0.0 }
+    }
+
+    fn lower(&self) -> u64 {
+        u64::from(self.p == 1.0)
+    }
+
+    fn upper(&self) -> u64 {
+        u64::from(self.p > 0.0)
+    }
+
+    pub(crate) fn quantile(&self, p: f64, round: impl Fn(f64) -> f64) -> Option<u64> {
+        let p = unit(p)?;
+        Some(if p == 0.0 {
+            self.lower()
+        } else if p == 1.0 {
+            self.upper()
+        } else {
+            u64::from(round(self.q) < p)
+        })
+    }
+
+    pub(crate) fn isf(&self, q: f64, round: impl Fn(f64) -> f64) -> Option<u64> {
+        let q = unit(q)?;
+        Some(if q == 1.0 {
+            self.lower()
+        } else if q == 0.0 {
+            self.upper()
+        } else {
+            u64::from(round(self.p) > q)
+        })
+    }
+
+    pub(crate) fn mean(&self) -> f64 {
+        self.p
+    }
+
+    pub(crate) fn variance(&self) -> f64 {
+        self.p * self.q
+    }
+}
+
+/// Bernoulli distribution: 1 with probability `p`, 0 otherwise.
+///
+/// ```
+/// use tyche_core::{Bernoulli, DiscreteDistribution};
+///
+/// let coin = Bernoulli::new(0.25_f64).unwrap();
+/// assert_eq!(coin.pmf(0), 0.75);
+/// assert_eq!(coin.quantile(0.8), Some(1));
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Bernoulli<T> {
+    probability: T,
+    core: BernoulliCore,
+}
+
+impl<T: RealField> Bernoulli<T> {
+    /// Bernoulli distribution with success probability `probability`.
+    ///
+    /// # Errors
+    /// [`DistributionError::NonFinite`] for NaN and
+    /// [`DistributionError::NotProbability`] outside `[0, 1]`.
+    pub fn new(probability: T) -> Result<Self, DistributionError> {
+        let p = self::probability(probability.to_f64(), "probability")?;
+        Ok(Self {
+            probability,
+            core: BernoulliCore { p, q: 1.0 - p },
+        })
+    }
+
+    /// Success probability `p`.
+    #[must_use]
+    pub fn probability(&self) -> T {
+        self.probability
+    }
+}
+
+discrete_via_core!(Bernoulli);
+
+/// Largest binomial trial count: `2^53 - 1`, so `n` and `n + 1` are exact.
+pub(crate) const MAX_TRIALS: u64 = (1 << 53) - 1;
+
+/// Binary64 core of [`Binomial`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct BinomialCore {
+    n: u64,
+    p: f64,
+    q: f64,
+}
+
+impl BinomialCore {
+    #[expect(clippy::cast_precision_loss, reason = "n < 2^53 is exact in binary64")]
+    fn trials(&self) -> f64 {
+        self.n as f64
+    }
+
+    pub(crate) fn pmf(&self, k: u64) -> f64 {
+        if k > self.n {
+            return 0.0;
+        }
+        let rest = successor(self.n - k);
+        density(successor(k), rest, self.p) / successor(self.n)
+    }
+
+    pub(crate) fn ln_pmf(&self, k: u64) -> f64 {
+        if k > self.n {
+            return f64::NEG_INFINITY;
+        }
+        let mass = self.pmf(k);
+        if is_normal_positive(mass) {
+            // The mass to a few ulps gives its logarithm to as many units of
+            // 2^-53 absolute, where `ln g - ln(n + 1)` would cancel.
+            return ln(mass);
+        }
+        let rest = successor(self.n - k);
+        let value = ln_density(successor(k), rest, self.p);
+        if !value.is_finite() {
+            return value;
+        }
+        let sum = add(Dw::exact(value), ln_dw(successor(self.n)).neg());
+        sum.hi + sum.lo
+    }
+
+    pub(crate) fn cdf(&self, k: u64) -> f64 {
+        if k >= self.n {
+            return 1.0;
+        }
+        #[expect(clippy::cast_precision_loss, reason = "n - k < 2^53")]
+        let rest = (self.n - k) as f64;
+        ibetac(successor(k), rest, self.p)
+    }
+
+    pub(crate) fn sf(&self, k: u64) -> f64 {
+        if k >= self.n {
+            return 0.0;
+        }
+        #[expect(clippy::cast_precision_loss, reason = "n - k < 2^53")]
+        let rest = (self.n - k) as f64;
+        ibeta(successor(k), rest, self.p)
+    }
+
+    fn lower(&self) -> u64 {
+        if self.p == 1.0 { self.n } else { 0 }
+    }
+
+    fn upper(&self) -> u64 {
+        if self.p == 0.0 { 0 } else { self.n }
+    }
+
+    fn start(&self, z: f64) -> u64 {
+        let n = self.trials();
+        let deviation = sqrt(n * self.p * self.q);
+        let skew = if deviation > 0.0 {
+            (self.q - self.p) / deviation
+        } else {
+            0.0
+        };
+        guess(cornish_fisher(n * self.p, deviation, skew, z))
+    }
+
+    pub(crate) fn quantile(&self, p: f64, round: impl Fn(f64) -> f64) -> Option<u64> {
+        let p = unit(p)?;
+        if p == 0.0 {
+            return Some(self.lower());
+        }
+        if p == 1.0 {
+            return Some(self.upper());
+        }
+        let z = standard_quantile(p).hi;
+        Some(smallest_holding(self.start(z), 0, Some(self.n), |k| {
+            round(self.cdf(k)) >= p
+        }))
+    }
+
+    pub(crate) fn isf(&self, q: f64, round: impl Fn(f64) -> f64) -> Option<u64> {
+        let q = unit(q)?;
+        if q == 1.0 {
+            return Some(self.lower());
+        }
+        if q == 0.0 {
+            return Some(self.upper());
+        }
+        let z = -standard_quantile(q).hi;
+        Some(smallest_holding(self.start(z), 0, Some(self.n), |k| {
+            round(self.sf(k)) <= q
+        }))
+    }
+
+    pub(crate) fn mean(&self) -> f64 {
+        self.trials() * self.p
+    }
+
+    pub(crate) fn variance(&self) -> f64 {
+        self.trials() * self.p * self.q
+    }
+}
+
+/// Binomial distribution: successes in `n` independent trials of
+/// probability `p`.
+///
+/// The mass `C(n, k) p^k (1-p)^(n-k)` is Eunomia's beta density
+/// `ibeta_derivative(k + 1, n - k + 1, p) / (n + 1)`, rounded twice;
+/// `P(X <= k) = 1 - I_p(k + 1, n - k)` (Eunomia's `ibetac`) and
+/// `P(X > k) = I_p(k + 1, n - k)`.
+///
+/// ```
+/// use tyche_core::{Binomial, DiscreteDistribution};
+///
+/// let binomial = Binomial::new(10, 0.5_f64).unwrap();
+/// assert!((binomial.pmf(5) - 252.0 / 1024.0).abs() < 1e-16);
+/// assert!((binomial.cdf(2) - 56.0 / 1024.0).abs() < 1e-17);
+/// assert_eq!(binomial.quantile(0.5), Some(5));
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Binomial<T> {
+    trials: u64,
+    probability: T,
+    core: BinomialCore,
+}
+
+impl<T: RealField> Binomial<T> {
+    /// Binomial distribution with `trials` trials and success probability
+    /// `probability`.
+    ///
+    /// # Errors
+    /// [`DistributionError::TooManyTrials`] from `2^53` trials,
+    /// [`DistributionError::NonFinite`] for a NaN probability and
+    /// [`DistributionError::NotProbability`] outside `[0, 1]`.
+    pub fn new(trials: u64, probability: T) -> Result<Self, DistributionError> {
+        if trials > MAX_TRIALS {
+            return Err(DistributionError::TooManyTrials);
+        }
+        let p = self::probability(probability.to_f64(), "probability")?;
+        Ok(Self {
+            trials,
+            probability,
+            core: BinomialCore {
+                n: trials,
+                p,
+                q: 1.0 - p,
+            },
+        })
+    }
+
+    /// Number of trials `n`.
+    #[must_use]
+    pub fn trials(&self) -> u64 {
+        self.trials
+    }
+
+    /// Success probability `p`.
+    #[must_use]
+    pub fn probability(&self) -> T {
+        self.probability
+    }
+}
+
+discrete_via_core!(Binomial);

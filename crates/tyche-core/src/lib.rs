@@ -12,6 +12,8 @@ extern crate alloc;
 
 /// Validated parameter and parameter-space contracts.
 pub mod design;
+/// Scalar probability distributions and their inverses.
+pub mod distribution;
 /// Borrowed ensemble views and statically dispatched model contracts.
 pub mod ensemble;
 /// Deterministic random-access experimental designs.
@@ -24,6 +26,10 @@ pub mod study;
 pub mod uncertainty;
 
 pub use design::{InvalidParameter, Parameter, ParameterSpace, SpaceError};
+pub use distribution::{
+    Bernoulli, Beta, Binomial, ChiSquared, ContinuousDistribution, DiscreteDistribution,
+    DistributionError, Exponential, FisherF, Gamma, Normal, Poisson, StudentT, Uniform,
+};
 pub use ensemble::{
     BaggedModel, Bagging, BaggingError, BaggingPredictionError, Ensemble, ResponseReducer,
     StudyModel, TrainableModel,

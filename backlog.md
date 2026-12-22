@@ -55,12 +55,13 @@
 - Next step: coverage intervals from sampled quantiles (probabilistically symmetric and shortest, JCGM 101 §7.7) with a stated memory contract, independent non-Gaussian marginals, and a JCGM 101 worked example as an independent oracle.
 
 <a id="tyche-infer-001"></a>
-## TYCHE-INFER-001 — Qualified distribution, inference and regression breadth [minor] — todo
+## TYCHE-INFER-001 — Qualified distribution, inference and regression breadth [minor] — partial
 - priority: feature; milestone: M-inference; target: 0.10.0; basis: `fa50fbdfcb90e479c16cc9c594ee89dca2d290f7`.
 - Outcome: implement the corresponding capability sprint in [statistics/UQ roadmap](docs/statistics-uq-v1.md) with typed APIs and shared ownership, without duplicating provider primitives.
 - Acceptance: Distribution-tail and quantile, exact and NIST regression/ANOVA fixtures, signed p-value/tail policy, independent SciPy/R comparison and rank rejection; test inference_reference::certified_regression_and_anova; example inference_reference checks a hand-derived two-group or regression result. All applicable [verification gates](docs/checklist.md) pass on reviewed head; exact named tests and examples are planned, absent until delivered.
 - Scope: crates/tyche-core/src/statistics/; crates/tyche-core/tests/main/inference_reference.rs; crates/tyche-core/examples/inference_reference.rs.
-- Next step: record estimator contract and independent oracle before implementation; add docs and regression together.
+- Delivered in tyche-core 0.7.13: the distribution functions of the [statistics/UQ roadmap](docs/statistics-uq-v1.md) (normal, uniform, exponential, gamma, chi-square, beta, Student t, F, Bernoulli, binomial, Poisson) with documented parameterization, support, endpoint, invalid-argument and tail policy; tests `distribution_reference::*` against mpmath references at exact binary64 inputs (generator `scripts/generate_distribution_fixtures.py`, SciPy 1.18.1 cross-check) and example `distribution_reference`.
+- Next step: inference and regression (0.7.14): t, proportion, chi-square and ANOVA tests, rank tests, Holm/BH, OLS/WLS on a supplied QR, with NIST StRD fixtures.
 
 <a id="tyche-atlas-001"></a>
 ## TYCHE-ATLAS-001 — Atlas statistics inventory and consumer migration [minor] — todo

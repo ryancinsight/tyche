@@ -26,6 +26,8 @@ mod conformal_laws;
 mod correlation_range;
 mod covariance_reference;
 mod discrete_sampling;
+mod distribution_fixtures;
+mod distribution_reference;
 mod layout_allocation;
 mod monte_carlo_reference;
 mod morris_checked_reference;

@@ -3,7 +3,7 @@
 use eunomia::RealField;
 
 use super::{BootstrapConfidenceInterval, BootstrapIntervalError, BootstrapIntervalPolicy};
-use crate::statistics::normal::{standard_normal_cdf, standard_normal_quantile};
+use crate::distribution::normal::{standard_normal_cdf, standard_normal_quantile};
 use crate::statistics::{SortedSample, count_as, sample_shape};
 
 /// A `BCa` confidence interval and the adjustment that produced it.

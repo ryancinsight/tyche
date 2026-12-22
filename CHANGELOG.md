@@ -12,6 +12,50 @@
   commit the published 0.13.0 crate was built from, and `deny.toml` allows
   only the consus git source. Supersedes #236.
 
+## tyche-core 0.7.13
+
+- Add scalar distribution functions in `distribution` (re-exported at the
+  root): `Normal`, `Uniform`, `Exponential`, `Gamma`, `ChiSquared`, `Beta`,
+  `StudentT` and `FisherF` implement the sealed `ContinuousDistribution`
+  (`pdf`, `ln_pdf`, `cdf`, `sf`, `quantile`, `isf`, `mean`, `variance`);
+  `Bernoulli`, `Binomial` and `Poisson` implement the sealed
+  `DiscreteDistribution` (`pmf`, `ln_pmf`, `cdf`, `sf = P(X > k)`, and
+  `quantile` and `isf` returning the exact smallest `k` for the computed
+  function). Each is generic over Eunomia's `RealField`: it evaluates in
+  binary64 and rounds once. Constructors validate the parameters and
+  return `DistributionError`, so evaluation never fails: NaN gives NaN (a
+  discrete quantile `None`), arguments outside the support give the
+  limits there, and `quantile` and `isf` give NaN outside `[0, 1]` and
+  the support's ends at 0 and 1. Survival functions and inverse survival
+  functions solve the upper tail directly, log-densities stay finite where
+  densities under- or overflow, and standardized arguments are double
+  words whose low word corrects the result to first order. The special
+  functions are Eunomia 0.13.13's (eunomia #372 added the densities,
+  `erfcx`, `erf_inv` and `erfc_inv` for this release). No allocation.
+- Measured against mpmath references at exact binary64 inputs (tests
+  `distribution_reference::*`; 1902 forward and 2494 quantile rows from
+  `scripts/generate_distribution_fixtures.py`, byte-reproducible and
+  cross-checked against SciPy 1.18.1), in ulps: normal within 1.69 (cdf
+  1.63, quantiles 1.00), exponential and uniform within 1.00, gamma within
+  2.67 for the density and 1.66 otherwise, chi-square within 1.65, beta within 3.49
+  (cdf), 3.46 (sf) and 3.95 (isf), Student `t` within 3.30, `F` within
+  3.07, binomial within 3.79 (sf) and Poisson within 2.58 (sf);
+  log-densities within 3.21 (units of `2^-53` absolute where the logarithm
+  is below 1); discrete quantiles exact. Timings on a 2.3 GHz Xeon: normal
+  35 to 60 ns (quantile 48 ns, 204 ns in the tail), exponential 3 to
+  21 ns, gamma and chi-square 0.18 to 0.52 µs (quantiles 0.7 to 1.7 µs),
+  beta 0.21 to 0.70 µs (quantiles 2.6 to 3.8 µs), `t` 0.38 to 2.1 µs
+  (quantiles up to 9.4 µs at `nu = 1e9` in the tail), `F` 0.46 to 1.2 µs
+  (quantiles 2.5 to 3.6 µs), binomial 0.40 to 1.3 µs and Poisson 0.20 to
+  0.30 µs (quantiles 0.33 to 2.6 µs) (bench `distribution_functions`).
+- The `BCa` interval's normal distribution and quantile functions now come
+  from the same Eunomia kernels (`erfc` on a double-word argument,
+  `erfc_inv`) in place of Tyche's own AS 241 copy. They differ from the
+  previous values by at most one ulp (on about half of all arguments), so
+  an interval endpoint moves to the neighbouring order statistic only when
+  the adjusted probability lies within an ulp of a rank boundary.
+- Eunomia moves to 0.13.13.
+
 ## tyche-core 0.7.12
 
 - Add joint Monte Carlo propagation in `uncertainty` (re-exported at the
