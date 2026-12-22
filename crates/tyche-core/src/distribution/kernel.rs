@@ -137,6 +137,10 @@ pub(crate) fn div(a: Dw, b: Dw) -> Dw {
         return Dw::exact(q);
     }
     let p = two_prod(q, b.hi);
+    if !p.hi.is_finite() {
+        // q b rounds past the range (a near the largest number): q alone.
+        return Dw::exact(q);
+    }
     let remainder = ((a.hi - p.hi) - p.lo + a.lo) - q * b.lo;
     let correction = remainder / b.hi;
     let hi = q + correction;
@@ -366,7 +370,34 @@ fn bisect(mut failing: u64, mut holding: u64, holds: &mut impl FnMut(u64) -> boo
     reason = "exact results are the contract under test"
 )]
 mod tests {
-    use super::{Dw, div, exp_scaled, frexp, scale2, smallest_holding, two_prod, two_sum};
+    use super::{
+        Dw, add, add_f64, div, exp_scaled, frexp, mul, mul_f64, scale2, scaled_product,
+        smallest_holding, two_prod, two_sum,
+    };
+
+    #[test]
+    fn infinities_stay_infinite() {
+        let inf = Dw::exact(f64::INFINITY);
+        assert_eq!(two_sum(f64::MAX, f64::MAX), Dw::exact(f64::INFINITY));
+        assert_eq!(add(inf, Dw::exact(1.0)), inf);
+        assert_eq!(add_f64(inf.neg(), 1.0), inf.neg());
+        assert_eq!(mul(inf, Dw::exact(2.0)), inf);
+        assert_eq!(mul_f64(Dw::exact(f64::MAX), 2.0), inf);
+        assert_eq!(div(Dw::exact(f64::MAX), Dw::exact(0.5)), inf);
+    }
+
+    #[test]
+    fn scaled_products_round_once_past_the_range() {
+        // 2^-600 * 2^-600 * 2^1100 = 2^-100, with no intermediate underflow.
+        let small = 2.409_919_865_102_884e-181; // 2^-600
+        let big = f64::MAX;
+        assert_eq!(
+            scaled_product(&[small, small, 2.0_f64.powi(1000), 2.0_f64.powi(100)]),
+            2.0_f64.powi(-100)
+        );
+        assert_eq!(scaled_product(&[3.0, 5.0]), 15.0);
+        assert_eq!(scaled_product(&[big, 0.5]), f64::MAX * 0.5);
+    }
 
     #[test]
     fn error_free_transformations_are_exact() {

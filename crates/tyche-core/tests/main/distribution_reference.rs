@@ -577,6 +577,74 @@ fn invalid_parameters_are_named() {
         DistributionError::EmptyInterval.to_string(),
         "uniform lower end is not below upper end"
     );
+    let subnormal = 1e-310_f64;
+    assert_eq!(
+        StudentT::new(subnormal),
+        Err(DistributionError::Subnormal {
+            parameter: "degrees_of_freedom"
+        })
+    );
+    assert_eq!(
+        ChiSquared::new(subnormal),
+        Err(DistributionError::Subnormal {
+            parameter: "degrees_of_freedom"
+        })
+    );
+    assert_eq!(
+        Gamma::new(subnormal, 1.0),
+        Err(DistributionError::Subnormal { parameter: "shape" })
+    );
+    assert_eq!(
+        Beta::new(1.0, subnormal),
+        Err(DistributionError::Subnormal { parameter: "beta" })
+    );
+    assert_eq!(
+        FisherF::new(subnormal, 1.0),
+        Err(DistributionError::Subnormal {
+            parameter: "numerator"
+        })
+    );
+    assert!(Gamma::new(f64::MIN_POSITIVE, 1.0).is_ok());
+    // A subnormal scale is still a scale.
+    assert!(Gamma::new(1.0, subnormal).is_ok());
+    assert_eq!(
+        DistributionError::Subnormal { parameter: "shape" }.to_string(),
+        "distribution parameter shape is below the normal range"
+    );
+}
+
+#[test]
+fn extreme_inputs_give_limits_not_nan() {
+    // Standardized squares that overflow.
+    let normal = Normal::new(0.0_f64, 1.0).expect("valid parameters");
+    assert_eq!(normal.ln_pdf(1e200), f64::NEG_INFINITY);
+    assert_eq!(normal.pdf(1e200), 0.0);
+    let t = StudentT::new(1e30_f64).expect("valid parameters");
+    assert_eq!(t.ln_pdf(1e200), f64::NEG_INFINITY);
+    // Shapes whose tail logarithm overflows: the root is the support's end.
+    let tiny_t = StudentT::new(1e-306_f64).expect("valid parameters");
+    assert_eq!(tiny_t.quantile(1e-300), f64::NEG_INFINITY);
+    let tiny_gamma = Gamma::new(1e-306_f64, 1.0).expect("valid parameters");
+    assert_eq!(tiny_gamma.quantile(1e-300), 0.0);
+    // Degrees of freedom at the largest number: finite log-densities
+    // (mpmath at 800 digits: -2.5000000000000001e19, -4.9979842258800116e304).
+    let huge = FisherF::new(f64::MAX, 0.5).expect("valid parameters");
+    let value = huge.ln_pdf(1e-20);
+    assert!((value / -2.5e19 - 1.0).abs() < 1e-15, "{value:e}");
+    let huge = FisherF::new(f64::MAX, 1e300).expect("valid parameters");
+    let value = huge.ln_pdf(1e-5);
+    assert!(
+        (value / -4.997_984_225_880_012e304 - 1.0).abs() < 1e-15,
+        "{value:e}"
+    );
+    for (d1, d2) in [(f64::MAX, f64::MAX), (1e-300, f64::MAX), (f64::MAX, 1e-300)] {
+        let fisher = FisherF::new(d1, d2).expect("valid parameters");
+        for x in [f64::from_bits(1), 1e-300, 1.0, 1e300, f64::MAX] {
+            for value in [fisher.pdf(x), fisher.ln_pdf(x), fisher.cdf(x), fisher.sf(x)] {
+                assert!(!value.is_nan(), "F({d1:e}, {d2:e}) at {x:e}");
+            }
+        }
+    }
 }
 
 fn rounds_once_from_binary64<T: RealField>() {

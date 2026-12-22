@@ -56,9 +56,6 @@ fn exp(x: f64) -> f64 {
     <f64 as FloatElement>::exp(x)
 }
 
-/// Whether a density computed as a product of factors near 1 is safe from
-/// under- and overflow; outside, the logarithm is exponentiated instead.
-#[inline]
 /// A density's factors multiplied without intermediate overflow or
 /// underflow, where the beta density `g` is a normal binary64 number (so it
 /// carries full precision) and the other factors are positive and finite;
@@ -759,6 +756,17 @@ impl FisherCore {
         }
     }
 
+    /// `ln(d1 / (d1 x + d2))`: from the ratio where it is a positive finite
+    /// number, otherwise (it overflows for `d1` near the largest number and
+    /// `d1 x + d2 < 1`) from the logarithms.
+    fn ln_ratio(&self, x: f64, ratio: f64) -> f64 {
+        if ratio > 0.0 && ratio.is_finite() {
+            return ln(ratio);
+        }
+        let total = add_f64(two_prod(self.d1, x), self.d2);
+        add(self.ln_d1, ln_dw(total.hi).neg()).hi
+    }
+
     /// `ln` of the density as a double word. Where `w` and `v` are normal,
     /// Eunomia's beta log-density plus `ln(dw/dx) = ln(v d1 / (d1 x + d2))`
     /// (its `ln Gamma` terms, which cancel for large degrees of freedom, stay
@@ -785,12 +793,18 @@ impl FisherCore {
                 // (they cancel for large degrees of freedom), then the change
                 // of variables dw/dx = v d1 / (d1 x + d2).
                 let step = (self.a - 1.0) * (w.lo / w.hi) - (self.b - 1.0) * (w.lo / v.hi);
-                let sum = two_sum(ln_density(self.a, self.b, w.hi), ln(v.hi) + ln(ratio));
+                let sum = two_sum(
+                    ln_density(self.a, self.b, w.hi),
+                    ln(v.hi) + self.ln_ratio(x, ratio),
+                );
                 return add_f64(sum, step);
             }
             FisherArgument::Upper { w, v, ratio } => {
                 let step = (self.b - 1.0) * (v.lo / v.hi) - (self.a - 1.0) * (v.lo / w.hi);
-                let sum = two_sum(ln_density(self.b, self.a, v.hi), ln(v.hi) + ln(ratio));
+                let sum = two_sum(
+                    ln_density(self.b, self.a, v.hi),
+                    ln(v.hi) + self.ln_ratio(x, ratio),
+                );
                 return add_f64(sum, step);
             }
         };

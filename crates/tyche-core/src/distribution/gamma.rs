@@ -12,7 +12,7 @@ use eunomia::{FloatElement, NumericElement, RealField};
 use super::error::{DistributionError, positive, shape_parameter};
 use super::kernel::{
     Dw, add, add_f64, div, exp_scaled, frexp, is_normal_positive, ln_2_times, ln_dw, mul, scale2,
-    smallest_holding,
+    scaled_product, smallest_holding,
 };
 use super::normal::standard_quantile;
 use super::{continuous_via_core, discrete_via_core, unit};
@@ -269,15 +269,20 @@ impl GammaCore {
         }
     }
 
-    /// The density from Eunomia's at `y` and `1 / theta`, while the product
-    /// stays in range; `None` where the logarithm must be used instead.
+    /// The density from Eunomia's at `y` times `1 / theta`, multiplied
+    /// through mantissas and exponents, while Eunomia's density is a normal
+    /// number (so it carries full precision); `None` where the logarithm
+    /// must be used instead.
     fn direct_density(&self, y: Dw) -> Option<f64> {
         let density = <f64 as FloatElement>::gamma_p_derivative(self.shape, y.hi);
-        if !(density.is_finite() && density >= 1e-300) {
+        if !is_normal_positive(density) {
             return None;
         }
-        let value =
-            density * <f64 as FloatElement>::exp(self.density_step(y)) / self.scale_mantissa;
+        let value = scaled_product(&[
+            density,
+            <f64 as FloatElement>::exp(self.density_step(y)),
+            1.0 / self.scale_mantissa,
+        ]);
         Some(scale2(value, -self.scale_exponent))
     }
 
@@ -452,8 +457,7 @@ pub struct ChiSquared<T> {
 }
 
 impl<T: RealField> ChiSquared<T> {
-    /// Chi-square distribution with `degrees_of_freedom` degrees of freedom
-    /// (`nu / 2` is rounded for a subnormal `nu`).
+    /// Chi-square distribution with `degrees_of_freedom` degrees of freedom.
     ///
     /// # Errors
     /// [`DistributionError::NonFinite`] for a NaN or infinite `nu`,
