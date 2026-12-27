@@ -1,4 +1,4 @@
-//! Digital-net, replay, SciPy and allocation regressions.
+//! Digital-net, replay, `SciPy` and allocation regressions.
 
 use core::num::NonZeroU32;
 use mnemosyne::counting::{AllocationDelta, measure};
@@ -186,5 +186,26 @@ fn randomized_integration_spread_covers_analytic_integrals() {
         assert!(sd > 0.0 && sd < 5e-5);
         assert!(error <= 2.132 * sd / 4.0 && error < 1e-5);
         println!("integrand={j} error={error:e} replicate_sd={sd:e}");
+    }
+}
+
+#[test]
+fn geometry_lookup_matches_row_recurrence_across_word_boundaries() {
+    let shift = DigitalShift::<SplitMix64>::new(Seed::new(71));
+    for start in [0, 65_534, (1 << 31) - 2, u32::MAX - 65_535] {
+        let span = range(start, 65_536);
+        let fixed = Sobol::<3, _>::new(span, shift).expect("geometry");
+        let width = SobolDimensions::new(3).expect("three axes");
+        let design = RuntimeSobol::new(width, span, shift);
+        let mut rows = vec![0.0; 3 * fixed.sample_count()];
+        design.sample_unit_rows_into(&mut rows).expect("matrix");
+        let mut point = [0.0; 3];
+        for (i, row) in rows.chunks_exact(3).enumerate() {
+            fixed.sample_unit_into(i, &mut point).expect("fixed");
+            let expected = [row[0], row[1], row[2]].map(f64::to_bits);
+            assert_eq!(point.map(f64::to_bits), expected);
+            design.sample_unit_slice_into(i, &mut point).expect("slice");
+            assert_eq!(point.map(f64::to_bits), expected);
+        }
     }
 }

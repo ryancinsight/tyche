@@ -10,9 +10,12 @@ pub(super) const SMALL: [[u32; BITS]; 3] = [
     from_parameters(1, [1, 3]),
 ];
 
-// Fold the low eight Gray bits into a 3 KiB lookup for the existing
-// geometry kernels. Higher bits still use the full random-access recurrence.
-pub(super) static LOW: [[u32; 3]; 256] = {
+// Two 3 KiB lookups cover the low 16 Gray bits of small point requests.
+// The remaining set bits use the original full-period recurrence.
+pub(super) static LOW: [[u32; 3]; 256] = byte_table(0);
+pub(super) static NEXT: [[u32; 3]; 256] = byte_table(8);
+
+const fn byte_table(offset: usize) -> [[u32; 3]; 256] {
     let mut table = [[0; 3]; 256];
     let mut index = 1_usize;
     while index < table.len() {
@@ -23,13 +26,13 @@ pub(super) static LOW: [[u32; 3]; 256] = {
         }
         let mut axis = 0;
         while axis < 3 {
-            table[index][axis] = table[previous][axis] ^ SMALL[axis][bit];
+            table[index][axis] = table[previous][axis] ^ SMALL[axis][offset + bit];
             axis += 1;
         }
         index += 1;
     }
     table
-};
+}
 
 // Consecutive dimensions share a Gray bit. Transpose once at compile time
 // so wide samples read contiguous words. The linker can discard this static

@@ -2,12 +2,13 @@
 
 use super::{
     SobolScramble,
-    direction::{DIRECTIONS, LOW, MAX_DIMENSIONS, SMALL},
+    direction::{DIRECTIONS, LOW, MAX_DIMENSIONS, NEXT, SMALL},
     policy,
 };
 
 const UNIT_SCALE: f64 = 1.0 / 4_294_967_296.0;
 
+#[inline]
 pub(super) fn sample<const PARAMETERS: usize, S: SobolScramble>(
     point_index: u32,
     scramble: &S,
@@ -18,13 +19,15 @@ pub(super) fn sample<const PARAMETERS: usize, S: SobolScramble>(
         return;
     }
     let gray_code = point_index ^ (point_index >> 1);
-    let low = &LOW[usize::from(gray_code.to_le_bytes()[0])];
+    let [first, second, _, _] = gray_code.to_le_bytes();
+    let low = &LOW[usize::from(first)];
+    let next = &NEXT[usize::from(second)];
     let mut numerators = [0; PARAMETERS];
     for (dimension, numerator) in numerators.iter_mut().enumerate() {
-        *numerator = low[dimension] ^ policy::shift(scramble, dimension);
+        *numerator = low[dimension] ^ next[dimension] ^ policy::shift(scramble, dimension);
     }
 
-    let mut active_bits = gray_code & !0xff;
+    let mut active_bits = gray_code & !0xffff;
     while active_bits != 0 {
         let bit = usize::try_from(active_bits.trailing_zeros())
             .expect("invariant: a u32 bit position fits in usize");

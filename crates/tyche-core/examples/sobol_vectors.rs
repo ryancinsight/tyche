@@ -1,4 +1,4 @@
-//! Emit little-endian binary64 rows for scripts/sobol_reference.py.
+//! Emit little-endian binary64 rows for `scripts/sobol_reference.py`.
 
 use std::io::{self, Write};
 use std::num::NonZeroU32;

@@ -69,6 +69,7 @@ impl<S: SobolScramble> RuntimeSobol<S> {
     /// Returns [`RuntimeSampleError::OutputLength`] when `output.len()` does
     /// not equal [`Self::dimensions`], or [`RuntimeSampleError::SampleIndex`]
     /// when `index >= self.sample_count()`.
+    #[inline]
     pub fn sample_unit_slice_into(
         &self,
         index: usize,
@@ -136,6 +137,7 @@ impl<S: SobolScramble> RuntimeSobol<S> {
     }
 }
 
+#[inline]
 fn sample_dimension<const PARAMETERS: usize, S: SobolScramble>(
     range: SobolRange,
     scramble: &S,
