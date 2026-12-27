@@ -50,7 +50,7 @@ instead. The package name is `tyche-uncertainty` and the import is `tyche`;
 the facade is not a registry release.
 
 ```toml
-tyche = { package = "tyche-uncertainty", git = "https://github.com/ryancinsight/tyche.git", rev = "7cf6cf9dfc047565678247abcf5c9780f4b56bba" }
+tyche = { package = "tyche-uncertainty", git = "https://github.com/ryancinsight/tyche.git", rev = "10682d7c3dc461c4b54dd11cef21d80bd28b880e" }
 ```
 
 Select a reviewed revision for each integration and qualify the resolved
