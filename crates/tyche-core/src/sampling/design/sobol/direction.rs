@@ -10,12 +10,32 @@ pub(super) const SMALL: [[u32; BITS]; 3] = [
     from_parameters(1, [1, 3]),
 ];
 
+// Fold the low eight Gray bits into a 3 KiB lookup for the existing
+// geometry kernels. Higher bits still use the full random-access recurrence.
+pub(super) static LOW: [[u32; 3]; 256] = {
+    let mut table = [[0; 3]; 256];
+    let mut index = 1_usize;
+    while index < table.len() {
+        let previous = index & (index - 1);
+        let mut bit = 0;
+        while index & (1 << bit) == 0 {
+            bit += 1;
+        }
+        let mut axis = 0;
+        while axis < 3 {
+            table[index][axis] = table[previous][axis] ^ SMALL[axis][bit];
+            axis += 1;
+        }
+        index += 1;
+    }
+    table
+};
+
 // Consecutive dimensions share a Gray bit. Transpose once at compile time
 // so wide samples read contiguous words. The linker can discard this static
 // for fixed-width consumers of only the first three coordinates.
-pub(super) static DIRECTIONS: [[u32; MAX_DIMENSIONS]; BITS] = transpose(&include!("joe_kuo.in"));
-
-const fn transpose(columns: &[[u32; BITS]; MAX_DIMENSIONS]) -> [[u32; MAX_DIMENSIONS]; BITS] {
+pub(super) static DIRECTIONS: [[u32; MAX_DIMENSIONS]; BITS] = {
+    let columns: &[[u32; BITS]; MAX_DIMENSIONS] = &include!("joe_kuo.in");
     let mut table = [[0; MAX_DIMENSIONS]; BITS];
     let mut dimension = 0;
     while dimension < MAX_DIMENSIONS {
@@ -30,7 +50,7 @@ const fn transpose(columns: &[[u32; BITS]; MAX_DIMENSIONS]) -> [[u32; MAX_DIMENS
         dimension += 1;
     }
     table
-}
+};
 
 const fn first_dimension() -> [u32; BITS] {
     let mut directions = [0; BITS];

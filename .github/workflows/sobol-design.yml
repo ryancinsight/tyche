@@ -35,7 +35,7 @@ jobs:
           lscpu
           cargo check --locked -p tyche-core --no-default-features
           cargo test --release --locked -p tyche-core --test main sobol_extended:: -- --nocapture
-          cargo test --locked -p tyche-core --lib retry_key_lattice
+          cargo test --locked --workspace --all-features
       - name: Compare all coordinates and worst projections against SciPy
         run: |
           set -euo pipefail
@@ -59,7 +59,7 @@ jobs:
           done
           "$exe" --wide
       - name: Lints
-        run: cargo clippy --locked -p tyche-core --all-targets --all-features -- -D warnings
+        run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
       - name: Format
         if: always()
         run: cargo fmt --all -- --check

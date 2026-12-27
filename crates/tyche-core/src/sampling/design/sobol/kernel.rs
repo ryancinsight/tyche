@@ -2,7 +2,7 @@
 
 use super::{
     SobolScramble,
-    direction::{DIRECTIONS, MAX_DIMENSIONS, SMALL},
+    direction::{DIRECTIONS, LOW, MAX_DIMENSIONS, SMALL},
     policy,
 };
 
@@ -18,12 +18,13 @@ pub(super) fn sample<const PARAMETERS: usize, S: SobolScramble>(
         return;
     }
     let gray_code = point_index ^ (point_index >> 1);
+    let low = &LOW[usize::from(gray_code.to_le_bytes()[0])];
     let mut numerators = [0; PARAMETERS];
     for (dimension, numerator) in numerators.iter_mut().enumerate() {
-        *numerator = policy::shift(scramble, dimension);
+        *numerator = low[dimension] ^ policy::shift(scramble, dimension);
     }
 
-    let mut active_bits = gray_code;
+    let mut active_bits = gray_code & !0xff;
     while active_bits != 0 {
         let bit = usize::try_from(active_bits.trailing_zeros())
             .expect("invariant: a u32 bit position fits in usize");
@@ -53,6 +54,7 @@ pub(super) fn wide<S: SobolScramble>(start: u32, width: usize, scramble: &S, out
     }
 }
 
+#[inline]
 fn toggle(state: &mut [u32], bits: u32) {
     let bit = usize::try_from(bits.trailing_zeros()).expect("u32 bit index");
     for (word, direction) in state.iter_mut().zip(&DIRECTIONS[bit]) {
@@ -60,7 +62,13 @@ fn toggle(state: &mut [u32], bits: u32) {
     }
 }
 
-fn fill<S: SobolScramble>(start: u32, state: &mut [u32], scramble: &S, output: &mut [f64]) {
+#[inline]
+pub(super) fn fill<S: SobolScramble>(
+    start: u32,
+    state: &mut [u32],
+    scramble: &S,
+    output: &mut [f64],
+) {
     for (dimension, word) in state.iter_mut().enumerate() {
         *word = policy::shift(scramble, dimension);
     }

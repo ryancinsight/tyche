@@ -85,7 +85,12 @@ impl<S: SobolScramble> RuntimeSobol<S> {
                         actual: output.len(),
                     });
                 }
-                kernel::wide(self.range.point_index(index)?, width, &self.scramble, output);
+                kernel::wide(
+                    self.range.point_index(index)?,
+                    width,
+                    &self.scramble,
+                    output,
+                );
             }
         }
         Ok(())
@@ -120,11 +125,12 @@ impl<S: SobolScramble> RuntimeSobol<S> {
             });
         }
 
+        let start = self.range.start();
         match dimensions {
-            1 => sample_rows::<1, S>(self.range, &self.scramble, output)?,
-            2 => sample_rows::<2, S>(self.range, &self.scramble, output)?,
-            3 => sample_rows::<3, S>(self.range, &self.scramble, output)?,
-            width => kernel::wide(self.range.start(), width, &self.scramble, output),
+            1 => kernel::fill(start, &mut [0; 1], &self.scramble, output),
+            2 => kernel::fill(start, &mut [0; 2], &self.scramble, output),
+            3 => kernel::fill(start, &mut [0; 3], &self.scramble, output),
+            width => kernel::wide(start, width, &self.scramble, output),
         }
         Ok(())
     }
@@ -145,27 +151,5 @@ fn sample_dimension<const PARAMETERS: usize, S: SobolScramble>(
     };
     let point_index = range.point_index(index)?;
     kernel::sample(point_index, scramble, output);
-    Ok(())
-}
-
-fn sample_rows<const PARAMETERS: usize, S: SobolScramble>(
-    range: SobolRange,
-    scramble: &S,
-    output: &mut [f64],
-) -> Result<(), RuntimeSampleError> {
-    let sample_count = range.sample_count_usize();
-    let actual = output.len();
-    let mut point_index = range.start();
-    for row in output.chunks_exact_mut(PARAMETERS) {
-        let Ok(row) = <&mut [f64; PARAMETERS]>::try_from(row) else {
-            return Err(RuntimeSampleError::OutputMatrixLength {
-                sample_count,
-                dimensions: PARAMETERS,
-                actual,
-            });
-        };
-        kernel::sample(point_index, scramble, row);
-        point_index = point_index.wrapping_add(1);
-    }
     Ok(())
 }

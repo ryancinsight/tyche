@@ -100,9 +100,10 @@ Because Tyche separates designs (`Design::sample_count` and
 spaces, ensemble summaries, and the Saltelli sensitivity estimators without
 moving model or storage policy into Tyche.
 
+Single points of width 1–3 use a 3 KiB table for the low eight Gray bits.
 Wide sampling uses a 128 KiB immutable bit-major table, up to 4 KiB of
 integer state per call and caller-owned output. Initialization visits the
-active Gray bits. Each additional wide row costs one direction update per
+active Gray bits. Each additional row costs one direction update per
 coordinate plus the scramble. Owen uses 32 counter evaluations per scalar.
 
 ## Reproduction

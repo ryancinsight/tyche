@@ -143,9 +143,8 @@ fn maximum_width_replay_is_allocation_free_through_final_index() {
         design.sample_unit_rows_into(&mut rows).expect("matrix");
         for (i, row) in rows.chunks_exact(WIDTH).enumerate().rev() {
             fixed.sample_unit_into(i, &mut point).expect("fixed");
-            let matches = |a: &[f64], b: &[f64]| {
-                a.iter().zip(b).all(|(x, y)| x.to_bits() == y.to_bits())
-            };
+            let matches =
+                |a: &[f64], b: &[f64]| a.iter().zip(b).all(|(x, y)| x.to_bits() == y.to_bits());
             assert!(matches(row, &point));
             design.sample_unit_slice_into(i, &mut point).expect("slice");
             assert!(matches(row, &point));
@@ -165,8 +164,8 @@ fn randomized_integration_spread_covers_analytic_integrals() {
     let mut estimates = [[0.0; 2]; 16];
     for (seed, estimate) in estimates.iter_mut().enumerate() {
         let seed = Seed::new(u64::try_from(seed).expect("replicate"));
-        let design = Sobol::<4, _>::new(range(0, 16_384), Owen::<SplitMix64>::new(seed))
-            .expect("four axes");
+        let design =
+            Sobol::<4, _>::new(range(0, 16_384), Owen::<SplitMix64>::new(seed)).expect("four axes");
         let mut point = [0.0; 4];
         for i in 0..design.sample_count() {
             design.sample_unit_into(i, &mut point).expect("in range");
