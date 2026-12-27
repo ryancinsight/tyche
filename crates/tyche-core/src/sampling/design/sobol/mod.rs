@@ -13,9 +13,9 @@
 //! proves equivalence for every 32-bit index. The implementation is checked
 //! against an independent sequential oracle in the integration tests.
 //!
-//! Direction parameters follow Joe and Kuo's notation and the first three
-//! dimensions used by Algorithm 659:
-//! <https://web.maths.unsw.edu.au/~fkuo/sobol/joe-kuo-notes.pdf>.
+//! Dimensions 1 through 1024 use Joe and Kuo's D(6) parameters from
+//! `new-joe-kuo-6.21201` (<https://web.maths.unsw.edu.au/~fkuo/sobol/>).
+//! See `LICENSE-JOE-KUO` for the direction data distribution terms.
 
 mod direction;
 mod error;
@@ -27,6 +27,6 @@ mod runtime;
 
 pub use error::{RuntimeSampleError, SobolDimensionError, SobolRangeError};
 pub use fixed::Sobol;
-pub use policy::{DigitalShift, SobolScramble, Unscrambled};
+pub use policy::{DigitalShift, Owen, SobolScramble, Unscrambled};
 pub use range::{SobolDimensions, SobolRange};
 pub use runtime::RuntimeSobol;

@@ -15,7 +15,7 @@ use crate::sampling::SampleIndexError;
 ///
 /// let dimensions = SobolDimensions::new(3).unwrap();
 /// assert_eq!(dimensions.get(), 3);
-/// assert!(SobolDimensions::new(4).is_err());
+/// assert!(SobolDimensions::new(1_025).is_err());
 /// ```
 #[must_use]
 #[repr(transparent)]
@@ -23,11 +23,15 @@ use crate::sampling::SampleIndexError;
 pub struct SobolDimensions(usize);
 
 impl SobolDimensions {
+    /// Largest width covered by the bundled Joe–Kuo parameters.
+    pub const MAX: usize = MAX_DIMENSIONS;
+
     /// Validate a runtime dimension count.
     ///
     /// # Errors
     ///
-    /// Returns [`SobolDimensionError`] unless `dimensions` is in `1..=3`.
+    /// Returns [`SobolDimensionError`] unless `dimensions` is in `1..=1024`.
+    #[inline]
     pub const fn new(dimensions: usize) -> Result<Self, SobolDimensionError> {
         if dimensions == 0 || dimensions > MAX_DIMENSIONS {
             return Err(SobolDimensionError::new(dimensions, MAX_DIMENSIONS));
@@ -100,6 +104,7 @@ impl SobolRange {
         self.start == 0 && self.sample_count.get().is_power_of_two()
     }
 
+    #[inline]
     pub(super) fn point_index(self, index: usize) -> Result<u32, SampleIndexError> {
         let sample_count = self.sample_count_usize();
         if index >= sample_count {
@@ -111,6 +116,7 @@ impl SobolRange {
         Ok(self.start + offset)
     }
 
+    #[inline]
     pub(super) fn sample_count_usize(self) -> usize {
         design_index(self.sample_count.get())
     }

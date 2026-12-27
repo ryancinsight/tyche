@@ -15,8 +15,8 @@ pub use counter::{
     UserDomain,
 };
 pub use design::{
-    DigitalShift, LatinHypercube, RuntimeSampleError, RuntimeSobol, Sobol, SobolDimensionError,
-    SobolDimensions, SobolRange, SobolRangeError, SobolScramble, Unscrambled,
+    DigitalShift, LatinHypercube, Owen, RuntimeSampleError, RuntimeSobol, Sobol,
+    SobolDimensionError, SobolDimensions, SobolRange, SobolRangeError, SobolScramble, Unscrambled,
 };
 pub use distribution::StandardNormal;
 pub use distribution::{

@@ -37,7 +37,7 @@ pub use ensemble::{
 pub use sampling::{
     Bootstrap, BootstrapError, BootstrapEvaluationError, Categorical, CategoryCount, CategoryIndex,
     Counter, Design, DigitalShift, DiscreteImportance, DiscreteWeights, ImportanceError,
-    ImportanceSample, LatinHypercube, MovingBlockBootstrap, MovingBlockError, Permutation,
+    ImportanceSample, LatinHypercube, MovingBlockBootstrap, MovingBlockError, Owen, Permutation,
     PermutationError, RuntimeSampleError, RuntimeSobol, SampleIndexError, SampleScalar, Seed,
     Sobol, SobolDimensionError, SobolDimensions, SobolRange, SobolRangeError, SobolScramble,
     SplitMix64, StandardNormal, StratifiedBootstrap, StratifiedError, StreamAlgorithm,

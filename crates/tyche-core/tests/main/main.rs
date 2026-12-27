@@ -41,6 +41,7 @@ mod sampling_laws;
 mod shape_reference;
 mod sobol_checked_reference;
 mod sobol_design;
+mod sobol_extended;
 mod sobol_range;
 mod statistics_laws;
 mod statistics_reference;

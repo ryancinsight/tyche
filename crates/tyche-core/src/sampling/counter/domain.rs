@@ -147,13 +147,23 @@ impl StreamDomain for FloydSelection {
     const TAG: u64 = u64::from_le_bytes(*b"floydsel");
 }
 
-pub(super) const INTERNAL_TAGS: [u64; 12] = [
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in crate::sampling) struct SobolOwen;
+
+impl private::Sealed for SobolOwen {}
+
+impl StreamDomain for SobolOwen {
+    const TAG: u64 = u64::from_le_bytes(*b"sobolown");
+}
+
+pub(super) const INTERNAL_TAGS: [u64; 13] = [
     LatinHypercubeStride::TAG,
     LatinHypercubeOffset::TAG,
     LatinHypercubeJitter::TAG,
     StandardNormalRadius::TAG,
     StandardNormalAngle::TAG,
     SobolDigitalShift::TAG,
+    SobolOwen::TAG,
     CategoricalSelection::TAG,
     WeightedSelection::TAG,
     BootstrapIndex::TAG,

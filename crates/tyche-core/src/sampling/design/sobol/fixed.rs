@@ -16,7 +16,7 @@ impl<const PARAMETERS: usize, S: SobolScramble> Sobol<PARAMETERS, S> {
     ///
     /// # Errors
     ///
-    /// Returns [`SobolDimensionError`] unless `PARAMETERS` is in `1..=3`.
+    /// Returns [`SobolDimensionError`] unless `PARAMETERS` is in `1..=1024`.
     ///
     /// # Examples
     ///
@@ -54,13 +54,14 @@ impl<const PARAMETERS: usize, S: SobolScramble> Design<PARAMETERS> for Sobol<PAR
         self.range.sample_count_usize()
     }
 
+    #[inline]
     fn sample_unit_into(
         &self,
         index: usize,
         output: &mut [f64; PARAMETERS],
     ) -> Result<(), SampleIndexError> {
         let point_index = self.range.point_index(index)?;
-        kernel::sample(point_index, &self.scramble, output);
+        kernel::sample::<PARAMETERS, _>(point_index, &self.scramble, output);
         Ok(())
     }
 }

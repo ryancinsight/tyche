@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Extend fixed and runtime Sobol designs through dimension 1,024 with
+  Joe–Kuo D(6) data and add seeded nested `Owen<A>` scrambling (#264, #265).
+  Existing three-dimensional streams retain their original bits.
+
 - `sample_shape` now rescales opposite finite extremes when translation
   around the first observation overflows (#253).
 

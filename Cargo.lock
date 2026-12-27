@@ -278,7 +278,7 @@ checksum = "e0921b3876b3a1df8a1c9f912e7f94342458022c2e84288015893d83c4d62a79"
 [[package]]
 name = "consus-compression"
 version = "0.5.0"
-source = "git+https://github.com/ryancinsight/consus.git#4a8489c6f111bebb5ab8634ce003e401769abe07"
+source = "git+https://github.com/ryancinsight/consus.git?rev=4a8489c6f111bebb5ab8634ce003e401769abe07#4a8489c6f111bebb5ab8634ce003e401769abe07"
 dependencies = [
  "byteorder",
  "consus-core",
@@ -290,7 +290,7 @@ dependencies = [
 [[package]]
 name = "consus-core"
 version = "0.5.0"
-source = "git+https://github.com/ryancinsight/consus.git#4a8489c6f111bebb5ab8634ce003e401769abe07"
+source = "git+https://github.com/ryancinsight/consus.git?rev=4a8489c6f111bebb5ab8634ce003e401769abe07#4a8489c6f111bebb5ab8634ce003e401769abe07"
 dependencies = [
  "byteorder",
  "smallvec",
@@ -300,7 +300,7 @@ dependencies = [
 [[package]]
 name = "consus-io"
 version = "0.5.0"
-source = "git+https://github.com/ryancinsight/consus.git#4a8489c6f111bebb5ab8634ce003e401769abe07"
+source = "git+https://github.com/ryancinsight/consus.git?rev=4a8489c6f111bebb5ab8634ce003e401769abe07#4a8489c6f111bebb5ab8634ce003e401769abe07"
 dependencies = [
  "consus-core",
 ]
@@ -308,7 +308,7 @@ dependencies = [
 [[package]]
 name = "consus-zarr"
 version = "0.6.0"
-source = "git+https://github.com/ryancinsight/consus.git#4a8489c6f111bebb5ab8634ce003e401769abe07"
+source = "git+https://github.com/ryancinsight/consus.git?rev=4a8489c6f111bebb5ab8634ce003e401769abe07#4a8489c6f111bebb5ab8634ce003e401769abe07"
 dependencies = [
  "consus-compression",
  "consus-core",

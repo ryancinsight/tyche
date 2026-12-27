@@ -22,13 +22,14 @@ kernel evaluates
 This is the random-access form of the Bratley-Fox recurrence: consecutive
 Gray codes differ in exactly one bit, so the XOR changes by a single
 direction number just like the sequential recurrence. Direction parameters
-follow Joe and Kuo's notation and the first three dimensions of Algorithm
-659.
+come from [Joe and Kuo's D(6) table](https://github.com/joe-kuo/sobol_data),
+`new-joe-kuo-6.21201` through row 1,024. The first three coordinates are
+unchanged. See the [distribution notice](../../crates/tyche-core/LICENSE-JOE-KUO).
 
 ## Fixed designs
 
 `Sobol<PARAMETERS, S>` is an allocation-free, compile-time-dimensional
-design supporting `1..=3` dimensions (`SobolDimensions` enforces this and
+design supporting `1..=1024` dimensions (`SobolDimensions` enforces this and
 reports `SobolDimensionError` otherwise). It is constructed from a validated
 `SobolRange` — a contiguous `u32` sequence range — and a compile-time
 scramble policy. Ranges that would overflow `u32::MAX` are rejected with
@@ -53,8 +54,40 @@ Scrambling is a compile-time policy selected at the design boundary.
 deterministic base-two digital shift per dimension — an XOR by a fixed
 32-bit word derived from a study seed through the counter domain. XOR by a
 word is a bijection of dyadic cells at every representable resolution, so it
-preserves the point count per cell while moving coordinates reproducibly.
-This is a digital shift, not an Owen nested scramble.
+preserves uniform occupancy when it holds.
+
+`Owen<SplitMix64>` visits all 32 input digits from most to least significant.
+A binary tree node is the original prefix with a leading one. The domain
+`sobolown` uses index `(zero_based_axis << 32) | node`, draw zero, and
+the high counter bit for identity or swap. The sentinel distinguishes
+prefix lengths. Siblings see complementary digits and every prefix maps
+bijectively at its depth. Thus dyadic boxes of any fixed shape permute,
+preserving the net's t parameter. This is a seeded pseudorandom realization.
+See [Owen (1995)](https://doi.org/10.1007/978-1-4612-2552-2_19).
+
+Both shifts and nested scrambles admit randomized replicates. Draw a fresh
+independent seed per replicate and reuse it for every point in that replicate.
+For R independent estimates use their sample standard deviation divided by
+sqrt(R) for the standard error of their mean. Individual rows are dependent.
+The 32-bit grid can introduce discretization bias for continuous integrals.
+
+## Projection limits
+
+Place important variables early. Even with D(6), the worst centered
+discrepancy across the 523,776 coordinate pairs at N=4,096 is 0.00179233
+for axes 198 and 938 (one-based). The median is 2.33e-7. This worst pair
+improves to 2.71e-5 at N=16,384. A scramble preserves elementary-interval
+occupancies up to permutation, so it cannot guarantee good late-axis pairs.
+Use application-specific projection tests when selecting the point count.
+
+## Consumer boundaries
+
+Kwavers PINN geometry selects widths 1–3, start one and a digital shift.
+Changing any of these would change replay. Kwavers currently requests
+`tyche-core` 0.6.0, so adoption requires a separate registry update.
+Halton (#266) will need its own prime-base digits and rotation domain.
+A Cranley–Patterson rotation cannot in general remove high-base correlation.
+These base-two policies apply only to Sobol.
 
 ## Runtime dimensions
 
@@ -66,3 +99,21 @@ Because Tyche separates designs (`Design::sample_count` and
 `sample_unit_into`) from model evaluation, the same design feeds parameter
 spaces, ensemble summaries, and the Saltelli sensitivity estimators without
 moving model or storage policy into Tyche.
+
+Single points of width 1–3 use two 3 KiB tables for the low 16 Gray bits.
+Wide sampling uses a 128 KiB immutable bit-major table, up to 4 KiB of
+integer state per call and caller-owned output. Initialization visits the
+active Gray bits. Each additional row costs one direction update per
+coordinate plus the scramble. Owen uses 32 counter evaluations per scalar.
+
+## Reproduction
+
+Run in a checkout with SciPy 1.17 and NumPy. The optional all-pairs scan
+uses blocked matrix products and can take several minutes.
+
+```sh
+cargo test --locked --release -p tyche-core --test main sobol_extended -- --nocapture
+cargo run --locked --release -p tyche-core --example sobol_vectors > /tmp/sobol.bin
+python3 scripts/sobol_reference.py /tmp/sobol.bin --all-pairs
+cargo run --locked --release -p tyche-core --example sobol_profile -- --wide
+```
