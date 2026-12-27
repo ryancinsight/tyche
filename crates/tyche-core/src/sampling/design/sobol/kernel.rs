@@ -23,12 +23,24 @@ pub(super) fn sample<const PARAMETERS: usize, S: SobolScramble>(
     let [first, second, _, _] = gray_code.to_le_bytes();
     let low = &LOW[usize::from(first)];
     let next = &NEXT[usize::from(second)];
-    let mut numerators = [0; PARAMETERS];
-    for (dimension, numerator) in numerators.iter_mut().enumerate() {
-        *numerator = low[dimension] ^ next[dimension] ^ policy::shift(scramble, dimension);
+    let upper = gray_code & !0xffff;
+    let high = if upper == 0 {
+        [0; 3]
+    } else {
+        high_directions(upper)
+    };
+    for (dimension, coordinate) in output[..PARAMETERS].iter_mut().enumerate() {
+        let raw = low[dimension] ^ next[dimension] ^ high[dimension];
+        let word = raw ^ policy::shift(scramble, dimension);
+        *coordinate = f64::from(policy::finish(scramble, dimension, word)) * UNIT_SCALE;
     }
+}
 
-    let mut active_bits = gray_code & !0xffff;
+// Keep the full-period fallback shared across policies and widths. Short
+// prefixes need only two lookups, regardless of their Gray population.
+#[inline(never)]
+fn high_directions(mut active_bits: u32) -> [u32; 3] {
+    let mut numerators = [0; 3];
     while active_bits != 0 {
         let bit = usize::try_from(active_bits.trailing_zeros())
             .expect("invariant: a u32 bit position fits in usize");
@@ -38,7 +50,7 @@ pub(super) fn sample<const PARAMETERS: usize, S: SobolScramble>(
         active_bits &= active_bits - 1;
     }
 
-    emit(scramble, &numerators, output);
+    numerators
 }
 
 #[inline]

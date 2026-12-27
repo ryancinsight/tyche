@@ -83,7 +83,7 @@ impl<S: SobolScramble> RuntimeSobol<S> {
             });
         }
         let point = self.range.point_index(index)?;
-        match output.len() {
+        match width {
             1 => kernel::sample::<1, _>(point, &self.scramble, output),
             2 => kernel::sample::<2, _>(point, &self.scramble, output),
             3 => kernel::sample::<3, _>(point, &self.scramble, output),

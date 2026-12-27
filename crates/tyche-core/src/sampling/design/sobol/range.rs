@@ -31,6 +31,7 @@ impl SobolDimensions {
     /// # Errors
     ///
     /// Returns [`SobolDimensionError`] unless `dimensions` is in `1..=1024`.
+    #[inline]
     pub const fn new(dimensions: usize) -> Result<Self, SobolDimensionError> {
         if dimensions == 0 || dimensions > MAX_DIMENSIONS {
             return Err(SobolDimensionError::new(dimensions, MAX_DIMENSIONS));
