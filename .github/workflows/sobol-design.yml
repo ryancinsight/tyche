@@ -1,0 +1,65 @@
+name: Sobol design qualification
+
+on:
+  push:
+    branches: [codex/sobol-264-265]
+  pull_request:
+    paths:
+      - crates/tyche-core/src/sampling/design/sobol/**
+      - crates/tyche-core/src/sampling/counter/**
+      - crates/tyche-core/tests/main/sobol_extended.rs
+      - crates/tyche-core/examples/sobol_*.rs
+      - scripts/sobol_reference.py
+      - .github/workflows/sobol-design.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  digital-net:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@a5f673d0ba8626c3977bb416a1612774bc82181b
+        with:
+          components: clippy, rustfmt
+      - name: Native replay, allocation and analytic regressions
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD
+          rustc -Vv
+          lscpu
+          cargo check --locked -p tyche-core --no-default-features
+          cargo test --release --locked -p tyche-core --test main sobol_extended:: -- --nocapture
+          cargo test --locked -p tyche-core --lib retry_key_lattice
+      - name: Compare all coordinates and worst projections against SciPy
+        run: |
+          set -euo pipefail
+          python3 -m pip install scipy==1.17.0
+          cargo run --quiet --locked --release -p tyche-core --example sobol_vectors > "$RUNNER_TEMP/rows"
+          python3 scripts/sobol_reference.py "$RUNNER_TEMP/rows"
+      - name: Compare width three on the same runner and profile wider designs
+        run: |
+          set -euo pipefail
+          previous="$RUNNER_TEMP/baseline"
+          git worktree add --detach "$previous" 9b776699e796d6674be623b7c7dae9b84054a29f
+          example=crates/tyche-core/examples/sobol_profile.rs
+          sed -e 's/Shift, Owen, RuntimeSobol/Shift, RuntimeSobol/' -e '/if std::env::args()/,$d' "$example" > "$previous/$example"
+          echo '}' >> "$previous/$example"
+          (cd "$previous" && cargo build --locked --release -p tyche-core --example sobol_profile)
+          cargo build --locked --release -p tyche-core --example sobol_profile
+          exe=target/release/examples/sobol_profile
+          for build in "$previous" . . "$previous"; do
+            echo "$build"
+            "$build/$exe"
+          done
+          "$exe" --wide
+      - name: Lints
+        run: cargo clippy --locked -p tyche-core --all-targets --all-features -- -D warnings
+      - name: Format
+        if: always()
+        run: cargo fmt --all -- --check

@@ -127,8 +127,10 @@ replay contract. Native `f32` and `f64` unit conversion avoids hidden
 widen/narrow arithmetic. The Latin hypercube stores `O(PARAMETERS)`
 coefficients instead of an `O(SAMPLES × PARAMETERS)` matrix. Repeated core
 sampling and statistics allocate nothing. Fixed and runtime Sobol designs
-share one const-generic kernel; a row-major runtime fill validates and
-dispatches once without nested point storage. Public design failures remain
+support 1 through 1,024 Joe–Kuo coordinates with plain, digitally shifted
+or nested Owen output. A row-major fill validates the complete buffer once.
+Binary distributions using the direction data must include the
+[Joe–Kuo notice](crates/tyche-core/LICENSE-JOE-KUO). Public design failures remain
 typed across `Study` and the Moirai adapter; see [ADR 0002], [ADR 0003], and
 [ADR 0004].
 

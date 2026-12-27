@@ -4,6 +4,16 @@
 - Change class: minor, architectural
 - Date: 2026-07-21
 
+## December 2026 amendment for #264 and #265
+
+The original decision and measurements below describe the three-axis
+implementation. The [current design](../book/sobol.md) expands the width to
+1,024, retains small-width specialization, and adds nested permutations.
+The 128 KiB wide table uses the published D(6) data with the
+[required notice](../../crates/tyche-core/LICENSE-JOE-KUO). Wide row generation
+uses bounded integer state and one Gray toggle per row after the first.
+The consumer geometry and its range remain independent of this width limit.
+
 ## Context
 
 TYCHE-003 requires a low-discrepancy design that preserves Tyche's replay and
