@@ -36,6 +36,7 @@ fn profile<const D: usize, S: SobolScramble>(name: &str, policy: S, repeats: u32
             fixed
                 .sample_unit_into(black_box(index), black_box(&mut point))
                 .expect("fixed");
+            black_box(&point);
         },
         repeats,
     );
@@ -45,6 +46,7 @@ fn profile<const D: usize, S: SobolScramble>(name: &str, policy: S, repeats: u32
             runtime
                 .sample_unit_slice_into(black_box(index), black_box(&mut point))
                 .expect("runtime");
+            black_box(&point);
         },
         repeats,
     );
@@ -53,6 +55,7 @@ fn profile<const D: usize, S: SobolScramble>(name: &str, policy: S, repeats: u32
             runtime
                 .sample_unit_rows_into(black_box(&mut matrix))
                 .expect("rows");
+            black_box(&matrix);
         },
         (repeats / 4_096).max(1),
     ) / 4_096.0;
