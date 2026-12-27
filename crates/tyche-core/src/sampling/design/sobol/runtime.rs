@@ -4,9 +4,8 @@ use super::{RuntimeSampleError, SobolDimensions, SobolRange, SobolScramble, kern
 
 /// An allocation-free Sobol view for a runtime-selected dimension count.
 ///
-/// Runtime selection dispatches once per operation to one of the three
-/// const-generic kernels. Coordinate loops remain monomorphic and the caller
-/// owns the output slice.
+/// Runtime selection retains specialized kernels for widths one to three.
+/// Wider designs share a bounded slice kernel and caller-owned output.
 ///
 /// # Examples
 ///
@@ -79,7 +78,15 @@ impl<S: SobolScramble> RuntimeSobol<S> {
             1 => sample_dimension::<1, S>(self.range, &self.scramble, index, output)?,
             2 => sample_dimension::<2, S>(self.range, &self.scramble, index, output)?,
             3 => sample_dimension::<3, S>(self.range, &self.scramble, index, output)?,
-            _ => unreachable!("invariant: SobolDimensions permits only one through three"),
+            width => {
+                if output.len() != width {
+                    return Err(RuntimeSampleError::OutputLength {
+                        expected: width,
+                        actual: output.len(),
+                    });
+                }
+                kernel::wide(self.range.point_index(index)?, width, &self.scramble, output);
+            }
         }
         Ok(())
     }
@@ -117,7 +124,7 @@ impl<S: SobolScramble> RuntimeSobol<S> {
             1 => sample_rows::<1, S>(self.range, &self.scramble, output)?,
             2 => sample_rows::<2, S>(self.range, &self.scramble, output)?,
             3 => sample_rows::<3, S>(self.range, &self.scramble, output)?,
-            _ => unreachable!("invariant: SobolDimensions permits only one through three"),
+            width => kernel::wide(self.range.start(), width, &self.scramble, output),
         }
         Ok(())
     }

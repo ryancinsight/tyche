@@ -15,7 +15,7 @@ use crate::sampling::SampleIndexError;
 ///
 /// let dimensions = SobolDimensions::new(3).unwrap();
 /// assert_eq!(dimensions.get(), 3);
-/// assert!(SobolDimensions::new(4).is_err());
+/// assert!(SobolDimensions::new(1_025).is_err());
 /// ```
 #[must_use]
 #[repr(transparent)]
@@ -23,11 +23,14 @@ use crate::sampling::SampleIndexError;
 pub struct SobolDimensions(usize);
 
 impl SobolDimensions {
+    /// Largest width covered by the bundled Joe–Kuo parameters.
+    pub const MAX: usize = MAX_DIMENSIONS;
+
     /// Validate a runtime dimension count.
     ///
     /// # Errors
     ///
-    /// Returns [`SobolDimensionError`] unless `dimensions` is in `1..=3`.
+    /// Returns [`SobolDimensionError`] unless `dimensions` is in `1..=1024`.
     pub const fn new(dimensions: usize) -> Result<Self, SobolDimensionError> {
         if dimensions == 0 || dimensions > MAX_DIMENSIONS {
             return Err(SobolDimensionError::new(dimensions, MAX_DIMENSIONS));

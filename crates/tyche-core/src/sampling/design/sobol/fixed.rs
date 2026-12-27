@@ -16,7 +16,7 @@ impl<const PARAMETERS: usize, S: SobolScramble> Sobol<PARAMETERS, S> {
     ///
     /// # Errors
     ///
-    /// Returns [`SobolDimensionError`] unless `PARAMETERS` is in `1..=3`.
+    /// Returns [`SobolDimensionError`] unless `PARAMETERS` is in `1..=1024`.
     ///
     /// # Examples
     ///

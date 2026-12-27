@@ -110,13 +110,15 @@ fn assert_projection_stratification<S: SobolScramble>(design: &Sobol<3, S>, samp
 }
 
 #[test]
-fn runtime_dispatch_matches_fixed_kernels_for_every_supported_dimension() {
+fn runtime_dispatch_matches_fixed_kernels_for_small_and_wide_designs() {
     let sequence_range = range(1, 64);
     let shift = DigitalShift::<SplitMix64>::new(Seed::new(0x534F_424F_4C5F_5254));
 
     compare_runtime::<1>(sequence_range, shift);
     compare_runtime::<2>(sequence_range, shift);
     compare_runtime::<3>(sequence_range, shift);
+    compare_runtime::<4>(sequence_range, shift);
+    compare_runtime::<1_024>(sequence_range, shift);
 }
 
 #[test]
@@ -157,10 +159,11 @@ fn replay_is_order_independent_and_seed_sensitive() {
 fn validated_domains_report_exact_boundary_failures() {
     let zero = SobolDimensions::new(0).expect_err("zero dimensions are unsupported");
     assert_eq!(zero.requested(), 0);
-    assert_eq!(zero.maximum(), 3);
-    let four = SobolDimensions::new(4).expect_err("four dimensions are unsupported");
-    assert_eq!(four.requested(), 4);
-    assert_eq!(four.maximum(), 3);
+    assert_eq!(zero.maximum(), 1_024);
+    let excess = SobolDimensions::new(1_025).expect_err("table exhausted");
+    assert_eq!(excess.requested(), 1_025);
+    assert_eq!(excess.maximum(), 1_024);
+    assert!(Sobol::<1_025, _>::new(range(0, 1), Unscrambled).is_err());
 
     let overflow = SobolRange::new(u32::MAX, count(2)).expect_err("range must overflow");
     assert_eq!(overflow.start(), u32::MAX);
@@ -170,7 +173,7 @@ fn validated_domains_report_exact_boundary_failures() {
     let fixed_zero = Sobol::<0, Unscrambled>::new(range(0, 1), Unscrambled)
         .expect_err("zero dimensions are unsupported");
     assert_eq!(fixed_zero.requested(), 0);
-    assert_eq!(fixed_zero.maximum(), 3);
+    assert_eq!(fixed_zero.maximum(), 1_024);
 }
 
 #[test]
