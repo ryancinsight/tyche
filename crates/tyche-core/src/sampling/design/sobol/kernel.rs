@@ -12,12 +12,13 @@ const UNIT_SCALE: f64 = 1.0 / 4_294_967_296.0;
 pub(super) fn sample<const PARAMETERS: usize, S: SobolScramble>(
     point_index: u32,
     scramble: &S,
-    output: &mut [f64; PARAMETERS],
+    output: &mut [f64],
 ) {
     if PARAMETERS > SMALL.len() {
         wide(point_index, PARAMETERS, scramble, output);
         return;
     }
+    debug_assert_eq!(output.len(), PARAMETERS);
     let gray_code = point_index ^ (point_index >> 1);
     let [first, second, _, _] = gray_code.to_le_bytes();
     let low = &LOW[usize::from(first)];
@@ -49,6 +50,7 @@ fn emit<S: SobolScramble>(scramble: &S, state: &[u32], output: &mut [f64]) {
 
 // Start directly at any index. Only one direction changes per subsequent
 // row. The scratch is independent of the row count and never contains floats.
+#[inline(never)]
 pub(super) fn wide<S: SobolScramble>(start: u32, width: usize, scramble: &S, output: &mut [f64]) {
     if width <= 64 {
         fill(start, &mut [0; 64][..width], scramble, output);

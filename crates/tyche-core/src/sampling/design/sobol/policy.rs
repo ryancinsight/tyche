@@ -70,6 +70,7 @@ impl<A: StreamAlgorithm> DigitalShift<A> {
 }
 
 impl<A: StreamAlgorithm> private::Sealed for DigitalShift<A> {
+    #[inline]
     fn shift(&self, dimension: usize) -> u32 {
         let Ok(dimension) = u64::try_from(dimension) else {
             unreachable!("invariant: supported Sobol dimensions fit in u64");
@@ -84,6 +85,7 @@ impl<A: StreamAlgorithm> private::Sealed for DigitalShift<A> {
 
 impl<A: StreamAlgorithm> SobolScramble for DigitalShift<A> {}
 
+#[inline]
 pub(super) fn shift<S: SobolScramble>(policy: &S, dimension: usize) -> u32 {
     private::Sealed::shift(policy, dimension)
 }

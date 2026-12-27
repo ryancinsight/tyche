@@ -103,6 +103,7 @@ impl SobolRange {
         self.start == 0 && self.sample_count.get().is_power_of_two()
     }
 
+    #[inline]
     pub(super) fn point_index(self, index: usize) -> Result<u32, SampleIndexError> {
         let sample_count = self.sample_count_usize();
         if index >= sample_count {
@@ -114,6 +115,7 @@ impl SobolRange {
         Ok(self.start + offset)
     }
 
+    #[inline]
     pub(super) fn sample_count_usize(self) -> usize {
         design_index(self.sample_count.get())
     }

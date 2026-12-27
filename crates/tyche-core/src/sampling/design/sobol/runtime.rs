@@ -75,24 +75,19 @@ impl<S: SobolScramble> RuntimeSobol<S> {
         index: usize,
         output: &mut [f64],
     ) -> Result<(), RuntimeSampleError> {
-        match self.dimensions.get() {
-            1 => sample_dimension::<1, S>(self.range, &self.scramble, index, output)?,
-            2 => sample_dimension::<2, S>(self.range, &self.scramble, index, output)?,
-            3 => sample_dimension::<3, S>(self.range, &self.scramble, index, output)?,
-            width => {
-                if output.len() != width {
-                    return Err(RuntimeSampleError::OutputLength {
-                        expected: width,
-                        actual: output.len(),
-                    });
-                }
-                kernel::wide(
-                    self.range.point_index(index)?,
-                    width,
-                    &self.scramble,
-                    output,
-                );
-            }
+        let width = self.dimensions.get();
+        if output.len() != width {
+            return Err(RuntimeSampleError::OutputLength {
+                expected: width,
+                actual: output.len(),
+            });
+        }
+        let point = self.range.point_index(index)?;
+        match output.len() {
+            1 => kernel::sample::<1, _>(point, &self.scramble, output),
+            2 => kernel::sample::<2, _>(point, &self.scramble, output),
+            3 => kernel::sample::<3, _>(point, &self.scramble, output),
+            _ => kernel::wide(point, width, &self.scramble, output),
         }
         Ok(())
     }
@@ -135,23 +130,4 @@ impl<S: SobolScramble> RuntimeSobol<S> {
         }
         Ok(())
     }
-}
-
-#[inline]
-fn sample_dimension<const PARAMETERS: usize, S: SobolScramble>(
-    range: SobolRange,
-    scramble: &S,
-    index: usize,
-    output: &mut [f64],
-) -> Result<(), RuntimeSampleError> {
-    let actual = output.len();
-    let Ok(output) = <&mut [f64; PARAMETERS]>::try_from(output) else {
-        return Err(RuntimeSampleError::OutputLength {
-            expected: PARAMETERS,
-            actual,
-        });
-    };
-    let point_index = range.point_index(index)?;
-    kernel::sample(point_index, scramble, output);
-    Ok(())
 }
