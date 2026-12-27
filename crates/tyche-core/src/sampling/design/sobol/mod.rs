@@ -27,6 +27,6 @@ mod runtime;
 
 pub use error::{RuntimeSampleError, SobolDimensionError, SobolRangeError};
 pub use fixed::Sobol;
-pub use policy::{DigitalShift, SobolScramble, Unscrambled};
+pub use policy::{DigitalShift, Owen, SobolScramble, Unscrambled};
 pub use range::{SobolDimensions, SobolRange};
 pub use runtime::RuntimeSobol;

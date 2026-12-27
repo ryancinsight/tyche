@@ -8,6 +8,6 @@ pub(super) use indexing::{counter_coordinate, design_index, stratum_index};
 
 pub use latin_hypercube::LatinHypercube;
 pub use sobol::{
-    DigitalShift, RuntimeSampleError, RuntimeSobol, Sobol, SobolDimensionError, SobolDimensions,
-    SobolRange, SobolRangeError, SobolScramble, Unscrambled,
+    DigitalShift, Owen, RuntimeSampleError, RuntimeSobol, Sobol, SobolDimensionError,
+    SobolDimensions, SobolRange, SobolRangeError, SobolScramble, Unscrambled,
 };

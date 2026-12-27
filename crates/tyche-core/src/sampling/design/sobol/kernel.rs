@@ -33,8 +33,13 @@ pub(super) fn sample<const PARAMETERS: usize, S: SobolScramble>(
         active_bits &= active_bits - 1;
     }
 
-    for (coordinate, numerator) in output.iter_mut().zip(numerators) {
-        *coordinate = f64::from(numerator) * UNIT_SCALE;
+    emit(scramble, &numerators, output);
+}
+
+#[inline]
+fn emit<S: SobolScramble>(scramble: &S, state: &[u32], output: &mut [f64]) {
+    for (dimension, (coordinate, &word)) in output.iter_mut().zip(state).enumerate() {
+        *coordinate = f64::from(policy::finish(scramble, dimension, word)) * UNIT_SCALE;
     }
 }
 
@@ -70,9 +75,7 @@ fn fill<S: SobolScramble>(start: u32, state: &mut [u32], scramble: &S, output: &
         if index != start {
             toggle(state, index);
         }
-        for (coordinate, &word) in row.iter_mut().zip(state.iter()) {
-            *coordinate = f64::from(word) * UNIT_SCALE;
-        }
+        emit(scramble, state, row);
         // A validated range can wrap only after the final row.
         index = index.wrapping_add(1);
     }

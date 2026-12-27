@@ -230,7 +230,8 @@ mod tests {
                 }
             }
         }
-        assert_eq!(offsets.len(), 1 + 11 + 10 + 9 + 8 + 7);
+        let pairs = sources.len() * (2 * INTERNAL_TAGS.len() - sources.len() - 1) / 2;
+        assert_eq!(offsets.len(), 1 + pairs);
         check_box(&second, &offsets, 1 << 25, inverse);
 
         for attempt in 1_u64..=64 {
