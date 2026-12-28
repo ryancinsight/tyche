@@ -1,0 +1,60 @@
+name: Hermes sampling qualification
+on:
+  pull_request:
+    paths:
+      - crates/tyche/src/hermes.rs
+      - crates/tyche/tests/hermes.rs
+      - crates/tyche/examples/hermes_sampling.rs
+      - crates/tyche/Cargo.toml
+      - crates/tyche-core/src/sampling/**
+      - scripts/qualify_hermes.py
+      - scripts/qualify_bulk.py
+      - crates/tyche-core/examples/bulk_reference.rs
+      - .github/workflows/hermes-sampling.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  replay:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        trial: [1]
+        include:
+          - os: windows-latest
+            trial: 2
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@a5f673d0ba8626c3977bb416a1612774bc82181b
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6
+        with:
+          shared-key: hermes-sampling
+      - run: rustc -Vv
+      - run: cargo check --locked -p tyche-uncertainty --no-default-features --features hermes --lib
+      - run: cargo test --release --locked -p tyche-uncertainty --no-default-features --features std,hermes --test hermes
+      - run: cargo build --release --locked -p tyche-uncertainty --no-default-features --features std,hermes --example hermes_sampling
+      - name: Repeat the original 14-case Windows benchmark on the same runner
+        if: runner.os == 'Windows'
+        run: |
+          cargo build --release --locked -p tyche-core --example bulk_reference
+          python scripts/qualify_bulk.py
+      - name: Replay and balanced timings
+        if: runner.os == 'Windows'
+        run: python scripts/qualify_hermes.py target/release/examples/hermes_sampling.exe
+      - name: Replay and balanced timings
+        if: runner.os == 'macOS'
+        run: python3 scripts/qualify_hermes.py target/release/examples/hermes_sampling
+      - name: Replay, balanced timings and independent distributions
+        if: runner.os == 'Linux'
+        run: |
+          python3 -m venv "$RUNNER_TEMP/hermes-env"
+          source "$RUNNER_TEMP/hermes-env/bin/activate"
+          python -m pip install --only-binary=:all: numpy==2.3.5 scipy==1.17.0
+          python scripts/qualify_hermes.py target/release/examples/hermes_sampling --scipy
