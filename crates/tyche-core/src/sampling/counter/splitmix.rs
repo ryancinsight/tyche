@@ -118,7 +118,7 @@ impl<D: StreamDomain, A: StreamAlgorithm> Counter<D, A> {
         Self::retry_word(seed, index, draw, 0)
     }
 
-    pub(super) fn retry_word(seed: Seed, index: u64, draw: u64, attempt: u64) -> u64 {
+    pub(in crate::sampling) fn retry_word(seed: Seed, index: u64, draw: u64, attempt: u64) -> u64 {
         <A as private::Generate>::word::<D>(seed, index, draw, attempt)
     }
 
@@ -144,8 +144,8 @@ mod tests {
     use alloc::vec::Vec;
 
     use super::super::domain::{
-        BootstrapIndex, CategoricalSelection, FloydSelection, INTERNAL_TAGS, PermutationSwap,
-        SelectionScan,
+        BetaDraw, BootstrapIndex, CategoricalSelection, ChiDraw, ExpZig, FloydSelection, GammaDraw,
+        INTERNAL_TAGS, NormalZig, PermutationSwap, SelectionScan, StudentDraw,
     };
     use super::*;
 
@@ -221,6 +221,12 @@ mod tests {
             PermutationSwap::TAG,
             SelectionScan::TAG,
             FloydSelection::TAG,
+            NormalZig::TAG,
+            ExpZig::TAG,
+            GammaDraw::TAG,
+            BetaDraw::TAG,
+            StudentDraw::TAG,
+            ChiDraw::TAG,
         ];
         let mut offsets = Vec::from([0_u64]);
         for (position, &source) in sources.iter().enumerate() {
@@ -230,7 +236,10 @@ mod tests {
                 }
             }
         }
-        assert_eq!(offsets.len(), 1 + 11 + 10 + 9 + 8 + 7);
+        assert_eq!(
+            offsets.len(),
+            1 + sources.len() * (2 * INTERNAL_TAGS.len() - sources.len() - 1) / 2
+        );
         check_box(&second, &offsets, 1 << 25, inverse);
 
         for attempt in 1_u64..=64 {

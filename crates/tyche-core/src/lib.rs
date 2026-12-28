@@ -38,11 +38,11 @@ pub use sampling::{
     Bootstrap, BootstrapError, BootstrapEvaluationError, Categorical, CategoryCount, CategoryIndex,
     Counter, Design, DigitalShift, DiscreteImportance, DiscreteWeights, ImportanceError,
     ImportanceSample, LatinHypercube, MovingBlockBootstrap, MovingBlockError, Permutation,
-    PermutationError, RuntimeSampleError, RuntimeSobol, SampleIndexError, SampleScalar, Seed,
-    Sobol, SobolDimensionError, SobolDimensions, SobolRange, SobolRangeError, SobolScramble,
-    SplitMix64, StandardNormal, StratifiedBootstrap, StratifiedError, StreamAlgorithm,
-    StreamDomain, StreamVersion, Subsample, Unscrambled, UserDomain, WeightError,
-    WeightedCategorical,
+    PermutationError, RuntimeSampleError, RuntimeSobol, SampleIndexError, SampleScalar,
+    SampleStream, Seed, Sobol, SobolDimensionError, SobolDimensions, SobolRange, SobolRangeError,
+    SobolScramble, SplitMix64, StandardNormal, StratifiedBootstrap, StratifiedError,
+    StreamAlgorithm, StreamDomain, StreamExhausted, StreamVersion, Subsample, Unscrambled,
+    UserDomain, WeightError, WeightedCategorical,
 };
 pub use statistics::{
     CheckedMean, CheckedMoments, CorrelationKind, CorrelationScreening, Covariance,

@@ -20,6 +20,7 @@ static ALLOCATOR: CountingAllocator<System> = CountingAllocator::new(System);
 mod bagging;
 mod bca_reference;
 mod bootstrap;
+mod bulk_sampling;
 mod checked_mean_reference;
 mod checked_moments_reference;
 mod conformal_laws;

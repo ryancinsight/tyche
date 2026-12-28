@@ -50,7 +50,7 @@ instead. The package name is `tyche-uncertainty` and the import is `tyche`;
 the facade is not a registry release.
 
 ```toml
-tyche = { package = "tyche-uncertainty", git = "https://github.com/ryancinsight/tyche.git", rev = "7cf6cf9dfc047565678247abcf5c9780f4b56bba" }
+tyche = { package = "tyche-uncertainty", git = "https://github.com/ryancinsight/tyche.git", rev = "4e480ae8ddd0e01b07f1de3eecc78a49356d9773" }
 ```
 
 Select a reviewed revision for each integration and qualify the resolved
@@ -131,6 +131,58 @@ share one const-generic kernel; a row-major runtime fill validates and
 dispatches once without nested point storage. Public design failures remain
 typed across `Study` and the Moirai adapter; see [ADR 0002], [ADR 0003], and
 [ADR 0004].
+
+## Bulk distribution sampling
+
+Use the Git facade revision above or tyche-core 0.7.15 or later for this
+example. A lockfile selecting 0.7.14 predates these bulk methods.
+
+A stream fixes the seed and draw, then advances the sample coordinate.
+Keep the algorithm, precision, distribution parameters and first address
+alongside the seed when persisting a run.
+
+```rust
+use tyche::{Gamma, Seed, SplitMix64, StandardNormal, StreamExhausted};
+
+fn fill(out: &mut [f64]) -> Result<(), StreamExhausted> {
+    let seed = Seed::new(42);
+    type N = StandardNormal<f64, SplitMix64>;
+    // Use N::stream for the original Box–Muller at() sequence.
+    let mut fast = N::ziggurat_stream(seed, 0, 7);
+    for chunk in out.chunks_mut(257) {
+        fast.fill_slice(chunk)?;
+    }
+    let gamma = Gamma::new(2.5, 1.75).expect("valid shape and scale");
+    let mut other = [0.0; 13];
+    gamma.stream::<SplitMix64>(seed, 0, 7).fill_slice(&mut other)?;
+    Ok(())
+}
+```
+
+| Constructor | Value at each address |
+| --- | --- |
+| `StandardNormal::stream` | Original `at` |
+| `StandardNormal::pair_stream` | Original `pair_at`, one complete array per address |
+| `StandardNormal::ziggurat_stream`, `Exponential::ziggurat_stream` | Explicit `ziggurat_at` with separate domains |
+| `Uniform`, `Exponential`, `Gamma`, `Beta`, `ChiSquared`, `StudentT` via `stream::<A>` | `sample_at::<A>` on the validated law |
+| `Categorical`, `WeightedCategorical`, `DiscreteImportance` via `stream(seed, first)` | Original two-argument `at` |
+
+Each fill preflights the range. Empty fills always succeed. A nonempty
+fill crossing the final address returns `StreamExhausted` and changes
+neither destination nor cursor. Rejection consumes only the current
+address's retry coordinate. Both Ziggurat tables are shared read-only
+constants generated offline. The new continuous laws use binary64
+arithmetic and round to the output precision. Uniform inversion takes
+its input from the native unit grid. Rounding can produce endpoints or
+infinities for extreme parameters. Existing Box–Muller arithmetic and
+the version 2 counter schedule are unchanged.
+
+For release measurements and independent SciPy checks, run
+
+```sh
+cargo run --locked --release -p tyche-core --example bulk_reference
+cargo run --locked --release -p tyche-core --example bulk_reference -- samples | python3 scripts/check_bulk.py
+```
 
 ## Mathematical evidence
 

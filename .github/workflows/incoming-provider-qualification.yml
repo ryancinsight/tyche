@@ -107,7 +107,7 @@ jobs:
         run: |
           set -euo pipefail
           git rev-parse HEAD
-          grep -F 'git+https://github.com/ryancinsight/consus.git#4a8489c6f111bebb5ab8634ce003e401769abe07' Cargo.lock
+          grep -F 'git+https://github.com/ryancinsight/consus.git?rev=4a8489c6f111bebb5ab8634ce003e401769abe07#4a8489c6f111bebb5ab8634ce003e401769abe07' Cargo.lock
           cd provider
           test "$(git rev-parse HEAD)" = 4a8489c6f111bebb5ab8634ce003e401769abe07
           rustc -Vv

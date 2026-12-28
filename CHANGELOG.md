@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## tyche-core 0.7.15
+
+- Add allocation-free sample streams with checked ranges, including the
+  original Box–Muller scalar and pair sequences. Select Ziggurat explicitly
+  for faster Normal and Exponential draws. Add inverse Uniform and
+  Exponential, Marsaglia–Tsang Gamma, Beta, Student t and chi-square
+  sampling. Existing version 2 stream coordinates are unchanged (#269, #274).
+- Pin the private Git facade's Consus dependencies to the workspace lock
+  revision so new consumers resolve the same provider versions.
+
 - `sample_shape` now rescales opposite finite extremes when translation
   around the first observation overflows (#253).
 

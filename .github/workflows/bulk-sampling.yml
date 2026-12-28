@@ -1,0 +1,50 @@
+name: Bulk sampling qualification
+
+on:
+  pull_request:
+    paths:
+      - crates/tyche-core/src/sampling/counter/**
+      - crates/tyche-core/src/sampling/distribution/**
+      - crates/tyche-core/tests/main/bulk_sampling.rs
+      - crates/tyche-core/examples/bulk_reference.rs
+      - scripts/check_bulk.py
+      - scripts/qualify_bulk.py
+      - scripts/generate_ziggurat.py
+      - .github/workflows/bulk-sampling.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  replay:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@a5f673d0ba8626c3977bb416a1612774bc82181b
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6
+        with:
+          shared-key: bulk-sampling
+      - run: rustc -Vv
+      - run: cargo test --release --locked -p tyche-core --test main 'bulk_sampling::'
+      - run: cargo test --release --locked -p tyche-core --no-default-features --test main 'bulk_sampling::'
+      - run: cargo build --release --locked -p tyche-core --example bulk_reference
+      - name: Replay, allocations and release timings
+        if: runner.os != 'Linux'
+        run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} scripts/qualify_bulk.py
+      - name: Replay, allocations, release timings and independent distribution checks
+        if: runner.os == 'Linux'
+        run: |
+          python3 -m venv "$RUNNER_TEMP/bulk-env"
+          source "$RUNNER_TEMP/bulk-env/bin/activate"
+          python -m pip install --only-binary=:all: numpy==2.3.5 scipy==1.17.0 mpmath==1.3.0
+          python scripts/generate_ziggurat.py
+          git diff --exit-code -- crates/tyche-core/src/sampling/distribution/edges.rs
+          python scripts/qualify_bulk.py --scipy

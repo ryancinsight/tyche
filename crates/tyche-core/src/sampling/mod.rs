@@ -18,11 +18,11 @@ pub use design::{
     DigitalShift, LatinHypercube, RuntimeSampleError, RuntimeSobol, Sobol, SobolDimensionError,
     SobolDimensions, SobolRange, SobolRangeError, SobolScramble, Unscrambled,
 };
-pub use distribution::StandardNormal;
 pub use distribution::{
     Categorical, CategoryCount, CategoryIndex, DiscreteImportance, DiscreteWeights,
     ImportanceError, ImportanceSample, WeightError, WeightedCategorical,
 };
+pub use distribution::{SampleStream, StandardNormal, StreamExhausted};
 pub use moving_block::{MovingBlockBootstrap, MovingBlockError};
 pub use permutation::{Permutation, PermutationError, Subsample};
 pub use resampling::{Bootstrap, BootstrapError, BootstrapEvaluationError};
