@@ -33,8 +33,8 @@ jobs:
         with:
           shared-key: bulk-sampling
       - run: rustc -Vv
-      - run: cargo test --release --locked -p tyche-core --test main bulk_sampling::
-      - run: cargo test --release --locked -p tyche-core --no-default-features --test main bulk_sampling::
+      - run: cargo test --release --locked -p tyche-core --test main 'bulk_sampling::'
+      - run: cargo test --release --locked -p tyche-core --no-default-features --test main 'bulk_sampling::'
       - run: cargo build --release --locked -p tyche-core --example bulk_reference
       - name: Replay, allocations and release timings
         if: runner.os != 'Linux'
