@@ -147,7 +147,26 @@ impl StreamDomain for FloydSelection {
     const TAG: u64 = u64::from_le_bytes(*b"floydsel");
 }
 
-pub(super) const INTERNAL_TAGS: [u64; 12] = [
+// Each sampler owns its complete retry sequence at an address.
+macro_rules! sampler_domain {
+    ($name:ident, $tag:literal) => {
+        pub(in crate::sampling) struct $name;
+        impl private::Sealed for $name {}
+        impl StreamDomain for $name {
+            const TAG: u64 = u64::from_le_bytes(*$tag);
+        }
+    };
+}
+sampler_domain!(NormalZig, b"zigN-v01");
+sampler_domain!(ExpZig, b"zigE-v02");
+sampler_domain!(ExpInverse, b"invEXP03");
+sampler_domain!(UniformInverse, b"invUNI04");
+sampler_domain!(GammaDraw, b"gammaS05");
+sampler_domain!(BetaDraw, b"betaSm06");
+sampler_domain!(StudentDraw, b"studnt07");
+sampler_domain!(ChiDraw, b"chisqr08");
+
+pub(super) const INTERNAL_TAGS: [u64; 20] = [
     LatinHypercubeStride::TAG,
     LatinHypercubeOffset::TAG,
     LatinHypercubeJitter::TAG,
@@ -160,6 +179,14 @@ pub(super) const INTERNAL_TAGS: [u64; 12] = [
     PermutationSwap::TAG,
     SelectionScan::TAG,
     FloydSelection::TAG,
+    NormalZig::TAG,
+    ExpZig::TAG,
+    ExpInverse::TAG,
+    UniformInverse::TAG,
+    GammaDraw::TAG,
+    BetaDraw::TAG,
+    StudentDraw::TAG,
+    ChiDraw::TAG,
 ];
 
 const _: () = {

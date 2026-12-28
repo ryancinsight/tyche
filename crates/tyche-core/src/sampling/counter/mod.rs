@@ -13,7 +13,8 @@ pub use splitmix::{Counter, SplitMix64, StreamAlgorithm, StreamVersion};
 
 pub(in crate::sampling) use bounded::bounded_index;
 pub(in crate::sampling) use domain::{
-    BootstrapIndex, CategoricalSelection, FloydSelection, LatinHypercubeJitter,
-    LatinHypercubeOffset, LatinHypercubeStride, PermutationSwap, SelectionScan, SobolDigitalShift,
-    StandardNormalAngle, StandardNormalRadius, WeightedSelection,
+    BetaDraw, BootstrapIndex, CategoricalSelection, ChiDraw, ExpInverse, ExpZig, FloydSelection,
+    GammaDraw, LatinHypercubeJitter, LatinHypercubeOffset, LatinHypercubeStride, NormalZig,
+    PermutationSwap, SelectionScan, SobolDigitalShift, StandardNormalAngle, StandardNormalRadius,
+    StudentDraw, UniformInverse, WeightedSelection,
 };

@@ -1,8 +1,11 @@
 //! Stateless probability-distribution samplers.
 
 mod bulk;
+mod continuous;
 mod discrete;
+mod edges;
 mod normal;
+mod ziggurat;
 
 pub use bulk::{SampleStream, StreamExhausted};
 pub use discrete::{
