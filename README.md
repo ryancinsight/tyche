@@ -50,7 +50,7 @@ instead. The package name is `tyche-uncertainty` and the import is `tyche`;
 the facade is not a registry release.
 
 ```toml
-tyche = { package = "tyche-uncertainty", git = "https://github.com/ryancinsight/tyche.git", rev = "7cf6cf9dfc047565678247abcf5c9780f4b56bba" }
+tyche = { package = "tyche-uncertainty", git = "https://github.com/ryancinsight/tyche.git", rev = "4e480ae8ddd0e01b07f1de3eecc78a49356d9773" }
 ```
 
 Select a reviewed revision for each integration and qualify the resolved
@@ -134,12 +134,15 @@ typed across `Study` and the Moirai adapter; see [ADR 0002], [ADR 0003], and
 
 ## Bulk distribution sampling
 
+Use the Git facade revision above for this example. The published
+0.7.14 core predates these bulk methods.
+
 A stream fixes the seed and draw, then advances the sample coordinate.
 Keep the algorithm, precision, distribution parameters and first address
 alongside the seed when persisting a run.
 
 ```rust
-use tyche_core::{Gamma, Seed, SplitMix64, StandardNormal, StreamExhausted};
+use tyche::{Gamma, Seed, SplitMix64, StandardNormal, StreamExhausted};
 
 fn fill(out: &mut [f64]) -> Result<(), StreamExhausted> {
     let seed = Seed::new(42);

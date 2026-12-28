@@ -39,7 +39,11 @@ jobs:
                   f'[package]\nname = "{name}"\nversion = "0.0.0"\nedition = "2024"\n\n'
                   f'[workspace]\n\n[dependencies]\n{dep}\n'
               )
-              (root / "src/main.rs").write_text("fn main() {\n" + example + "}\n")
+              program = "fn main() {\n" + example
+              if name == "git_facade":
+                  bulk = readme.split("## Bulk distribution sampling\n", 1)[1].split("```rust\n", 1)[1].split("```", 1)[0]
+                  program += "{\n" + bulk + 'fill(&mut [0.0; 513]).expect("bulk range");\n}\n'
+              (root / "src/main.rs").write_text(program + "}\n")
           PY
           for name in registry_core git_facade; do
             (
