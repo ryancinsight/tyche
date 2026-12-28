@@ -56,3 +56,31 @@ impl<T: SampleScalar, A: StreamAlgorithm> StandardNormal<T, A> {
         ]
     }
 }
+
+impl<T: SampleScalar, A: StreamAlgorithm> StandardNormal<T, A> {
+    /// Stream exactly [`Self::at`] at consecutive sample addresses and fixed draw.
+    ///
+    /// ```
+    /// use tyche_core::{Seed, SplitMix64, StandardNormal};
+    /// type N = StandardNormal<f64, SplitMix64>;
+    /// let seed = Seed::new(7);
+    /// let mut stream = N::stream(seed, 9, 3);
+    /// let mut out = [0.0; 5];
+    /// stream.fill_slice(&mut out[..1])?;
+    /// stream.fill_slice(&mut out[1..])?;
+    /// assert_eq!(out[4].to_bits(), N::at(seed, 13, 3).to_bits());
+    /// # Ok::<(), tyche_core::StreamExhausted>(())
+    /// ```
+    pub fn stream(seed: Seed, first: u64, draw: u64) -> super::SampleStream<impl Fn(u64) -> T> {
+        super::SampleStream::new(first, move |i| Self::at(seed, i, draw))
+    }
+
+    /// Stream [`Self::pair_at`]. Each output element is one complete pair.
+    pub fn pair_stream(
+        seed: Seed,
+        first: u64,
+        draw: u64,
+    ) -> super::SampleStream<impl Fn(u64) -> [T; 2]> {
+        super::SampleStream::new(first, move |i| Self::pair_at(seed, i, draw))
+    }
+}
