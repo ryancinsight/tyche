@@ -42,7 +42,7 @@ Trusted Publishing (Atlas ADR 0068). The example selects a published compatible 
 from crates.io. The alias keeps the same import as the Git example below.
 
 ```toml
-tyche = { package = "tyche-core", version = "0.7.14" }
+tyche = { package = "tyche-core", version = "0.7.15" }
 ```
 
 Consumers requiring the private integration facade select its Git source
@@ -183,6 +183,31 @@ For release measurements and independent SciPy checks, run
 cargo run --locked --release -p tyche-core --example bulk_reference
 cargo run --locked --release -p tyche-core --example bulk_reference -- samples | python3 scripts/check_bulk.py
 ```
+
+### Optional SIMD sampling
+
+With `tyche-core` 0.7.16 or later, enable the `hermes` feature to select
+the shared Hermes kernels explicitly. Existing stream methods keep their
+original algorithms. The default build does not include Hermes.
+
+```toml
+tyche-core = { version = "0.7.16", features = ["hermes"] }
+```
+
+```rust
+use tyche_core::{HermesSampler, Seed, SplitMix64, StandardNormal};
+let mut pairs = [[0.0; 2]; 257];
+let seed = Seed::new(42);
+HermesSampler::<f64, SplitMix64>::fill_pairs(seed, 7, 11, &mut pairs).unwrap();
+assert_eq!(pairs[0][0].to_bits(), StandardNormal::<f64, SplitMix64>::at(seed, 7, 11).to_bits());
+```
+
+Each pair uses one address. Advance the first index by the number of
+pairs written to continue on another slice. Use `fill_normal` for one
+normal per address and `fill_exponential` for inverse sampling. Both
+precisions use caller storage and fixed-size scratch arrays. With
+`default-features = false`, Hermes uses compile-time target features
+and its scalar fallback. Keep `std` enabled for runtime detection.
 
 ## Mathematical evidence
 

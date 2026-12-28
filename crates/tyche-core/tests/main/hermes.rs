@@ -1,11 +1,6 @@
 //! Verify replay independently of block width and execution order.
-#![cfg(feature = "hermes")]
-use mnemosyne::counting::{AllocationDelta, CountingAllocator, measure};
-use std::alloc::System;
-use tyche::{Exponential, HermesSampler, Seed, SplitMix64, StandardNormal, StreamExhausted};
-
-#[global_allocator]
-static ALLOCATOR: CountingAllocator<System> = CountingAllocator::new(System);
+use mnemosyne::counting::{AllocationDelta, measure};
+use tyche_core::{Exponential, HermesSampler, Seed, SplitMix64, StandardNormal, StreamExhausted};
 
 macro_rules! verify {
     ($t:ty) => {{

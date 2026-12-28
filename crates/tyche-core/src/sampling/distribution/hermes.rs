@@ -1,18 +1,10 @@
 //! Shared, explicitly selected Hermes transforms over the v2 counter schedule.
 
+use crate::sampling::counter::{ExpInverse, StandardNormalAngle, StandardNormalRadius};
+use crate::{Counter, Exponential, Seed, StandardNormal, StreamAlgorithm, StreamExhausted};
 use core::marker::PhantomData;
 use eunomia::NumericElement;
 use hermes_simd::{Unaligned, dispatch_view};
-use tyche_core::{
-    Counter, Exponential, Seed, StandardNormal, StreamAlgorithm, StreamExhausted, UserDomain,
-};
-
-// Replay aliases for core's private standard-normal and exponential domains.
-// These are intentionally the SAME addresses, not new sources of randomness.
-// The integration tests compare against public per-address samplers by bits.
-type Radius = UserDomain<{ u64::from_le_bytes(*b"normradi") }>;
-type Angle = UserDomain<{ u64::from_le_bytes(*b"normangl") }>;
-type Inversion = UserDomain<{ u64::from_le_bytes(*b"invEXP03") }>;
 
 const BLOCK: usize = 128;
 
@@ -32,18 +24,18 @@ fn check(first: u64, len: usize) -> Result<(), StreamExhausted> {
 /// This preserves Box–Muller and exponential inversion, including rounding.
 /// The explicitly selected Ziggurat sequences remain independent.
 ///
-/// Enable `hermes` in the Git facade to use the shared logarithm and
+/// Enable `hermes` in `tyche-core` to use the shared logarithm and
 /// sine/cosine kernels. Scratch arrays hold at most 640 scalars for
 /// normals or 256 doubles for exponential inversion.
 ///
 /// ```
-/// use tyche::{HermesSampler, Seed, SplitMix64, StandardNormal};
+/// use tyche_core::{HermesSampler, Seed, SplitMix64, StandardNormal};
 /// let mut pairs = [[0.0; 2]; 257];
 /// let seed = Seed::new(42);
 /// HermesSampler::<f64, SplitMix64>::fill_pairs(seed, 7, 11, &mut pairs)?;
 /// assert_eq!(pairs[0][0].to_bits(),
 ///     StandardNormal::<f64, SplitMix64>::at(seed, 7, 11).to_bits());
-/// # Ok::<(), tyche::StreamExhausted>(())
+/// # Ok::<(), tyche_core::StreamExhausted>(())
 /// ```
 pub struct HermesSampler<T, A>(PhantomData<(T, A)>);
 
@@ -107,9 +99,10 @@ macro_rules! sampler {
                     }
                     for i in 0..n {
                         let index = start + i as u64;
-                        radii[i] = Counter::<Radius, A>::open_unit::<$t>(seed, index, draw);
+                        radii[i] =
+                            Counter::<StandardNormalRadius, A>::open_unit::<$t>(seed, index, draw);
                         angles[i] = core::$t::consts::TAU
-                            * Counter::<Angle, A>::unit::<$t>(seed, index, draw);
+                            * Counter::<StandardNormalAngle, A>::unit::<$t>(seed, index, draw);
                     }
                     dispatch_view::<$t, Unaligned>(&radii[..n])
                         .expect("unaligned scalar fallback")
@@ -154,7 +147,7 @@ macro_rules! sampler {
                         continue;
                     }
                     for (i, x) in uniform[..n].iter_mut().enumerate() {
-                        *x = Counter::<Inversion, A>::open_unit(seed, start + i as u64, draw);
+                        *x = Counter::<ExpInverse, A>::open_unit(seed, start + i as u64, draw);
                     }
                     dispatch_view::<f64, Unaligned>(&uniform[..n])
                         .expect("unaligned scalar fallback")

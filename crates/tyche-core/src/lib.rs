@@ -3,6 +3,8 @@
 //! Tyche owns study identity, parameter spaces, random-access experimental
 //! designs, ensemble summaries, sensitivity screening, and conformal
 //! calibration. Moirai owns execution and Consus owns persistence.
+//! The optional `hermes` feature enables replay-compatible SIMD transforms
+//! through `HermesSampler`. The default sampling algorithms stay unchanged.
 
 #![no_std]
 #![forbid(unsafe_code)]
@@ -34,6 +36,8 @@ pub use ensemble::{
     BaggedModel, Bagging, BaggingError, BaggingPredictionError, Ensemble, ResponseReducer,
     StudyModel, TrainableModel,
 };
+#[cfg(feature = "hermes")]
+pub use sampling::HermesSampler;
 pub use sampling::{
     Bootstrap, BootstrapError, BootstrapEvaluationError, Categorical, CategoryCount, CategoryIndex,
     Counter, Design, DigitalShift, DiscreteImportance, DiscreteWeights, ImportanceError,
