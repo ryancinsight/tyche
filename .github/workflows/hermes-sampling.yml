@@ -8,6 +8,8 @@ on:
       - crates/tyche/Cargo.toml
       - crates/tyche-core/src/sampling/**
       - scripts/qualify_hermes.py
+      - scripts/qualify_bulk.py
+      - crates/tyche-core/examples/bulk_reference.rs
       - .github/workflows/hermes-sampling.yml
   workflow_dispatch:
 
@@ -38,6 +40,11 @@ jobs:
       - run: cargo check --locked -p tyche-uncertainty --no-default-features --features hermes --lib
       - run: cargo test --release --locked -p tyche-uncertainty --no-default-features --features std,hermes --test hermes
       - run: cargo build --release --locked -p tyche-uncertainty --no-default-features --features std,hermes --example hermes_sampling
+      - name: Repeat the original 14-case Windows benchmark on the same runner
+        if: runner.os == 'Windows'
+        run: |
+          cargo build --release --locked -p tyche-core --example bulk_reference
+          python scripts/qualify_bulk.py
       - name: Replay and balanced timings
         if: runner.os == 'Windows'
         run: python scripts/qualify_hermes.py target/release/examples/hermes_sampling.exe

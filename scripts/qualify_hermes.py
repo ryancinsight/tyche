@@ -54,8 +54,10 @@ def timings(exe):
         boot = sorted(median(sum(rng.choices(cycles, k=8), [])) for _ in range(5000))
         print("ratio", name, "base_ns", median(x), "new_ns", median(y),
               "paired", median(ratios), "bootstrap95", boot[125], boot[4874])
-        # A consistent large regression merits investigation even on shared hosts.
-        assert boot[125] < 1.15, name
+        # Flag a sustained slowdown on the SIMD path. Keep the legacy
+        # comparison's existing 15% budget and print its full interval.
+        limit = 1.15 if name == "bulk/direct" else 1.0
+        assert boot[125] < limit, name
 
 
 if __name__ == "__main__":
