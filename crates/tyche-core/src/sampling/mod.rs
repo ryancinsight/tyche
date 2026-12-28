@@ -18,6 +18,8 @@ pub use design::{
     DigitalShift, LatinHypercube, RuntimeSampleError, RuntimeSobol, Sobol, SobolDimensionError,
     SobolDimensions, SobolRange, SobolRangeError, SobolScramble, Unscrambled,
 };
+#[cfg(feature = "hermes")]
+pub use distribution::HermesSampler;
 pub use distribution::{
     Categorical, CategoryCount, CategoryIndex, DiscreteImportance, DiscreteWeights,
     ImportanceError, ImportanceSample, WeightError, WeightedCategorical,

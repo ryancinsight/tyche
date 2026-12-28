@@ -7,6 +7,8 @@ on:
       - Cargo.toml
       - Cargo.lock
       - tests/consumer/release_reference.rs
+      - tests/consumer/hermes_reference.rs
+      - scripts/qualification/hermes_consumer.py
       - scripts/qualification/registry_receipt.py
       - scripts/qualification/test_registry_receipt.py
       - .github/workflows/rust-release.yml
@@ -54,7 +56,7 @@ jobs:
           git diff --exit-code -- Cargo.lock
           cargo package --locked -p tyche-core
           cargo publish --dry-run --locked -p tyche-core
-          archive="$PWD/target/package/tyche-core-0.7.15.crate"
+          archive="$PWD/target/package/tyche-core-0.7.16.crate"
           sha256sum "$archive"
           checkout="$PWD"
           scratch="$(mktemp -d)"
@@ -66,8 +68,10 @@ jobs:
           name = "tyche-release-probe"
           version = "0.0.0"
           edition = "2024"
+          [features]
+          simd = ["tyche-core/hermes", "tyche-core/std"]
           [dependencies]
-          tyche-core = { path = "../tyche-core-0.7.15", version = "=0.7.15", default-features = false }
+          tyche-core = { path = "../tyche-core-0.7.16", version = "=0.7.16", default-features = false }
           TOML
           cp "$checkout/tests/consumer/release_reference.rs" consumer/src/main.rs
           cd consumer
@@ -75,14 +79,18 @@ jobs:
           export CARGO_HOME="$scratch/cargo-home"
           export CARGO_TARGET_DIR="$scratch/consumer-target"
           mkdir -p "$CARGO_HOME"
+          mkdir -p examples
+          cp "$checkout/tests/consumer/hermes_reference.rs" examples/
           cargo generate-lockfile
           cargo check --locked
           cargo run --locked
           cargo tree --locked
+          python3 "$checkout/scripts/qualification/hermes_consumer.py"
           sha256sum Cargo.lock
           # Validate the declared MSRV against the identical external lock.
           rustup toolchain install 1.95.0 --profile minimal
           rustup run 1.95.0 rustc -Vv
           rustup run 1.95.0 cargo check --locked
           rustup run 1.95.0 cargo run --locked
+          rustup run 1.95.0 python3 "$checkout/scripts/qualification/hermes_consumer.py"
           sha256sum Cargo.lock

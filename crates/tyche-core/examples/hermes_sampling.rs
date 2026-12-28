@@ -7,7 +7,7 @@ use std::{
     io::{self, Write},
     time::Instant,
 };
-use tyche::{Exponential, HermesSampler, Seed, SplitMix64, StandardNormal};
+use tyche_core::{Exponential, HermesSampler, Seed, SplitMix64, StandardNormal};
 
 #[global_allocator]
 static ALLOCATOR: CountingAllocator<System> = CountingAllocator::new(System);

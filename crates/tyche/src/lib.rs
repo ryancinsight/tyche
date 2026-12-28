@@ -36,8 +36,3 @@ pub use tyche_consus::{
 };
 #[cfg(feature = "moirai")]
 pub use tyche_moirai::{DispatchError, MoiraiDispatch};
-
-#[cfg(feature = "hermes")]
-mod hermes;
-#[cfg(feature = "hermes")]
-pub use hermes::HermesSampler;

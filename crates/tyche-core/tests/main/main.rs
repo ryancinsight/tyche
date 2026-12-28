@@ -29,6 +29,8 @@ mod covariance_reference;
 mod discrete_sampling;
 mod distribution_fixtures;
 mod distribution_reference;
+#[cfg(feature = "hermes")]
+mod hermes;
 mod layout_allocation;
 mod monte_carlo_reference;
 mod morris_checked_reference;

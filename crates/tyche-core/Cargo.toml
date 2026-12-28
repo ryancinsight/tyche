@@ -1,6 +1,6 @@
 [package]
 name = "tyche-core"
-version = "0.7.15"
+version = "0.7.16"
 edition.workspace = true
 rust-version.workspace = true
 authors.workspace = true
@@ -14,6 +14,7 @@ publish = true
 
 [dependencies]
 eunomia.workspace = true
+hermes-simd = { version = "0.12.1", default-features = false, optional = true }
 
 [dev-dependencies]
 mnemosyne.workspace = true
@@ -34,7 +35,12 @@ harness = false
 
 [features]
 default = ["std"]
-std = ["eunomia/std"]
+std = ["eunomia/std", "hermes-simd?/std"]
+hermes = ["dep:hermes-simd"]
+
+[[example]]
+name = "hermes_sampling"
+required-features = ["hermes"]
 
 [lints]
 workspace = true

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## tyche-core 0.7.16
+
+- Enable `hermes` to use `HermesSampler` for allocation-free normal,
+  paired normal and exponential fills through the crates.io release of
+  Hermes 0.12.1. The Git facade forwards the same feature and type.
+  Both paths use Core's existing counter domains. Default dependencies,
+  scalar streams and Ziggurat selection remain unchanged.
+
 ## tyche-core 0.7.15
 
 - Add allocation-free sample streams with checked ranges, including the
