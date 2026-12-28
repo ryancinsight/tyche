@@ -134,8 +134,8 @@ typed across `Study` and the Moirai adapter; see [ADR 0002], [ADR 0003], and
 
 ## Bulk distribution sampling
 
-Use the Git facade revision above for this example. The published
-0.7.14 core predates these bulk methods.
+Use the Git facade revision above or tyche-core 0.7.15 or later for this
+example. A lockfile selecting 0.7.14 predates these bulk methods.
 
 A stream fixes the seed and draw, then advances the sample coordinate.
 Keep the algorithm, precision, distribution parameters and first address

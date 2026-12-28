@@ -8,6 +8,23 @@ use tyche_core::{
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     assert_eq!(SplitMix64::VERSION.get(), 2);
+    type Normal = tyche_core::StandardNormal<f64, SplitMix64>;
+    let seed = Seed::new(42);
+    let mut pairs = [[0.0; 2]; 5];
+    Normal::pair_stream(seed, 7, 11).fill_slice(&mut pairs)?;
+    let mut values = [0.0; 5];
+    let mut fast = Normal::ziggurat_stream(seed, 7, 11);
+    for chunk in values.chunks_mut(3) {
+        fast.fill_slice(chunk)?;
+    }
+    for (i, pair) in pairs.iter().enumerate() {
+        let index = 7 + i as u64;
+        assert_eq!(pair[0].to_bits(), Normal::at(seed, index, 11).to_bits());
+        assert_eq!(
+            values[i].to_bits(),
+            Normal::ziggurat_at(seed, index, 11).to_bits()
+        );
+    }
     let entropy = shannon_entropy(&[0.5, 0.25, 0.0, 0.25], 1.0);
     assert!((entropy - 1.5 * core::f64::consts::LN_2).abs() < 1e-12);
     let mut mean = CheckedMean::<f64>::new();
