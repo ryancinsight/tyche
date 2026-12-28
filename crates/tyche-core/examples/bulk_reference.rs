@@ -17,7 +17,7 @@ static ALLOCATOR: CountingAllocator<System> = CountingAllocator::new(System);
 
 type N = StandardNormal<f64, SplitMix64>;
 const SIZE: usize = 1_000_000;
-const CASES: [&str; 12] = [
+const CASES: [&str; 14] = [
     "box_single",
     "box_pair",
     "zig_normal",
@@ -30,6 +30,8 @@ const CASES: [&str; 12] = [
     "beta_small",
     "student",
     "chi",
+    "direct_single",
+    "direct_pair",
 ];
 
 fn fill(case: &str, seed: Seed, out: &mut [f64]) {
@@ -48,6 +50,16 @@ fn fill(case: &str, seed: Seed, out: &mut [f64]) {
         };
     }
     match case {
+        "direct_single" => {
+            for (index, x) in out.iter_mut().enumerate() {
+                *x = N::at(seed, index as u64, 0);
+            }
+        }
+        "direct_pair" => {
+            for (index, pair) in out.as_chunks_mut::<2>().0.iter_mut().enumerate() {
+                *pair = N::pair_at(seed, index as u64, 0);
+            }
+        }
         "box_single" => run!(N::stream(seed, 0, 0)),
         "box_pair" => N::pair_stream(seed, 0, 0)
             .fill_slice(out.as_chunks_mut::<2>().0)
@@ -70,13 +82,48 @@ fn fill(case: &str, seed: Seed, out: &mut [f64]) {
     }
 }
 
+// Include f32 at a nonzero draw and cross multiple odd chunk boundaries.
+fn single_precision(mut writer: impl Write) -> io::Result<()> {
+    type Single = StandardNormal<f32, SplitMix64>;
+    let seed = Seed::new(42);
+    let mut values = vec![0.0_f32; SIZE];
+    let mut pairs = Single::pair_stream(seed, 7, 11);
+    let ((), counts) = measure(|| {
+        for chunk in values.as_chunks_mut::<2>().0.chunks_mut(257) {
+            pairs.fill_slice(chunk).expect("valid pair range");
+        }
+    });
+    assert_eq!(counts, AllocationDelta::default());
+    for &value in &values {
+        writer.write_all(&value.to_le_bytes())?;
+    }
+    let mut fast = Single::ziggurat_stream(seed, 7, 11);
+    let ((), counts) = measure(|| {
+        for chunk in values.chunks_mut(257) {
+            fast.fill_slice(chunk).expect("valid range");
+        }
+    });
+    assert_eq!(counts, AllocationDelta::default());
+    for &value in &values {
+        writer.write_all(&value.to_le_bytes())?;
+    }
+    Ok(())
+}
+
 fn main() -> io::Result<()> {
-    let mut buf = vec![0.0; SIZE];
-    let samples = std::env::args().nth(1).as_deref() == Some("samples");
     let mut stdout = io::BufWriter::new(io::stdout().lock());
+    let mode = std::env::args().nth(1);
+    if mode.as_deref() == Some("samples32") {
+        return single_precision(stdout);
+    }
+    let mut buf = vec![0.0; SIZE];
+    let samples = mode.as_deref() == Some("samples");
     for run in 0..if samples { 1 } else { 18 } {
         for j in 0..CASES.len() {
             let case = CASES[(j + run) % CASES.len()];
+            if samples && case.starts_with("direct_") {
+                continue;
+            }
             let seed = black_box(Seed::new(42));
             let (elapsed, counts) = measure(|| {
                 let start = Instant::now();
