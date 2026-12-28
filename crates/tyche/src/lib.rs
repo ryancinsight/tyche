@@ -5,7 +5,7 @@
 //! Sobol designs, fixed and runtime dimension selection, and deterministic
 //! bootstrap resampling with caller-owned output.
 //!
-//! Two optional integrations sit behind features, both on by default:
+//! Two optional integrations are enabled by default:
 //!
 //! * `moirai` — [`MoiraiDispatch`] evaluates a study across the Moirai
 //!   runtime; the dispatch contract keeps sample order deterministic
@@ -13,7 +13,8 @@
 //! * `consus` — [`ConsusArchive`] and the [`ArtifactRead`]/[`ArtifactWrite`]
 //!   pair persist a study and its outputs through Consus storage.
 //!
-//! Disable default features for a `no_std` core with neither integration.
+//! The optional `hermes` feature adds dispatched sampling into caller storage.
+//! Disable default features for a `no_std` core without integrations.
 //!
 //! The repository README carries the prose introduction and worked examples;
 //! it is linked from the crate's registry page rather than inlined here, so
@@ -35,3 +36,8 @@ pub use tyche_consus::{
 };
 #[cfg(feature = "moirai")]
 pub use tyche_moirai::{DispatchError, MoiraiDispatch};
+
+#[cfg(feature = "hermes")]
+mod hermes;
+#[cfg(feature = "hermes")]
+pub use hermes::HermesSampler;

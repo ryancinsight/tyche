@@ -22,16 +22,20 @@ path = "src/lib.rs"
 
 [dependencies]
 tyche-core = { workspace = true }
+hermes-simd = { git = "https://github.com/ryancinsight/hermes.git", rev = "84d47ccde08420c4d78bb14767cacbf10513e96e", default-features = false, optional = true }
+eunomia = { workspace = true, optional = true }
 tyche-moirai = { workspace = true, optional = true }
 tyche-consus = { workspace = true, optional = true }
 
 [features]
 default = ["std", "moirai", "consus"]
-std = ["tyche-core/std"]
+std = ["tyche-core/std", "hermes-simd?/std"]
+hermes = ["dep:hermes-simd", "dep:eunomia"]
 moirai = ["std", "dep:tyche-moirai"]
 consus = ["std", "dep:tyche-consus"]
 
 [dev-dependencies]
+mnemosyne.workspace = true
 aequitas.workspace = true
 consus-zarr.workspace = true
 
@@ -45,3 +49,7 @@ required-features = ["consus"]
 
 [lints]
 workspace = true
+
+[[example]]
+name = "hermes_sampling"
+required-features = ["hermes"]
