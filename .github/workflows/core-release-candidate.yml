@@ -56,7 +56,7 @@ jobs:
           git diff --exit-code -- Cargo.lock
           cargo package --locked -p tyche-core
           cargo publish --dry-run --locked -p tyche-core
-          archive="$PWD/target/package/tyche-core-0.7.17.crate"
+          archive="$PWD/target/package/tyche-core-0.7.18.crate"
           sha256sum "$archive"
           checkout="$PWD"
           scratch="$(mktemp -d)"
@@ -71,7 +71,7 @@ jobs:
           [features]
           simd = ["tyche-core/hermes", "tyche-core/std"]
           [dependencies]
-          tyche-core = { path = "../tyche-core-0.7.17", version = "=0.7.17", default-features = false }
+          tyche-core = { path = "../tyche-core-0.7.18", version = "=0.7.18", default-features = false }
           TOML
           cp "$checkout/tests/consumer/release_reference.rs" consumer/src/main.rs
           cd consumer
