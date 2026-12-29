@@ -6,7 +6,7 @@ mod bootstrap_interval;
 mod conformal;
 mod error;
 mod interval;
-mod kalman;
+pub mod kalman;
 mod monte_carlo;
 mod propagation;
 

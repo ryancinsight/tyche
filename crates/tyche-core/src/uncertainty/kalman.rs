@@ -1,12 +1,12 @@
-//! Stack-allocated, `no_std` constant-velocity linear Gaussian Kalman filter.
+//! Constant velocity with independent, identically observed axes.
 //!
-//! Each coordinate axis carries an independent 2×2 position–velocity state
-//! `[p, v]` and symmetric covariance matrix `[[p_pp, p_pv], [p_vp, p_vv]]`,
-//! avoiding `generic_const_exprs` and heap allocation.
+//! One symmetric block represents I ⊗ P in axis-major order. Sharing a
+//! correction across tracks requires identical priors, time steps, variances
+//! and observation schedules. Never project a coupled prior onto this model.
 
+use crate::validate_covariance;
 use core::fmt;
 use eunomia::RealField;
-
 /// Errors returned when constructing or stepping [`ConstantVelocityKalman`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
@@ -17,6 +17,12 @@ pub enum KalmanError {
     NegativeDt,
     /// A variance or process-noise parameter is negative (or non-positive where required).
     InvalidVariance,
+    /// Non-positive or non-finite innovation variance.
+    Innovation,
+    /// Invalid dimension or non-positive-semidefinite covariance.
+    InvalidModel,
+    /// The combined predict and correct operation requires positive elapsed time.
+    InvalidStep,
 }
 
 impl fmt::Display for KalmanError {
@@ -24,6 +30,9 @@ impl fmt::Display for KalmanError {
         match self {
             Self::NonFinite => f.write_str("kalman filter input must be finite"),
             Self::NegativeDt => f.write_str("kalman prediction dt must be non-negative"),
+            Self::Innovation => f.write_str("invalid innovation variance"),
+            Self::InvalidStep => f.write_str("combined step requires a positive finite interval"),
+            Self::InvalidModel => f.write_str("invalid dimension or covariance"),
             Self::InvalidVariance => f.write_str("kalman variance parameter is out of range"),
         }
     }
@@ -63,17 +72,200 @@ impl<T: RealField> ConstantVelocityKalmanConfig<T> {
     }
 }
 
-/// Constant-velocity linear Kalman filter over `D` decoupled spatial axes.
-///
-/// Uses discrete white-noise-acceleration process noise `Q(dt)` during
-/// [`predict`](Self::predict) and the numerically stable Joseph-form
-/// covariance update during [`update_position`](Self::update_position).
+/// One independent track, with D positions and D velocities.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Motion<T, const D: usize> {
+    /// Position in each spatial dimension.
+    pub position: [T; D],
+    /// Velocity in each spatial dimension.
+    pub velocity: [T; D],
+}
+
+/// Per-axis covariance in position, velocity order.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct AxisCovariance<T>([[T; 2]; 2]);
+
+/// A scalar innovation solve reusable for synchronous independent tracks.
+#[derive(Debug, Clone, Copy)]
+pub struct Correction<T> {
+    dt: T,
+    gain: [T; 2],
+    retained: T,
+    posterior: AxisCovariance<T>,
+}
+
+/// A single-track filter. For a synchronized batch, prepare one
+/// [correction](AxisCovariance::step) and apply it to each [motion](Motion).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ConstantVelocityKalman<T: RealField, const D: usize> {
-    pos: [T; D],
-    vel: [T; D],
-    cov: [[[T; 2]; 2]; D],
+    /// Current mean.
+    motion: Motion<T, D>,
+    /// Same covariance for each of the D independent axes.
+    covariance: AxisCovariance<T>,
     q_accel: T,
+}
+
+fn variance<T: RealField>(value: T) -> Result<(), KalmanError> {
+    if value.is_finite() && value >= T::ZERO {
+        Ok(())
+    } else {
+        Err(KalmanError::InvalidVariance)
+    }
+}
+
+struct Prediction<T> {
+    half: T,
+    velocity_noise: T,
+    prior: [[T; 2]; 2],
+}
+
+fn check_transition<T: RealField>(dt: T, acceleration: T) -> Result<(), KalmanError> {
+    if !dt.is_finite() || dt <= T::ZERO {
+        return Err(KalmanError::InvalidStep);
+    }
+    variance(acceleration)
+}
+
+impl<T: RealField> AxisCovariance<T> {
+    fn predict_block(self, dt: T, acceleration: T) -> Result<Prediction<T>, KalmanError> {
+        let half = dt / (T::ONE + T::ONE);
+        // Γ = dt [dt/2, 1]ᵀ. Factor out dt² before forming ΓΓᵀ.
+        let velocity_noise = acceleration * dt * dt;
+        let cross = velocity_noise * half;
+        let [[pp, pv], [_, vv]] = self.0;
+        let position_velocity = pv + dt * vv;
+        let off = position_velocity + cross;
+        let prior = [
+            [pp + dt * pv + position_velocity * dt + cross * half, off],
+            [off, vv + velocity_noise],
+        ];
+        if !prior.as_flattened().iter().all(|v| v.is_finite()) {
+            return Err(KalmanError::NonFinite);
+        }
+        Ok(Prediction {
+            half,
+            velocity_noise,
+            prior,
+        })
+    }
+
+    /// Construct from an exactly symmetric positive semidefinite block.
+    ///
+    /// # Errors
+    /// Rejects invalid covariances using [Tyche's validator](validate_covariance).
+    pub fn new(rows: [[T; 2]; 2]) -> Result<Self, KalmanError> {
+        let _ = validate_covariance(&rows).map_err(|_| KalmanError::InvalidModel)?;
+        Ok(Self(rows))
+    }
+
+    /// Read the position and velocity covariance.
+    #[must_use]
+    pub fn rows(&self) -> &[[T; 2]; 2] {
+        &self.0
+    }
+
+    /// Prepare a prediction and a position correction. Both noise inputs
+    /// are **variances**. Acceleration is constant over each discrete step.
+    ///
+    /// # Errors
+    /// Rejects invalid time, variances, arithmetic or singular innovations.
+    pub fn step(
+        self,
+        dt: T,
+        acceleration: T,
+        observation: T,
+    ) -> Result<Correction<T>, KalmanError> {
+        check_transition(dt, acceleration)?;
+        self.prepare(dt, acceleration, observation)
+    }
+
+    /// Observe at the current epoch, without a time transition.
+    ///
+    /// # Errors
+    /// Rejects invalid variance, arithmetic or a singular innovation.
+    pub fn observe(self, observation: T) -> Result<Correction<T>, KalmanError> {
+        self.prepare(T::ZERO, T::ZERO, observation)
+    }
+
+    fn prepare(self, dt: T, acceleration: T, observation: T) -> Result<Correction<T>, KalmanError> {
+        variance(observation)?;
+        let Prediction {
+            half,
+            velocity_noise,
+            prior,
+        } = self.predict_block(dt, acceleration)?;
+        let innovation = prior[0][0] + observation;
+        if !innovation.is_finite() || innovation <= T::ZERO {
+            return Err(KalmanError::Innovation);
+        }
+        // Solve S Kᵀ = H P directly. R/S retains the small complement
+        // when the position gain rounds to one.
+        let position = prior[0][0] / innovation;
+        let velocity = prior[1][0] / innovation;
+        let retained = observation / innovation;
+        // Joseph form A P⁻ Aᵀ + K R Kᵀ, A = I - K H. Apply A to F
+        // and Γ separately to avoid subtracting large Q terms from P⁻.
+        // AF has rows [retained, retained*dt] and [-velocity, 1-velocity*dt].
+        let [[pos_var, cross], [_, vel_var]] = self.0;
+        let u = retained * dt;
+        let w = T::ONE - velocity * dt;
+        let first = retained * pos_var + u * cross;
+        let second = retained * cross + u * vel_var;
+        let projected_position = first * retained + second * u;
+        let projected_cross = second * w - first * velocity;
+        let projected_velocity =
+            (w * vel_var - velocity * cross) * w - (w * cross - velocity * pos_var) * velocity;
+        let x = retained * half;
+        let v = T::ONE - velocity * half;
+        let pp = projected_position + velocity_noise * x * x + observation * position * position;
+        let pv = projected_cross + velocity_noise * x * v + observation * position * velocity;
+        let vv = projected_velocity + velocity_noise * v * v + observation * velocity * velocity;
+        let posterior = Self::new([[pp, pv], [pv, vv]])?;
+        Ok(Correction {
+            dt,
+            gain: [position, velocity],
+            retained,
+            posterior,
+        })
+    }
+}
+
+impl<T: RealField> Correction<T> {
+    /// Covariance to commit after all tracks have succeeded.
+    #[must_use]
+    pub fn posterior(&self) -> AxisCovariance<T> {
+        self.posterior
+    }
+
+    /// Predict and correct one mean, without changing its prior.
+    ///
+    /// # Errors
+    /// Rejects zero dimensions or non-finite inputs or results.
+    pub fn apply<const D: usize>(
+        &self,
+        mut state: Motion<T, D>,
+        measurement: [T; D],
+    ) -> Result<Motion<T, D>, KalmanError> {
+        if D == 0 {
+            return Err(KalmanError::InvalidModel);
+        }
+        for (axis, value) in measurement.into_iter().enumerate() {
+            let prediction = state.position[axis] + self.dt * state.velocity[axis];
+            let residual = value - prediction;
+            let position = if self.gain[0] > self.retained {
+                value - self.retained * residual
+            } else {
+                prediction + self.gain[0] * residual
+            };
+            let velocity = state.velocity[axis] + self.gain[1] * residual;
+            if !position.is_finite() || !velocity.is_finite() {
+                return Err(KalmanError::NonFinite);
+            }
+            state.position[axis] = position;
+            state.velocity[axis] = velocity;
+        }
+        Ok(state)
+    }
 }
 
 impl<T: RealField, const D: usize> ConstantVelocityKalman<T, D> {
@@ -97,23 +289,26 @@ impl<T: RealField, const D: usize> ConstantVelocityKalman<T, D> {
         {
             return Err(KalmanError::NonFinite);
         }
-        let axis_cov = [[cfg.init_pos_var, T::ZERO], [T::ZERO, cfg.init_vel_var]];
+        if D == 0 {
+            return Err(KalmanError::InvalidModel);
+        }
         Ok(Self {
-            pos: init_pos,
-            vel: init_vel,
-            cov: [axis_cov; D],
+            motion: Motion {
+                position: init_pos,
+                velocity: init_vel,
+            },
+            covariance: AxisCovariance::new([
+                [cfg.init_pos_var, T::ZERO],
+                [T::ZERO, cfg.init_vel_var],
+            ])?,
             q_accel: cfg.q_accel,
         })
     }
 
-    /// Propagate state and covariance forward by `dt >= 0`.
-    ///
-    /// Applies `F = [[1, dt], [0, 1]]` and discrete white-noise acceleration
-    /// covariance `Q = q_accel * [[dt⁴/4, dt³/2], [dt³/2, dt²]]`.
+    /// Advance without measurement. Zero elapsed time leaves the filter unchanged.
     ///
     /// # Errors
-    /// Returns [`KalmanError::NonFinite`] if `dt` is non-finite or
-    /// [`KalmanError::NegativeDt`] if `dt < 0`.
+    /// Rejects negative or non-finite intervals and arithmetic failures.
     pub fn predict(&mut self, dt: T) -> Result<(), KalmanError> {
         if !dt.is_finite() {
             return Err(KalmanError::NonFinite);
@@ -121,104 +316,92 @@ impl<T: RealField, const D: usize> ConstantVelocityKalman<T, D> {
         if dt < T::ZERO {
             return Err(KalmanError::NegativeDt);
         }
-        let dt2 = dt * dt;
-        let dt3 = dt2 * dt;
-        let dt4 = dt2 * dt2;
-        let half = T::from_f64(0.5);
-        let quarter = T::from_f64(0.25);
-        let q_pos = self.q_accel * dt4 * quarter;
-        let q_cross = self.q_accel * dt3 * half;
-        let q_vel = self.q_accel * dt2;
-
-        for axis in 0..D {
-            self.pos[axis] += self.vel[axis] * dt;
-            let p00 = self.cov[axis][0][0];
-            let p01 = self.cov[axis][0][1];
-            let p10 = self.cov[axis][1][0];
-            let p11 = self.cov[axis][1][1];
-
-            let np00 = p00 + dt * (p01 + p10) + dt2 * p11 + q_pos;
-            let np01 = p01 + dt * p11 + q_cross;
-            let np10 = p10 + dt * p11 + q_cross;
-            let sym_off = half * (np01 + np10);
-            let np11 = p11 + q_vel;
-            self.cov[axis] = [[np00, sym_off], [sym_off, np11]];
+        if dt == T::ZERO {
+            return Ok(());
         }
+        let mut motion = self.motion;
+        for (p, v) in motion.position.iter_mut().zip(motion.velocity) {
+            *p += dt * v;
+            if !p.is_finite() {
+                return Err(KalmanError::NonFinite);
+            }
+        }
+        self.covariance =
+            AxisCovariance::new(self.covariance.predict_block(dt, self.q_accel)?.prior)?;
+        self.motion = motion;
         Ok(())
     }
 
-    /// Assimilate a position observation `z` with isotropic variance `r_var > 0`
-    /// using the Joseph-form covariance update.
+    /// Correct with a positive isotropic position variance.
     ///
     /// # Errors
-    /// Returns [`KalmanError::NonFinite`] if `r_var` or any element of `z` is
-    /// non-finite, or [`KalmanError::InvalidVariance`] if `r_var <= 0`.
+    /// Rejects non-finite or nonpositive variance, bad measurements or arithmetic failures.
     pub fn update_position(&mut self, z: [T; D], r_var: T) -> Result<(), KalmanError> {
-        if !r_var.is_finite() || z.iter().any(|v| !v.is_finite()) {
+        if !r_var.is_finite() {
             return Err(KalmanError::NonFinite);
         }
         if r_var <= T::ZERO {
             return Err(KalmanError::InvalidVariance);
         }
-        let half = T::from_f64(0.5);
-        for (axis, &obs) in z.iter().enumerate() {
-            let p00 = self.cov[axis][0][0];
-            let p01 = self.cov[axis][0][1];
-            let p11 = self.cov[axis][1][1];
-            let s = p00 + r_var;
-            let k0 = p00 / s;
-            let k1 = p01 / s;
-            let innov = obs - self.pos[axis];
-            self.pos[axis] += k0 * innov;
-            self.vel[axis] += k1 * innov;
+        self.commit(self.covariance.observe(r_var)?, z)
+    }
 
-            // Joseph form: (I - K H) P (I - K H)ᵀ + K R Kᵀ with H = [1, 0].
-            let a00 = T::ONE - k0;
-            let a10 = -k1;
-            // M = (I - K H) P
-            let m00 = a00 * p00;
-            let m01 = a00 * p01;
-            let m10 = a10 * p00 + p01;
-            let m11 = a10 * p01 + p11;
-            // M (I - K H)ᵀ + K r_var Kᵀ
-            let np00 = m00 * a00 + k0 * k0 * r_var;
-            let np01 = m00 * a10 + m01 + k0 * k1 * r_var;
-            let np10 = m10 * a00 + k1 * k0 * r_var;
-            let np11 = m10 * a10 + m11 + k1 * k1 * r_var;
-            let sym_off = half * (np01 + np10);
-            self.cov[axis] = [[np00.max(T::ZERO), sym_off], [sym_off, np11.max(T::ZERO)]];
-        }
+    /// Predict over a positive interval and correct atomically. An exact observation
+    /// (zero variance) is supported when the innovation is nonsingular.
+    ///
+    /// # Errors
+    /// Rejects invalid model inputs or arithmetic failures, leaving the prior intact.
+    pub fn step(&mut self, dt: T, measurement: [T; D], observation: T) -> Result<(), KalmanError> {
+        self.commit(
+            self.covariance.step(dt, self.q_accel, observation)?,
+            measurement,
+        )
+    }
+
+    fn commit(
+        &mut self,
+        correction: Correction<T>,
+        measurement: [T; D],
+    ) -> Result<(), KalmanError> {
+        self.motion = correction.apply(self.motion, measurement)?;
+        self.covariance = correction.posterior();
         Ok(())
+    }
+
+    /// Shared block for any axis of this isotropic filter.
+    #[must_use]
+    pub const fn covariance(&self) -> AxisCovariance<T> {
+        self.covariance
     }
 
     /// Borrow the current position estimate.
     #[must_use]
     pub const fn position(&self) -> &[T; D] {
-        &self.pos
+        &self.motion.position
     }
 
     /// Borrow the current velocity estimate.
     #[must_use]
     pub const fn velocity(&self) -> &[T; D] {
-        &self.vel
+        &self.motion.velocity
     }
 
     /// Per-axis marginal position variances.
     #[must_use]
     pub fn position_variance(&self) -> [T; D] {
-        core::array::from_fn(|axis| self.cov[axis][0][0])
+        [self.covariance.0[0][0]; D]
     }
 
     /// Per-axis marginal velocity variances.
     #[must_use]
     pub fn velocity_variance(&self) -> [T; D] {
-        core::array::from_fn(|axis| self.cov[axis][1][1])
+        [self.covariance.0[1][1]; D]
     }
 
     /// Return the 2×2 position–velocity covariance for `axis`.
     #[must_use]
     pub fn axis_covariance(&self, axis: usize) -> Option<[[T; 2]; 2]> {
-        self.cov.get(axis).copied()
+        (axis < D).then_some(self.covariance.0)
     }
 }
 
