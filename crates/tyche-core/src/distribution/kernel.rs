@@ -10,6 +10,9 @@
 //! amplified by a steep tail.
 
 use eunomia::FloatElement;
+use eunomia::eft;
+
+const TWO_64: f64 = 18_446_744_073_709_551_616.0;
 
 /// A double word `hi + lo` with `|lo| <= ulp(hi) / 2`.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -31,59 +34,28 @@ impl Dw {
     }
 }
 
-/// `a + b = s + e` exactly (Knuth); an infinite or NaN `s` comes back
-/// with a zero low word, so double-word arithmetic on an overflowed value
-/// keeps the infinity instead of turning it into NaN.
+/// `a + b = s + e` exactly via [`eunomia::eft::two_sum`]; an infinite or
+/// NaN `s` comes back with a zero low word, so double-word arithmetic on an
+/// overflowed value keeps the infinity instead of turning it into NaN.
 #[inline]
 pub(crate) fn two_sum(a: f64, b: f64) -> Dw {
-    let hi = a + b;
+    let (hi, lo) = eft::two_sum(a, b);
     if !hi.is_finite() {
         return Dw::exact(hi);
     }
-    let b_virtual = hi - a;
-    let lo = (a - (hi - b_virtual)) + (b - b_virtual);
     Dw { hi, lo }
 }
 
-/// Dekker's split of `a` into two 26-bit halves, for `|a| <= 2^995`.
-#[inline]
-fn split(a: f64) -> (f64, f64) {
-    const SPLITTER: f64 = 134_217_729.0; // 2^27 + 1
-    let t = SPLITTER * a;
-    let hi = t - (t - a);
-    (hi, a - hi)
-}
-
-/// `a b = p + e` exactly (Dekker) while the product and the factors are in
-/// range; huge factors are scaled by `2^-64` first. Without FMA, so the
-/// result is the same on every target.
+/// `a b = p + e` exactly via [`eunomia::eft::two_prod`]; an infinite or
+/// NaN `p` comes back with a zero low word.
 #[inline]
 pub(crate) fn two_prod(a: f64, b: f64) -> Dw {
-    const BIG: f64 = 3.940_200_619_639_448e299; // 2^995
-    let hi = a * b;
+    let (hi, lo) = eft::two_prod(a, b);
     if !hi.is_finite() {
-        return Dw { hi, lo: 0.0 };
+        return Dw::exact(hi);
     }
-    if a.abs() > BIG || b.abs() > BIG {
-        let (a, b, up) = if a.abs() > b.abs() {
-            (a * TWO_M64, b, TWO_64)
-        } else {
-            (a, b * TWO_M64, TWO_64)
-        };
-        let scaled = two_prod(a, b);
-        return Dw {
-            hi,
-            lo: scaled.lo * up,
-        };
-    }
-    let (ah, al) = split(a);
-    let (bh, bl) = split(b);
-    let lo = ((ah * bh - hi) + ah * bl + al * bh) + al * bl;
     Dw { hi, lo }
 }
-
-const TWO_64: f64 = 18_446_744_073_709_551_616.0;
-const TWO_M64: f64 = 1.0 / TWO_64;
 
 /// `(a.hi + a.lo) + b` as a double word.
 #[inline]
