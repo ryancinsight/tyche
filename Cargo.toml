@@ -25,9 +25,9 @@ tyche-moirai = { path = "crates/tyche-moirai", version = "0.5.0" }
 tyche-consus = { path = "crates/tyche-consus", version = "0.5.0" }
 eunomia = { version = "0.14.1", default-features = false }
 # Git consumers resolve these independently of this workspace's Cargo.lock.
-consus-compression = { version = "0.5.0", git = "https://github.com/ryancinsight/consus.git", rev = "4a8489c6f111bebb5ab8634ce003e401769abe07", default-features = false }
-consus-core = { version = "0.5.0", git = "https://github.com/ryancinsight/consus.git", rev = "4a8489c6f111bebb5ab8634ce003e401769abe07", default-features = false, features = ["alloc"] }
-consus-zarr = { version = "0.6.0", git = "https://github.com/ryancinsight/consus.git", rev = "4a8489c6f111bebb5ab8634ce003e401769abe07", default-features = false, features = ["std"] }
+consus-compression = { version = "0.6.2", git = "https://github.com/ryancinsight/consus.git", rev = "cc32b75d39264044874eb7de01fd60eaa22d73bb", default-features = false }
+consus-core = { version = "0.5.2", git = "https://github.com/ryancinsight/consus.git", rev = "cc32b75d39264044874eb7de01fd60eaa22d73bb", default-features = false, features = ["alloc"] }
+consus-zarr = { version = "0.8.0", git = "https://github.com/ryancinsight/consus.git", rev = "cc32b75d39264044874eb7de01fd60eaa22d73bb", default-features = false, features = ["std"] }
 moirai-core = "0.13.0"
 moirai-executor = "0.13.0"
 proptest = "1.12.0"
