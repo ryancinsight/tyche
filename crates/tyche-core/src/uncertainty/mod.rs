@@ -6,6 +6,7 @@ mod bootstrap_interval;
 mod conformal;
 mod error;
 mod interval;
+mod kalman;
 mod monte_carlo;
 mod propagation;
 
@@ -16,6 +17,7 @@ pub use bootstrap_interval::{
 pub use conformal::{ConformalCalibrator, ConformalQuantile};
 pub use error::ConformalError;
 pub use interval::PredictionInterval;
+pub use kalman::{ConstantVelocityKalman, ConstantVelocityKalmanConfig, KalmanError};
 pub use monte_carlo::{
     CorrelatedGaussian, FirstOrderComparison, MIN_ADAPTIVE_BATCHES, MonteCarloError,
     MonteCarloPolicy, MonteCarloReport, MonteCarloStop, propagate_monte_carlo,
