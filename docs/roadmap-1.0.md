@@ -15,10 +15,11 @@ in the same change as the release they describe.
   replay vectors, documentation and qualified optimizations.
 - A breaking change ships in a pre-1.0 minor (`0.x+1.0`), and every consumer is
   moved in the same train. Breaking changes are collected and shipped once,
-  in 0.8.0, so consumers migrate once.
+  in 0.9.0, so consumers migrate once (0.8.0 was spent on the Eunomia 0.14
+  dependency line, #284).
 - A correctness bug whose real fix needs a different signature is fixed in a
   patch with a new, correct API beside the old one; the old one is deprecated
-  in that patch and removed in 0.8.0.
+  by 0.8.7 and removed in 0.9.0.
 - Every minor is followed by at least one patch (consumer migration and
   qualification). No version is skipped silently and none is yanked: breakage
   is fixed forward.
@@ -72,9 +73,9 @@ and information estimators, but not the resampling intervals.
 | --- | --- | --- |
 | #224 | type-7 `linear_quantile` rounds the endpoint sum before the exact weight, losing or flipping near-zero results | patch |
 | #216 | `Covariance::pearson` returns `Unrepresentable` for exactly linear data rounding to 1 + 1 ulp; `CorrelationScreening` clamps the same quantity | patch |
-| #218 | `map_unit` / LHS can return the documented-exclusive upper bound (f32 often, f64 rarely) | patch if every frozen replay vector is unchanged, otherwise 0.8.0 |
-| #215 | Morris elementary effects ignore step direction (magnitude-only input) | patch: signed-step API added, magnitude API deprecated; removal in 0.8.0 |
-| #217 | `ConformalCalibrator` caps rank `k > n` at the largest score (under-covers); f32 rank rounding | patch: exact integer rank and an explicit unbounded result added, old method deprecated; removal in 0.8.0 |
+| #218 | `map_unit` / LHS can return the documented-exclusive upper bound (f32 often, f64 rarely) | patch if every frozen replay vector is unchanged, otherwise 0.9.0 |
+| #215 | Morris elementary effects ignore step direction (magnitude-only input) | patch: signed-step API added, magnitude API deprecated; removal in 0.9.0 |
+| #217 | `ConformalCalibrator` caps rank `k > n` at the largest score (under-covers); f32 rank rounding | patch: exact integer rank and an explicit unbounded result added, old method deprecated; removal in 0.9.0 |
 | #231 | hard-information throughput for the RITK consumer | 0.7.3 and 0.7.4 shipped the specialization; needs the consumer re-measurement to close |
 
 ### Owner-held items
@@ -94,7 +95,7 @@ and information estimators, but not the resampling intervals.
   one implementation; `linear_quantile` and the type-suffixed
   `linear_quantile_f64` on `SortedSample` and `SelectionSample` are one-line
   forwarders kept for 0.7.0 compatibility. 0.7.5 deprecates
-  `linear_quantile_f64` in favour of `linear_quantile_with`; 0.8.0 removes it.
+  `linear_quantile_f64` in favour of `linear_quantile_with`; 0.9.0 removes it.
 - The compensated (Kahan) step is written twice: generic `add_compensated`
   (`statistics/shape.rs`) and binary64-only `compensated_add`
   (`statistics/information.rs`). 0.7.5 makes the second call the first; the
@@ -124,16 +125,16 @@ and information estimators, but not the resampling intervals.
 ## Adapter and facade versions
 
 `tyche-moirai`, `tyche-consus` and `tyche-uncertainty` keep their own line
-(workspace 0.5.0) until 0.8.3:
+(workspace 0.5.0) until 0.9.3:
 
 - A provider move inside a 0.7.x core patch that changes an adapter's normal
   dependency line (for example #236's Moirai move) bumps that adapter, and the
   facade, to 0.6.0 in the same release. The adapters are `publish = false`
-  until 0.8.3, so nothing reaches crates.io.
-- 0.8.0 bumps them again only if it moves a dependency line again or breaks
+  until 0.9.3, so nothing reaches crates.io.
+- 0.9.0 bumps them again only if it moves a dependency line again or breaks
   their API.
-- 0.8.3 aligns all four packages on the core's line and publishes the adapters
-  and facade. On crates.io they jump from 0.2.0 to 0.8.3; the CHANGELOG lists
+- 0.9.3 aligns all four packages on the core's line and publishes the adapters
+  and facade. On crates.io they jump from 0.2.0 to 0.9.3; the CHANGELOG lists
   the unpublished lines from 0.3 through the last one so the gap is explicit.
 
 ## Release train
@@ -156,18 +157,33 @@ bumps the version. Exit checks are the named tests and examples in
 | 0.7.12 | Shipped (#251). Joint Monte Carlo propagation: correlated Gaussian through a caller-supplied factor, batch Monte Carlo standard errors (JCGM 101 §7.9), fixed or adaptive stopping with its reason, first-order comparison scored in standard errors; `Covariance` updates up to 2.9× faster. | `monte_carlo_reference::nonlinear_normal_square_moments` + `monte_carlo_reference` example (M-nonlinear) |
 | 0.7.13 | Shipped (#255). Fractional-mass Shannon entropy `statistics::information::shannon_entropy` for RITK #1699, compensated, no scratch allocation. | `information` unit tests; archive and registry consumer qualification |
 | 0.7.14 | Shipped (#256). Distribution functions (normal, uniform, Bernoulli/binomial, Poisson, exponential, gamma, beta, Student-t, chi-square, F): density, log-density, distribution and survival functions and their inverses on Eunomia 0.13.13's special functions (the densities, `erfcx` and `erfc_inv` added there first, eunomia #372); standardized arguments as double words with a first-order correction; BCa's normal functions move onto the same kernels. | `distribution_reference` against mpmath references at exact binary64 inputs (SciPy 1.18.1 cross-check pinned in the generator) + `distribution_reference` example |
-| 0.7.15 | Distribution kernels at the root: Eunomia exposes its double-word arithmetic and scaled (mantissa and exponent) gamma and beta densities, and Tyche drops its own copies in `distribution::kernel` (two-sum, two-product, double-word `ln`/`exp`, the small-shape `ln Gamma`) for them. Densities whose gamma or beta density alone is subnormal or overflows (a gamma scale far from 1, an `F` far into a tail) then keep full accuracy (0.7.14 takes those through a single-word logarithm, off by up to about `|ln f| 2^-53` relative); the `F` tails with a subnormal beta argument take `ln(a B(a, b))` as a double word (0.7.14 sums two single-word logarithms: up to 56 ulps in the tail, and a complement that carries that absolute error, so it loses relative accuracy as it falls where a degree of freedom is small); Eunomia's incomplete gamma and beta functions and densities take double-word arguments, which lifts 0.7.14's `2^46` bound on gamma shapes (scale not a power of two) and `F` degrees of freedom; the corrected tails call one Eunomia function for the value and its density. | `distribution_reference` bounds tighten; no Tyche-local double-word code left |
-| 0.7.16 | Inference and regression: t tests (Welch and pooled), proportion, chi-square, one-way ANOVA, rank tests, Holm/BH; OLS/WLS on a caller-supplied QR. | `inference_reference::certified_regression_and_anova` + `inference_reference` example (M-inference) |
+| 0.7.15 | Shipped (#275). Replay-safe, allocation-free bulk sample streams (scalar, paired and discrete cursors), opt-in Ziggurat Normal and Exponential, inverse Uniform and Exponential, Marsaglia–Tsang Gamma, Beta, Student t and chi-square sampling; version 2 stream coordinates unchanged (#269, #274). | replay digests, allocation and paired-timing checks on Linux, macOS and Windows |
+| 0.7.16 | Shipped (#277). Optional `hermes` feature: `HermesSampler` allocation-free normal, paired normal and exponential fills on crates.io Hermes 0.12.1, in Core's existing counter domains. | replay and paired-stream qualification |
+| 0.7.17 | Shipped (#279). No-std, stack-allocated `ConstantVelocityKalman<T, D>` with one validated Joseph correction shared across synchronous tracks (#278). | `tyche-core` unit tests and release-candidate qualification |
+| 0.7.18 | Shipped (#282). Eunomia 0.13.18, whose public error-free transformations and `DoubleWord` close eunomia #346. | locked workspace check |
 
-### 0.8.x — the one breaking minor, then consolidation
+### 0.8.x — the Eunomia 0.14 line, then additive patches
 
 | Release | Contents | Exit |
 | --- | --- | --- |
-| 0.8.0 | Remove everything superseded in 0.7.x (`linear_quantile_f64`, the capped `ConformalCalibrator::calibrate_*`), after one release with `#[deprecated]` attributes where the SemVer gate allows. #218 if it changed a replay vector. Move adapters to the Atlas wave-0 Moirai line if 0.7.5 did not already reach it. Final public API review: `#[non_exhaustive]` on errors and reports, sealed extension traits, consistent names. Every consumer PR (RITK, Kwavers, CFDrs, Helios) opened in the same train. | `cargo-semver-checks` major report matches the change list |
-| 0.8.1 | Consumer migration lands: all four consumers on 0.8; gaps found are fixed in Tyche. | consumers' own suites green on 0.8.1 |
-| 0.8.2 | Atlas statistics inventory (M-consumer-closure): migrate duplicated estimators out of consumers (Kwavers bootstrap and covariance, CFDrs statistics, RITK estimators and RNG), record RITK in Atlas. | `consumer_reference::kwavers_bootstrap_and_covariance_contract` + `consumer_reference` example (M-consumer-closure) |
-| 0.8.3 | Release engineering: call Atlas's shared release workflow (atlas-pub-010), make the adapters and facade publishable from crates.io dependencies and publish them at the core's line, platform matrix (x86_64/aarch64 Linux, macOS, Windows), the isolated correlation benchmark and installed-state receipts that close #209, the owner's finish-or-retire decision that resolves #211's held checkout, ADR 0007 acceptance, mdBook and rustdoc completeness. | fresh external consumer installs all four packages |
-| 0.8.4 | Repairs found by 0.8.3 qualification, if any. | full standing gates |
+| 0.8.0 | Shipped (#284). Dependency lines only: Eunomia 0.14.1 (`bytemuck` gated, `default_epsilon` removed upstream), `hermes-simd` 0.13.0, Aequitas 0.14.4. No Tyche API was removed, so the superseded 0.7.x APIs move to 0.9.0. | locked workspace check, package check |
+| 0.8.1 | Shipped (#286). `distribution::kernel` takes its two-sum and two-product from `eunomia::eft` instead of private copies, keeping its guard that an overflowed sum or product carries a zero low word (#280). | existing kernel unit tests; locked workspace tests |
+| 0.8.2 | Shipped (#290). Typed motion, noise, elapsed-time and covariance roles for `ConstantVelocityKalman` behind the optional `aequitas` feature (#285), for Kwavers and Theia. | feature and scalar builds, compile-failure doctests, no-default build in hosted CI |
+| 0.8.3 | Shipped (#291). Named GUM uncertainty budgets, effective degrees of freedom and marginal coverage under explicit dependence assumptions, with reusable `Prepared` validation and `FactorCache` quantiles (#289). | budget and coverage tests; optional `aequitas` dimension checks |
+| 0.8.4 | Shipped (#292). GUM budget performance: symmetric variance terms once, inactive shares skipped, streamed marginals, allocation-free cached coverage factors. | same-runner comparison against registry 0.8.3 |
+| 0.8.5 | Distribution kernels at the root, after 0.8.1 took the error-free transformations: the double-word arithmetic moves onto Eunomia's `DoubleWord` (with `RealField`, eunomia 0.14.1); the next Eunomia patch adds its exponent-carried product (eunomia #373) and scaled (mantissa and exponent) gamma and beta densities, and Tyche drops its own copies in `distribution::kernel` (double-word `ln`/`exp`, the small-shape `ln Gamma`) for them. Densities whose gamma or beta density alone is subnormal or overflows (a gamma scale far from 1, an `F` far into a tail) then keep full accuracy (0.7.14 takes those through a single-word logarithm, off by up to about `|ln f| 2^-53` relative); the `F` tails with a subnormal beta argument take `ln(a B(a, b))` as a double word (0.7.14 sums two single-word logarithms: up to 56 ulps in the tail, and a complement that carries that absolute error, so it loses relative accuracy as it falls where a degree of freedom is small); Eunomia's incomplete gamma and beta functions and densities take double-word arguments, which lifts 0.7.14's `2^46` bound on gamma shapes (scale not a power of two) and `F` degrees of freedom; the corrected tails call one Eunomia function for the value and its density. | `distribution_reference` bounds tighten; no Tyche-local double-word code left |
+| 0.8.6 | Inference and regression: t tests (Welch and pooled), proportion, chi-square, one-way ANOVA, rank tests, Holm/BH; OLS/WLS on a caller-supplied QR. | `inference_reference::certified_regression_and_anova` + `inference_reference` example (M-inference) |
+| 0.8.7 | `#[deprecated]` on everything superseded in 0.7.x (`linear_quantile_f64`, the capped `ConformalCalibrator::calibrate_*`), so 0.9.0 removes only what has carried the attribute for one release. | `cargo-semver-checks` minor report |
+
+### 0.9.x — the breaking cleanup, then consolidation
+
+| Release | Contents | Exit |
+| --- | --- | --- |
+| 0.9.0 | Remove everything deprecated in 0.8.7 (`linear_quantile_f64`, the capped `ConformalCalibrator::calibrate_*`). #218 if it changed a replay vector. Move adapters to the Atlas wave-0 Moirai line if 0.7.5 did not already reach it. Final public API review: `#[non_exhaustive]` on errors and reports, sealed extension traits, consistent names. Every consumer PR (RITK, Kwavers, CFDrs, Helios) opened in the same train. | `cargo-semver-checks` major report matches the change list |
+| 0.9.1 | Consumer migration lands: all four consumers on 0.9; gaps found are fixed in Tyche. | consumers' own suites green on 0.9.1 |
+| 0.9.2 | Atlas statistics inventory (M-consumer-closure): migrate duplicated estimators out of consumers (Kwavers bootstrap and covariance, CFDrs statistics, RITK estimators and RNG), record RITK in Atlas. | `consumer_reference::kwavers_bootstrap_and_covariance_contract` + `consumer_reference` example (M-consumer-closure) |
+| 0.9.3 | Release engineering: call Atlas's shared release workflow (atlas-pub-010), make the adapters and facade publishable from crates.io dependencies and publish them at the core's line, platform matrix (x86_64/aarch64 Linux, macOS, Windows), the isolated correlation benchmark and installed-state receipts that close #209, the owner's finish-or-retire decision that resolves #211's held checkout, ADR 0007 acceptance, mdBook and rustdoc completeness. | fresh external consumer installs all four packages |
+| 0.9.4 | Repairs found by 0.9.3 qualification, if any. | full standing gates |
 
 ### 1.0.0
 

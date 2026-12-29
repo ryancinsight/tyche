@@ -20,6 +20,42 @@
   and quantiles with `Prepared` and `FactorCache`. The optional `aequitas`
   feature checks mixed-input derivatives and output dimensions.
 
+## tyche-core 0.8.2
+
+- Add typed motion, noise, elapsed-time and covariance roles for
+  `ConstantVelocityKalman` behind the optional `aequitas` feature, reusing
+  the factorized Joseph correction and validating sigma conversion,
+  covariance and inputs before an update commits. The scalar path stays
+  for users without units (#285, #290).
+
+## tyche-core 0.8.1
+
+- `distribution::kernel` takes its two-sum and two-product from Eunomia's
+  public error-free transformations (`eunomia::eft`) instead of private
+  copies. An overflowed sum or product still carries a zero low word, so
+  infinities stay infinite; results are unchanged (#280, #286).
+
+## tyche-core 0.8.0
+
+- Move to Eunomia 0.14.1 (`default-features = false`; Eunomia 0.14 gates
+  its foreign `bytemuck` implementations behind a feature and removes
+  `FloatElement::default_epsilon`), `hermes-simd` 0.13.0 for the optional
+  `hermes` feature, and Aequitas 0.14.4 in the qualification workflows.
+  A normal dependency moving to a new pre-1.0 line makes this a minor
+  release; no Tyche API changed, and `tyche-core`'s runtime graph is
+  Eunomia alone (#283, #284).
+
+## tyche-core 0.7.18
+
+- Move to Eunomia 0.13.18, which makes its error-free transformations and
+  `DoubleWord` public (eunomia #346) (#281, #282).
+
+## tyche-core 0.7.17
+
+- Add the no_std, stack-allocated `ConstantVelocityKalman<T, D>`, with one
+  validated Joseph-form covariance correction shared across synchronous
+  tracks (#278, #279).
+
 ## tyche-core 0.7.16
 
 - Enable `hermes` to use `HermesSampler` for allocation-free normal,
@@ -125,7 +161,7 @@
   `1.3e-10`) and has none below about `1e-14` (degrees of freedom below
   about `1e-16`); it is kept inside `[0, 1]`, as every distribution and
   survival function is.
-  0.7.15 removes the last two, and the `2^46` bound, with scaled densities,
+  0.8.5 removes the last two, and the `2^46` bound, with scaled densities,
   double-word logarithms and double-word arguments from Eunomia. Timings
   on a 2.3 GHz Xeon: normal
   35 to 60 ns (quantile 48 ns, 204 ns in the tail), exponential 3 to
