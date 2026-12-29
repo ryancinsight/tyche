@@ -23,7 +23,7 @@ aequitas = { version = "0.14.0", default-features = false }
 tyche-core = { path = "crates/tyche-core", version = "0.7.17", default-features = false }
 tyche-moirai = { path = "crates/tyche-moirai", version = "0.5.0" }
 tyche-consus = { path = "crates/tyche-consus", version = "0.5.0" }
-eunomia = { version = "0.13.13", default-features = false }
+eunomia = { version = "0.13.18", default-features = false }
 # Git consumers resolve these independently of this workspace's Cargo.lock.
 consus-compression = { version = "0.5.0", git = "https://github.com/ryancinsight/consus.git", rev = "4a8489c6f111bebb5ab8634ce003e401769abe07", default-features = false }
 consus-core = { version = "0.5.0", git = "https://github.com/ryancinsight/consus.git", rev = "4a8489c6f111bebb5ab8634ce003e401769abe07", default-features = false, features = ["alloc"] }
