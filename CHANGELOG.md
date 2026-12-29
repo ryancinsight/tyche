@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Move the Git facade's Consus dependencies to Consus main (`cc32b75`):
+  Compression 0.6.2, Core 0.5.2 and Zarr 0.8.0, so Atlas can pin Tyche
+  beside Metis and Gaia at their current tips. No API change.
+
 ## tyche-core 0.7.16
 
 - Enable `hermes` to use `HermesSampler` for allocation-free normal,
