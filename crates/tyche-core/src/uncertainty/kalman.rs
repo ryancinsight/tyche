@@ -4,6 +4,9 @@
 //! correction across tracks requires identical priors, time steps, variances
 //! and observation schedules. Never project a coupled prior onto this model.
 
+#[cfg(feature = "aequitas")]
+pub mod si;
+
 use crate::validate_covariance;
 use core::fmt;
 use eunomia::RealField;
@@ -231,6 +234,29 @@ impl<T: RealField> AxisCovariance<T> {
 }
 
 impl<T: RealField> Correction<T> {
+    // Keep both public representations out of the scalar arithmetic. In particular,
+    // a metric update need not materialize a second pair of D-element arrays.
+    #[inline]
+    fn correct_axis(
+        &self,
+        prior_position: T,
+        prior_velocity: T,
+        value: T,
+    ) -> Result<(T, T), KalmanError> {
+        let prediction = prior_position + self.dt * prior_velocity;
+        let residual = value - prediction;
+        let position = if self.gain[0] > self.retained {
+            value - self.retained * residual
+        } else {
+            prediction + self.gain[0] * residual
+        };
+        let velocity = prior_velocity + self.gain[1] * residual;
+        if !position.is_finite() || !velocity.is_finite() {
+            return Err(KalmanError::NonFinite);
+        }
+        Ok((position, velocity))
+    }
+
     /// Covariance to commit after all tracks have succeeded.
     #[must_use]
     pub fn posterior(&self) -> AxisCovariance<T> {
@@ -250,17 +276,8 @@ impl<T: RealField> Correction<T> {
             return Err(KalmanError::InvalidModel);
         }
         for (axis, value) in measurement.into_iter().enumerate() {
-            let prediction = state.position[axis] + self.dt * state.velocity[axis];
-            let residual = value - prediction;
-            let position = if self.gain[0] > self.retained {
-                value - self.retained * residual
-            } else {
-                prediction + self.gain[0] * residual
-            };
-            let velocity = state.velocity[axis] + self.gain[1] * residual;
-            if !position.is_finite() || !velocity.is_finite() {
-                return Err(KalmanError::NonFinite);
-            }
+            let (position, velocity) =
+                self.correct_axis(state.position[axis], state.velocity[axis], value)?;
             state.position[axis] = position;
             state.velocity[axis] = velocity;
         }

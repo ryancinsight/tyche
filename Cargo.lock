@@ -1544,8 +1544,9 @@ dependencies = [
 
 [[package]]
 name = "tyche-core"
-version = "0.8.1"
+version = "0.8.2"
 dependencies = [
+ "aequitas",
  "criterion",
  "eunomia",
  "hermes-simd",

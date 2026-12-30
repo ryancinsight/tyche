@@ -1,6 +1,6 @@
 [package]
 name = "tyche-core"
-version = "0.8.1"
+version = "0.8.2"
 edition.workspace = true
 rust-version.workspace = true
 authors.workspace = true
@@ -13,6 +13,7 @@ categories = ["no-std", "science"]
 publish = true
 
 [dependencies]
+aequitas = { workspace = true, optional = true }
 eunomia.workspace = true
 hermes-simd = { version = "0.13.0", default-features = false, optional = true }
 
@@ -34,6 +35,7 @@ name = "quantile_interpolation"
 harness = false
 
 [features]
+aequitas = ["dep:aequitas"]
 default = ["std"]
 std = ["eunomia/std", "hermes-simd?/std"]
 hermes = ["dep:hermes-simd"]

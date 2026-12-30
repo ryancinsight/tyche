@@ -54,6 +54,9 @@ jobs:
       - uses: taiki-e/install-action@ea4c0b50b0d394ee91c5bb68a6a295b0556feb8e
       - run: cargo fmt --all -- --check
       - run: cargo check -p tyche-core --no-default-features
+      - run: cargo check --locked -p tyche-core --no-default-features --features aequitas
+      - run: cargo test --locked -p tyche-core --features aequitas --test tracking
+      - run: cargo test --locked -p tyche-core --features aequitas --doc uncertainty::kalman::si
       - run: cargo clippy --workspace --all-targets --all-features -- -D warnings
       - run: cargo nextest run --workspace --locked --all-features
       - run: cargo test --doc --workspace --all-features

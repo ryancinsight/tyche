@@ -112,3 +112,107 @@ fn discrete_noise_and_separate_prediction() {
     assert!(fused.step(0.1, [0.0, 0.0, f64::NAN], 0.5).is_err());
     assert_eq!(fused, before);
 }
+
+#[cfg(feature = "aequitas")]
+mod metric {
+    use super::{ConstantVelocityKalman, ConstantVelocityKalmanConfig};
+    use tyche_core::uncertainty::kalman::si::*;
+
+    #[test]
+    fn shared_and_single_updates_match_raw_bits() {
+        let acceleration = Acceleration::from_base(0.1_f64);
+        let process: AccelerationVariance<f64> = acceleration * acceleration;
+        let speed = Velocity::from_base(1.0);
+        let velocity_variance: VelocityVariance<f64> = speed * speed;
+        let prior = Area::from_base(1.0);
+        let mut block =
+            AxisCovariance::new(prior, Length::from_base(0.0) * speed, velocity_variance)
+                .expect("prior");
+        let mut state = Motion {
+            position: [Position::from_base(0.0); 3],
+            velocity: [Velocity::from_base(0.0); 3],
+        };
+        let cfg = Config::try_new(process, prior, velocity_variance).expect("config");
+        let mut single = Filter::try_new(state, cfg).expect("initial");
+        let mut raw = ConstantVelocityKalman::try_new(
+            [0.0; 3],
+            [0.0; 3],
+            ConstantVelocityKalmanConfig::try_new(process.into_base(), 1.0, 1.0).expect("config"),
+        )
+        .expect("initial");
+        assert_eq!(size_of_val(&state), 48);
+        assert_eq!(size_of_val(&block), 32);
+        assert_eq!(size_of_val(&single), size_of_val(&raw));
+        for i in 1..=2048 {
+            let dt = if i % 2 == 0 { 0.01 } else { 0.125 };
+            let sigma = if i % 3 == 0 { 0.003 } else { 0.2 };
+            let measurement = [f64::from(i % 7), -0.2, 1.0];
+            let point = measurement.map(Position::from_base);
+            let variance = observation_variance(Length::from_base(sigma)).expect("noise");
+            let step = Time::from_base(dt);
+            let update = block.step(step, process, variance).expect("transition");
+            state = update.apply(state, point).expect("batch");
+            block = update.posterior();
+            single.step(step, point, variance).expect("single");
+            raw.step(dt, measurement, sigma * sigma).expect("raw");
+            assert_eq!(single.motion(), state);
+            assert_eq!(single.covariance(), block);
+            assert_eq!(
+                state.position.map(|x| x.into_base().to_bits()),
+                raw.position().map(f64::to_bits)
+            );
+            assert_eq!(
+                state.velocity.map(|x| x.into_base().to_bits()),
+                raw.velocity().map(f64::to_bits)
+            );
+            let [pp, pv, velocity_variance] = [
+                block.position().into_base(),
+                block.cross().into_base(),
+                block.velocity().into_base(),
+            ];
+            assert_eq!(
+                [[pp, pv], [pv, velocity_variance]].map(|row| row.map(f64::to_bits)),
+                raw.covariance().rows().map(|row| row.map(f64::to_bits))
+            );
+        }
+    }
+
+    #[test]
+    fn single_precision_rejects_invalid_sigma_and_preserves_prior() {
+        for value in [
+            -1.0_f32,
+            f32::INFINITY,
+            f32::NAN,
+            f32::MIN_POSITIVE,
+            f32::MAX,
+        ] {
+            assert!(observation_variance(Length::from_base(value)).is_err());
+        }
+        let cfg = Config::try_new(
+            AccelerationVariance::from_base(0.01_f32),
+            Area::from_base(1.0),
+            VelocityVariance::from_base(1.0),
+        )
+        .expect("config");
+        let mut track = Filter::try_new(
+            Motion {
+                position: [Position::from_base(1.0)],
+                velocity: [Velocity::from_base(2.0)],
+            },
+            cfg,
+        )
+        .expect("initial");
+        track.predict(Time::from_base(0.5)).expect("predict");
+        assert_eq!(track.motion().position, [Position::from_base(2.0)]);
+        let before = track;
+        assert!(
+            track
+                .update_position([Position::from_base(3.0)], Area::from_base(0.0))
+                .is_err()
+        );
+        assert_eq!(track, before);
+        track
+            .update_position([Position::from_base(3.0)], Area::from_base(0.1))
+            .expect("observe");
+    }
+}
