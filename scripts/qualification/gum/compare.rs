@@ -163,8 +163,11 @@ fn check<const N: usize>() {
             || bb(&new).coverage_cached(bb(0.95), bb(&mut single)).unwrap(),
         );
         let mut second = a::FactorCache::default();
+        // Diagnostic only. This includes explicit calls on the old side
+        // and array::map on the new side. Retain it to explain the
+        // difference from the matched comparisons below.
         compare(
-            "two_manual_vs_bank",
+            "mixed_explicit_vs_map",
             50000,
             || {
                 [
@@ -173,6 +176,78 @@ fn check<const N: usize>() {
                 ]
             },
             || [0.95, 0.99].map(|q| bb(&new).coverage_cached_in(bb(q), bb(&mut bank)).unwrap()),
+        );
+        // Compare like-for-like array construction and indexed iteration too.
+        compare(
+            "two_explicit",
+            50000,
+            || {
+                [
+                    bb(&old).coverage_cached(bb(0.95), bb(&mut one)).unwrap(),
+                    bb(&old).coverage_cached(bb(0.99), bb(&mut second)).unwrap(),
+                ]
+            },
+            || {
+                [
+                    bb(&new)
+                        .coverage_cached_in(bb(0.95), bb(&mut bank))
+                        .unwrap(),
+                    bb(&new)
+                        .coverage_cached_in(bb(0.99), bb(&mut bank))
+                        .unwrap(),
+                ]
+            },
+        );
+        let mut fixed: [a::FactorCache; 2] = Default::default();
+        let mut compact: [b::FactorCache; 2] = Default::default();
+        compare(
+            "two_indexed_vs_bank",
+            50000,
+            || {
+                [(0, 0.95), (1, 0.99)]
+                    .map(|(i, q)| bb(&old).coverage_cached(bb(q), bb(&mut fixed[i])).unwrap())
+            },
+            || {
+                [(0, 0.95), (1, 0.99)]
+                    .map(|(_, q)| bb(&new).coverage_cached_in(bb(q), bb(&mut bank)).unwrap())
+            },
+        );
+        let mut other_bank: [b::FactorCache; 2] = Default::default();
+        // Isolate construction cost on the same version and cache.
+        compare(
+            "bank_map_vs_explicit",
+            50000,
+            || [0.95, 0.99].map(|q| bb(&new).coverage_cached_in(bb(q), bb(&mut bank)).unwrap()),
+            || {
+                [
+                    bb(&new)
+                        .coverage_cached_in(bb(0.95), bb(&mut other_bank))
+                        .unwrap(),
+                    bb(&new)
+                        .coverage_cached_in(bb(0.99), bb(&mut other_bank))
+                        .unwrap(),
+                ]
+            },
+        );
+        compare(
+            "two_fixed_slots",
+            50000,
+            || {
+                [
+                    bb(&old).coverage_cached(bb(0.95), bb(&mut one)).unwrap(),
+                    bb(&old).coverage_cached(bb(0.99), bb(&mut second)).unwrap(),
+                ]
+            },
+            || {
+                [
+                    bb(&new)
+                        .coverage_cached(bb(0.95), bb(&mut compact[0]))
+                        .unwrap(),
+                    bb(&new)
+                        .coverage_cached(bb(0.99), bb(&mut compact[1]))
+                        .unwrap(),
+                ]
+            },
         );
         compare(
             "two_alternating",
