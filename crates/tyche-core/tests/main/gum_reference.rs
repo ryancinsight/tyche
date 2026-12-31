@@ -563,3 +563,37 @@ fn sparse_signed_budget_mirrors_pairs_and_skips_inactive_inputs() {
         .expect("finite terms");
     assert_eq!(v.terms(), &[[big, 0.], [0., big]]);
 }
+
+#[test]
+fn streaming_marginals_are_independent_of_batch_size_and_row_errors() {
+    use tyche_core::uncertainty::gum::Prepared;
+    let s = [input("a", 1., Finite(4.)), input("b", 2., Finite(4.))];
+    let r = [[1., -1.], [-1., 1.]];
+    let rows = [[2., 1.], [1., -1.], [1., 0.]];
+    for model in [
+        Independent,
+        Correlated(&r),
+        JointSample {
+            correlation: &r,
+            observations: 5,
+        },
+    ] {
+        let p = Prepared::new(&s, model).expect("valid model");
+        let full = p.propagate(&rows).expect("batch");
+        let ((), delta) = measure(|| {
+            assert_eq!(p.marginals(&[]).len(), 0);
+            let incoming = [rows[0], [f64::NAN, 1.], rows[1], rows[2]];
+            let mut it = p.marginals(&incoming);
+            assert_eq!(it.len(), 4);
+            assert_eq!(it.next(), Some(Ok(full.outputs[0])));
+            assert_eq!(
+                it.next(),
+                Some(Err(GumError::Propagation(PropagationError::NonFinite)))
+            );
+            assert_eq!(it.next(), Some(Ok(full.outputs[1])));
+            assert_eq!(it.next(), Some(Ok(full.outputs[2])));
+            assert_eq!(it.next(), None);
+        });
+        assert_eq!(delta, AllocationDelta::default());
+    }
+}
