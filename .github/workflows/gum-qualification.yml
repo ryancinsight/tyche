@@ -22,6 +22,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
       - uses: dtolnay/rust-toolchain@a5f673d0ba8626c3977bb416a1612774bc82181b
         with:
+          toolchain: 1.97.0
           targets: wasm32-unknown-unknown
       - name: Check the no_std Aequitas boundary
         run: cargo check --locked -p tyche-core --target wasm32-unknown-unknown --no-default-features --features aequitas
