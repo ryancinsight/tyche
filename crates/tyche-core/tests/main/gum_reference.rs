@@ -387,6 +387,13 @@ fn hydrophone_pressure_and_sensitivity_sign() {
     let sigma: Pressure = combined.standard();
     close(sigma.into_base(), 22_360.679_774_998, 1e-8);
     let c = si::coverage(combined, 0.95).expect("coverage");
+    let mut factors: [tyche_core::uncertainty::gum::FactorCache; 2] = Default::default();
+    for probability in [0.95, 0.99, 0.95] {
+        assert_eq!(
+            si::coverage_cached_in(combined, probability, &mut factors),
+            si::coverage(combined, probability)
+        );
+    }
     close(nu(c.degrees), 225. / 7., 1e-12);
     close(c.factor, 2.036_578_352_305_747, 2e-10);
     let interval = si::interval(c, p).expect("interval");
@@ -596,4 +603,40 @@ fn streaming_marginals_are_independent_of_batch_size_and_row_errors() {
         });
         assert_eq!(delta, AllocationDelta::default());
     }
+}
+
+#[test]
+fn bounded_factor_storage_tracks_degrees_and_rescales_on_hits() {
+    use tyche_core::uncertainty::gum::FactorCache;
+    assert_eq!(core::mem::size_of::<FactorCache>(), 24);
+    let s = [input("a", 1., Finite(4.)), input("b", 1., Infinite)];
+    let outputs = propagate(&s, &[[1., 0.], [2., 0.], [0., 1.], [0., 0.]], Independent)
+        .expect("valid")
+        .outputs;
+    let mut bank: [FactorCache; 2] = Default::default();
+    let ((), delta) = measure(|| {
+        for (i, p) in [
+            (0, 0.95),
+            (0, 0.99),
+            (1, 0.95),
+            (2, 0.95),
+            (0, 0.95),
+            (2, 0.95),
+            (0, 0.90),
+            (1, 0.99),
+        ] {
+            let x = outputs[i];
+            assert_eq!(x.coverage_cached_in(p, &mut bank), x.coverage(p));
+            assert_eq!(x.coverage_cached_in(p, &mut []), x.coverage(p));
+        }
+        assert_eq!(
+            outputs[0].coverage_cached_in(f64::NAN, &mut bank),
+            Err(GumError::Probability)
+        );
+        assert_eq!(
+            outputs[3].coverage_cached_in(0.95, &mut bank),
+            Err(GumError::ZeroVariance)
+        );
+    });
+    assert_eq!(delta, AllocationDelta::default());
 }

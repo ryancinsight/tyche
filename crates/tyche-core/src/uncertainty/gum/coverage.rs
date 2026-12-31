@@ -31,18 +31,47 @@ pub struct Interval<Q> {
 /// expanded uncertainty from the current output. No locks or heap storage.
 #[derive(Debug, Default)]
 pub struct FactorCache {
-    last: Option<(Degrees, u64, f64)>,
+    // Positive normal finite degrees and infinity have distinct keys.
+    // Zero probability marks an empty slot and is rejected before lookup.
+    nu: u64,
+    probability: u64,
+    factor: f64,
 }
 
 impl FactorCache {
-    fn factor(&mut self, degrees: Degrees, probability: f64) -> Result<f64, GumError> {
-        let key = probability.to_bits();
-        if let Some((nu, p, k)) = self.last
-            && nu == degrees
-            && p == key
-        {
-            return Ok(k);
+    #[inline]
+    fn lookup<const K: usize>(
+        entries: &mut [Self; K],
+        degrees: Degrees,
+        probability: f64,
+    ) -> Result<f64, GumError> {
+        if K == 0 {
+            return Self::quantile(degrees, probability);
         }
+        let nu = match degrees {
+            Degrees::Finite(v) => v.to_bits(),
+            Degrees::Infinite => f64::INFINITY.to_bits(),
+            Degrees::Unknown => return Err(GumError::InconsistentModel),
+        };
+        let key = probability.to_bits();
+        for entry in &*entries {
+            if entry.nu == nu && entry.probability == key {
+                return Ok(entry.factor);
+            }
+        }
+        let factor = Self::quantile(degrees, probability)?;
+        entries.rotate_right(1);
+        entries[0] = Self {
+            nu,
+            probability: key,
+            factor,
+        };
+        Ok(factor)
+    }
+
+    // Keep inversion out of the const-generic lookup and its hot path.
+    #[inline(never)]
+    fn quantile(degrees: Degrees, probability: f64) -> Result<f64, GumError> {
         let tail = (1.0 - probability) * 0.5;
         if tail >= 0.5 {
             return Err(GumError::Range);
@@ -57,7 +86,6 @@ impl FactorCache {
         if !factor.is_finite() || factor <= 0.0 {
             return Err(GumError::Range);
         }
-        self.last = Some((degrees, key, factor));
         Ok(factor)
     }
 }
@@ -85,24 +113,43 @@ impl<T: RealField> Combined<T> {
     ///
     /// # Errors
     /// Invalid probability, unavailable degrees or unresolved factor or width.
+    #[inline]
     pub fn coverage(&self, probability: f64) -> Result<Coverage<T>, GumError> {
-        self.coverage_cached(probability, &mut FactorCache::default())
+        self.coverage_cached_in(probability, &mut [])
     }
 
     /// As [`Self::coverage`] with an explicitly reusable quantile.
     ///
     /// # Errors
     /// Same checks as [`Self::coverage`], including on cache hits.
+    #[inline]
     pub fn coverage_cached(
         &self,
         probability: f64,
         cache: &mut FactorCache,
     ) -> Result<Coverage<T>, GumError> {
+        self.coverage_cached_in(probability, core::array::from_mut(cache))
+    }
+
+    /// Cache up to K distinct (degrees, probability) pairs, newest insertion
+    /// first. Use a small caller-owned array for alternating confidence
+    /// levels or outputs. Hits leave the slots untouched. Misses evict
+    /// the earliest insertion. Worst-case work is O(K). An empty array
+    /// disables caching. Only the dimensionless factor is shared.
+    ///
+    /// # Errors
+    /// As [`Self::coverage`]. A failed quantile never evicts an entry.
+    #[inline]
+    pub fn coverage_cached_in<const K: usize>(
+        &self,
+        probability: f64,
+        entries: &mut [FactorCache; K],
+    ) -> Result<Coverage<T>, GumError> {
         if !(probability > 0.0 && probability < 1.0) {
             return Err(GumError::Probability);
         }
         let degrees = self.degrees()?;
-        let factor = cache.factor(degrees, probability)?;
+        let factor = FactorCache::lookup(entries, degrees, probability)?;
         let expanded = T::from_f64(self.standard.to_f64() * factor);
         if !expanded.is_finite() || expanded <= T::ZERO {
             return Err(GumError::Range);
@@ -127,5 +174,31 @@ impl<T: RealField> Coverage<T> {
             return Err(GumError::Range);
         }
         Ok(Interval { lower, upper })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bounded_cache_hits_are_read_only_and_invalid_quantiles_preserve_slots() {
+        let mut slots: [FactorCache; 2] = Default::default();
+        let d = Degrees::Finite(8.);
+        let keys = |a: &[FactorCache; 2]| [a[0].probability, a[1].probability];
+        let a = 0.95_f64;
+        let b = a.next_up();
+        let c = 0.99_f64;
+        for p in [a, b, a] {
+            FactorCache::lookup(&mut slots, d, p).expect("factor");
+        }
+        assert_eq!(keys(&slots), [b.to_bits(), a.to_bits()]);
+        assert_eq!(
+            FactorCache::lookup(&mut slots, d, f64::MIN_POSITIVE),
+            Err(GumError::Range)
+        );
+        assert_eq!(keys(&slots), [b.to_bits(), a.to_bits()]);
+        FactorCache::lookup(&mut slots, d, c).expect("factor");
+        assert_eq!(keys(&slots), [c.to_bits(), b.to_bits()]);
     }
 }
