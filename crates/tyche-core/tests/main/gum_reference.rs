@@ -539,3 +539,27 @@ fn prepared_storage_is_bounded_and_shares_do_not_allocate() {
     close(shares[1], 2.5, 0.);
     assert_eq!(delta, AllocationDelta::default());
 }
+
+#[test]
+fn sparse_signed_budget_mirrors_pairs_and_skips_inactive_inputs() {
+    let r = [[1., 0.25, 0.], [0.25, 1., 0.], [0., 0., 1.]];
+    let s = [
+        input("a", 1., Infinite),
+        input("b", 2., Infinite),
+        input("c", 3., Infinite),
+    ];
+    let b = budget(&s, &[4., -1., -0.], Known(&r)).expect("valid model");
+    let v = b.variance();
+    assert_eq!(v.terms(), &[[16., -2., 0.], [-2., 4., 0.], [0.; 3]]);
+    assert_eq!(
+        v.shares().map(f64::to_bits),
+        [14., 2., 0.].map(f64::to_bits)
+    );
+    close(v.total(), 16., 0.);
+    // Overflow in a product of gradients is harmless for a zero cross term.
+    let big = 2.0_f64.powi(600);
+    let small = 2.0_f64.powi(-600);
+    let v = tyche_core::variance_budget(&[big, big], &[[small, 0.], [0., small]])
+        .expect("finite terms");
+    assert_eq!(v.terms(), &[[big, 0.], [0., big]]);
+}

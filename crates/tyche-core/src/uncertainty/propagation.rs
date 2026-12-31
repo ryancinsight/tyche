@@ -260,12 +260,10 @@ impl<'a, T: RealField, const INPUTS: usize> Validated<'a, T, INPUTS> {
                 .iter()
                 .fold(T::ZERO, |most, value| most.max(value.abs()))
         };
-        let (jacobian_max, covariance_max) = (
-            largest(jacobian.as_flattened()),
-            largest(covariance.as_flattened()),
-        );
+        let jacobian_max = largest(jacobian.as_flattened());
+        // Only extreme gradients need a second pass over the matrix.
         let certify = (jacobian_max * jacobian_max).is_finite()
-            || (jacobian_max * covariance_max).is_finite();
+            || (jacobian_max * largest(covariance.as_flattened())).is_finite();
         // t_b = C J_bᵀ as a double word `[head | tail]` within `bound` of exact,
         // one compensated dot per entry.
         let mut words = [[[T::ZERO; INPUTS]; 2]; OUTPUTS];
@@ -576,6 +574,9 @@ impl<T: RealField, const INPUTS: usize> Validated<'_, T, INPUTS> {
         let mut others = [[T::ZERO; INPUTS]; 2];
         let threshold = exact_split_threshold::<T>();
         for (input, share) in shares.iter_mut().enumerate() {
+            if gradient[input] == T::ZERO {
+                continue;
+            }
             *share = quadratic_form(
                 &gradient[input..=input],
                 gradient,
@@ -740,8 +741,13 @@ fn budget_terms<T: RealField>(
     let inputs = gradient.len();
     let threshold = exact_split_threshold::<T>();
     for (row, &left) in gradient.iter().enumerate() {
-        for (column, &right) in gradient.iter().enumerate() {
+        // The validated covariance is symmetric. Compute each pair once.
+        // A zero factor gives exact +0 even when the other pair overflows.
+        for (column, &right) in gradient[..=row].iter().enumerate() {
             let index = row * inputs + column;
+            if left == T::ZERO || right == T::ZERO || covariance[index] == T::ZERO {
+                continue; // The caller supplies zero-initialized storage.
+            }
             let (high, low, other) = split_triple(left, right, covariance[index], threshold)
                 .ok_or(PropagationError::Overflow)?;
             let value = T::fused_dot(&[high, low], &[other, other]);
@@ -749,6 +755,7 @@ fn budget_terms<T: RealField>(
                 return Err(PropagationError::Overflow);
             }
             terms[index] = value;
+            terms[column * inputs + row] = value;
         }
     }
     Ok(())
