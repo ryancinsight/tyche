@@ -1,0 +1,18 @@
+[package]
+name = "gum-comparison"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[[bin]]
+name = "gum-comparison"
+path = "compare.rs"
+
+[dependencies]
+old = { package = "tyche-core", version = "=0.8.3" }
+new = { package = "tyche-core", path = "../../../crates/tyche-core" }
+
+[profile.release]
+overflow-checks = true
