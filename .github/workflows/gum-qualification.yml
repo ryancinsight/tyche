@@ -26,7 +26,8 @@ jobs:
       - name: Check the no_std Aequitas boundary
         run: cargo check --locked -p tyche-core --target wasm32-unknown-unknown --no-default-features --features aequitas
       - name: Check reference values, cache invalidation and heap allocation in release
-        run: cargo test --locked --release -p tyche-core --features aequitas --test main gum_reference::
+        run: |
+          cargo test --locked --release -p tyche-core --features aequitas --test main gum_reference::
       - name: Measure cold and prepared models, attribution and factor reuse
         run: |
           git rev-parse HEAD
