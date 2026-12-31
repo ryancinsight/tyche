@@ -225,74 +225,98 @@ pub fn propagate_covariance<T: RealField, const INPUTS: usize, const OUTPUTS: us
     if OUTPUTS == 0 {
         return Err(PropagationError::EmptyDimension);
     }
-    let _rank = validate_covariance(covariance)?;
-    finite(jacobian.as_flattened())?;
-    // A term J_ak J_bl C_kl whose three pairwise products all overflow is
-    // refused by the exact path, but the two stages can carry it. Only when
-    // max|J|² and max|J|·max|C| both overflow can such a term exist, and then
-    // every entry takes the exact path, so the refusal does not depend on the
-    // certificate (or on the target, whose residuals the certificate uses).
-    let largest = |values: &[T]| {
-        values
-            .iter()
-            .fold(T::ZERO, |most, value| most.max(value.abs()))
-    };
-    let (jacobian_max, covariance_max) = (
-        largest(jacobian.as_flattened()),
-        largest(covariance.as_flattened()),
-    );
-    let certify =
-        (jacobian_max * jacobian_max).is_finite() || (jacobian_max * covariance_max).is_finite();
-    // t_b = C J_bᵀ as a double word `[head | tail]` within `bound` of exact,
-    // one compensated dot per entry.
-    let mut words = [[[T::ZERO; INPUTS]; 2]; OUTPUTS];
-    let mut bound = [[T::ZERO; INPUTS]; OUTPUTS];
-    if certify {
-        for output in 0..OUTPUTS {
-            project(
-                covariance.as_flattened(),
-                &jacobian[output],
-                words[output].as_flattened_mut(),
-                &mut bound[output],
-            );
+    let (matrix, _) = Validated::new(covariance)?;
+    matrix.propagate(jacobian)
+}
+
+// Only this module can mint a validation witness. Its immutable borrow
+// prevents replacement or mutation of the checked matrix during reuse.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Validated<'a, T, const N: usize>(&'a [[T; N]; N]);
+
+impl<'a, T: RealField, const INPUTS: usize> Validated<'a, T, INPUTS> {
+    pub(super) fn new(
+        matrix: &'a [[T; INPUTS]; INPUTS],
+    ) -> Result<(Self, CovarianceRank), PropagationError> {
+        Ok((Self(matrix), validate_covariance(matrix)?))
+    }
+
+    pub(super) fn propagate<const OUTPUTS: usize>(
+        self,
+        jacobian: &[[T; INPUTS]; OUTPUTS],
+    ) -> Result<[[T; OUTPUTS]; OUTPUTS], PropagationError> {
+        if OUTPUTS == 0 {
+            return Err(PropagationError::EmptyDimension);
         }
-    }
-    // support[b][k]: whether input k is correlated with any input output b
-    // reads, so an entry (a, b) is a structural zero when no input of a's
-    // is in b's support.
-    let mut support = [[false; INPUTS]; OUTPUTS];
-    for (row, mask) in jacobian.iter().zip(&mut support) {
-        correlated_support(covariance.as_flattened(), row, mask);
-    }
-    // The least normal number, `least subnormal / ε`: the certificate's
-    // absolute term stays normal, since arithmetic on subnormals is slow.
-    let normal = T::ZERO.next_up() / T::EPSILON;
-    let mut output = [[T::ZERO; OUTPUTS]; OUTPUTS];
-    for row in 0..OUTPUTS {
-        let doubled = [jacobian[row]; 2];
-        for column in 0..=row {
-            let value = if structural_zero(&jacobian[row], &support[column]) {
-                T::ZERO
-            } else if let Some(value) = certify
-                .then(|| {
-                    certified_entry(
-                        doubled.as_flattened(),
-                        words[column].as_flattened(),
-                        &bound[column],
-                        normal,
-                    )
-                })
-                .flatten()
-            {
-                value
-            } else {
-                exact_entry(&jacobian[row], &jacobian[column], covariance)?
-            };
-            output[row][column] = value;
-            output[column][row] = value;
+        let covariance = self.0;
+        finite(jacobian.as_flattened())?;
+        // A term J_ak J_bl C_kl whose three pairwise products all overflow is
+        // refused by the exact path, but the two stages can carry it. Only when
+        // max|J|² and max|J|·max|C| both overflow can such a term exist, and then
+        // every entry takes the exact path, so the refusal does not depend on the
+        // certificate (or on the target, whose residuals the certificate uses).
+        let largest = |values: &[T]| {
+            values
+                .iter()
+                .fold(T::ZERO, |most, value| most.max(value.abs()))
+        };
+        let (jacobian_max, covariance_max) = (
+            largest(jacobian.as_flattened()),
+            largest(covariance.as_flattened()),
+        );
+        let certify = (jacobian_max * jacobian_max).is_finite()
+            || (jacobian_max * covariance_max).is_finite();
+        // t_b = C J_bᵀ as a double word `[head | tail]` within `bound` of exact,
+        // one compensated dot per entry.
+        let mut words = [[[T::ZERO; INPUTS]; 2]; OUTPUTS];
+        let mut bound = [[T::ZERO; INPUTS]; OUTPUTS];
+        if certify {
+            for output in 0..OUTPUTS {
+                project(
+                    covariance.as_flattened(),
+                    &jacobian[output],
+                    words[output].as_flattened_mut(),
+                    &mut bound[output],
+                );
+            }
         }
+        // support[b][k]: whether input k is correlated with any input output b
+        // reads, so an entry (a, b) is a structural zero when no input of a's
+        // is in b's support.
+        let mut support = [[false; INPUTS]; OUTPUTS];
+        for (row, mask) in jacobian.iter().zip(&mut support) {
+            correlated_support(covariance.as_flattened(), row, mask);
+        }
+        // The least normal number, `least subnormal / ε`: the certificate's
+        // absolute term stays normal, since arithmetic on subnormals is slow.
+        let normal = T::ZERO.next_up() / T::EPSILON;
+        let mut output = [[T::ZERO; OUTPUTS]; OUTPUTS];
+        for row in 0..OUTPUTS {
+            let doubled = [jacobian[row]; 2];
+            for column in 0..=row {
+                let value = if structural_zero(&jacobian[row], &support[column]) {
+                    T::ZERO
+                } else if let Some(value) = certify
+                    .then(|| {
+                        certified_entry(
+                            doubled.as_flattened(),
+                            words[column].as_flattened(),
+                            &bound[column],
+                            normal,
+                        )
+                    })
+                    .flatten()
+                {
+                    value
+                } else {
+                    exact_entry(&jacobian[row], &jacobian[column], covariance)?
+                };
+                output[row][column] = value;
+                output[column][row] = value;
+            }
+        }
+        Ok(output)
     }
-    Ok(output)
 }
 
 // t = C gᵀ for a square row-major `covariance`: each t_k as Eunomia's
@@ -520,32 +544,69 @@ pub fn variance_budget<T: RealField, const INPUTS: usize>(
     gradient: &[T; INPUTS],
     covariance: &[[T; INPUTS]; INPUTS],
 ) -> Result<VarianceBudget<T, INPUTS>, PropagationError> {
-    let total = propagate_covariance(&[*gradient], covariance)?[0][0];
-    let mut terms = [[T::ZERO; INPUTS]; INPUTS];
-    budget_terms(
-        gradient,
-        covariance.as_flattened(),
-        terms.as_flattened_mut(),
-    )?;
-    let mut shares = [T::ZERO; INPUTS];
-    let mut pieces = [[T::ZERO; INPUTS]; 2];
-    let mut others = [[T::ZERO; INPUTS]; 2];
-    let threshold = exact_split_threshold::<T>();
-    for (input, share) in shares.iter_mut().enumerate() {
-        *share = quadratic_form(
-            &gradient[input..=input],
+    Validated::new(covariance)?.0.budget(gradient)
+}
+
+impl<T: RealField, const INPUTS: usize> Validated<'_, T, INPUTS> {
+    pub(super) fn budget(
+        self,
+        gradient: &[T; INPUTS],
+    ) -> Result<VarianceBudget<T, INPUTS>, PropagationError> {
+        let covariance = self.0;
+        let total = self.propagate(&[*gradient])?[0][0];
+        let mut terms = [[T::ZERO; INPUTS]; INPUTS];
+        budget_terms(
             gradient,
-            &covariance[input],
-            pieces.as_flattened_mut(),
-            others.as_flattened_mut(),
-            threshold,
+            covariance.as_flattened(),
+            terms.as_flattened_mut(),
         )?;
+        let shares = self.shares(gradient)?;
+        Ok(VarianceBudget {
+            terms,
+            shares,
+            total,
+        })
     }
-    Ok(VarianceBudget {
-        terms,
-        shares,
-        total,
-    })
+
+    // Compute signed row sums without materializing pairwise terms.
+    pub(super) fn shares(self, gradient: &[T; INPUTS]) -> Result<[T; INPUTS], PropagationError> {
+        let covariance = self.0;
+        let mut shares = [T::ZERO; INPUTS];
+        let mut pieces = [[T::ZERO; INPUTS]; 2];
+        let mut others = [[T::ZERO; INPUTS]; 2];
+        let threshold = exact_split_threshold::<T>();
+        for (input, share) in shares.iter_mut().enumerate() {
+            *share = quadratic_form(
+                &gradient[input..=input],
+                gradient,
+                &covariance[input],
+                pieces.as_flattened_mut(),
+                others.as_flattened_mut(),
+                threshold,
+            )?;
+        }
+        Ok(shares)
+    }
+}
+
+impl<T: RealField, const N: usize> VarianceBudget<T, N> {
+    // B I Bᵀ: each direct term is the only contribution to its row.
+    pub(super) fn independent(effects: &[T; N]) -> Result<Self, PropagationError> {
+        let total = T::fused_dot(effects, effects);
+        if !total.is_finite() {
+            return Err(PropagationError::Overflow);
+        }
+        let shares = effects.map(|x| x * x);
+        let mut terms = [[T::ZERO; N]; N];
+        for (i, row) in terms.iter_mut().enumerate() {
+            row[i] = shares[i];
+        }
+        Ok(Self {
+            terms,
+            shares,
+            total,
+        })
+    }
 }
 
 fn finite<T: RealField>(values: &[T]) -> Result<(), PropagationError> {
@@ -578,7 +639,7 @@ fn contract<T: RealField>(
 
 // Symmetric output[a][b] = left_a · right_b, computed for b <= a and
 // mirrored, so the result is exactly symmetric.
-fn gram_pairs<T: RealField>(
+pub(super) fn gram_pairs<T: RealField>(
     left: &[T],
     right: &[T],
     output: &mut [T],

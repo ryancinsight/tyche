@@ -24,7 +24,7 @@ pub mod sampling;
 pub mod statistics;
 /// Reproducible study specifications and generated samples.
 pub mod study;
-/// Distribution-free uncertainty calibration.
+/// Uncertainty calibration, propagation and coverage.
 pub mod uncertainty;
 
 pub use design::{InvalidParameter, Parameter, ParameterSpace, SpaceError};

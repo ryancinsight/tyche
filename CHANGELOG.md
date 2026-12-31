@@ -6,6 +6,13 @@
   Compression 0.6.2, Core 0.5.2 and Zarr 0.8.0, so Atlas can pin Tyche
   beside Metis and Gaia at their current tips. No API change.
 
+## tyche-core 0.8.3
+
+- Add named uncertainty budgets, effective degrees of freedom and marginal
+  coverage under explicit dependence assumptions (#289). Reuse validation
+  and quantiles with `Prepared` and `FactorCache`. The optional `aequitas`
+  feature checks mixed-input derivatives and output dimensions.
+
 ## tyche-core 0.7.16
 
 - Enable `hermes` to use `HermesSampler` for allocation-free normal,

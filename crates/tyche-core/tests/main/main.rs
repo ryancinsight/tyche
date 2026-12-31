@@ -29,6 +29,7 @@ mod covariance_reference;
 mod discrete_sampling;
 mod distribution_fixtures;
 mod distribution_reference;
+mod gum_reference;
 #[cfg(feature = "hermes")]
 mod hermes;
 mod layout_allocation;

@@ -72,3 +72,65 @@ Version numbers below are core package targets; adapters keep independent versio
 - BIPM/JCGM [GUM JCGM 100:2008](https://doi.org/10.59161/JCGM100-2008E), [Monte Carlo JCGM 101:2008](https://doi.org/10.59161/JCGM101-2008), [multiple outputs JCGM 102:2011](https://doi.org/10.59161/JCGM102-2011), [measurement models GUM-6](https://doi.org/10.59161/JCGMGUM-6-2020), [2026 nonlinearity amendment](https://doi.org/10.59161/PPDI3267).
 - [NIST Statistical Reference Datasets](https://www.itl.nist.gov/div898/strd/general/howto.html), [SciPy statistical API](https://docs.scipy.org/doc/scipy/reference/stats.html), [Statsmodels documentation](https://www.statsmodels.org/stable/index.html), [R stats](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/00Index.html).
 - [Atlas ADR 0026](https://github.com/ryancinsight/atlas/blob/main/docs/adr/0026-tyche-uq-promotion.md), [local release ADR](adr/0006-release-scope-1-0.md). Review source editions and example acceptance before claiming standards compliance.
+
+## Named first-order reporting in `tyche_core::uncertainty::gum`
+
+Use `Source` in Jacobian column order. Every name must be unique. A standard
+uncertainty describes one input in its own units. An evaluation type records
+how that uncertainty was obtained. Assign degrees separately. A certificate
+can have finite degrees. An unknown value on an active input precludes
+independent-source coverage.
+
+The following choices are explicit assertions by the caller.
+
+| Dependence | Evidence required | Marginal coverage |
+|---|---|---|
+| `Independent` | Independent inputs and independent variance estimates | Welch–Satterthwaite (G.2b) at fractional degrees |
+| `JointSample` | Sample means, standard errors and correlations from the same complete independent jointly normal observations | One linear contrast with n−1 degrees |
+| `Known` | Entire input covariance known, all degrees infinite | Normal limit |
+| `Correlated` | Pairwise correlation matrix only | Covariance and signed attribution, no factor |
+
+For `JointSample`, project each observation onto a fixed gradient. The
+resulting n scalar observations have the propagated mean variance and n−1
+residual degrees. A gradient estimated at the sample mean introduces the
+usual linearization approximation. Check the local model and the normal
+approximation, especially for ratios, bounded errors and nearly zero slopes.
+With shared references, use independent underlying sources if justified.
+Do not count a common calibration twice or square signed variance shares
+in the Welch–Satterthwaite denominator.
+
+Call `propagate` once for all rows. Request `budget` separately to inspect
+named contributions. Standardization forms B = J diag(u) once and retains
+each sign. Choose units so output variances are normal or exactly zero.
+The covariance is B R Bᵀ. Each interval is marginal. Simultaneous vector
+coverage requires a separate region calculation (JCGM 102). Reuse a
+`Coverage` at other centers only while the Jacobian, input budget,
+degrees and target probability remain unchanged.
+
+The optional `aequitas` feature on `tyche-core` provides `gum::si`. Pair each
+input with a derivative via `Effect::new` and combine effects of the same
+output dimension. The hydrophone fixture uses pressure = voltage / sensitivity.
+A positive voltage–sensitivity correlation reduces the output variance
+because the two derivatives have opposite signs.
+
+The five observations from JCGM 100:2008 Table H.2 give 0.2955816774 Ω
+for the linearized reactance uncertainty in H.2.3, rounding to 0.296 Ω.
+Table H.3 prints 0.295 Ω. Transforming each observation first (H.2.4)
+gives 0.2954890856 Ω, rounding to the 0.295 Ω printed in Table H.4.
+The regression tests both methods from the observations.
+
+For repeated measurements, construct `Prepared::new(&sources, dependence)`
+once. Its immutable borrows tie the validation to the original inputs.
+Use `prepared.propagate(&jacobian)` for each new operating point. Every
+new derivative and output is still checked. `prepared.shares(&gradient)`
+uses linear storage and returns only the signed source contributions.
+Use `prepared.budget(&gradient)` when individual cross terms are needed.
+Independent budgets fill the diagonal directly. They require no identity
+matrix and no factorization.
+
+Use one caller-owned `FactorCache::default()` per stream or worker.
+`combined.coverage_cached(probability, &mut cache)` reuses a dimensionless
+factor only when both effective degrees and probability match exactly.
+Every hit scales the current standard uncertainty. Failed inputs cannot
+return a cached interval. Aequitas callers can use `si::coverage_cached`.
+There is no allocator, global lock or thread-local state on this path.

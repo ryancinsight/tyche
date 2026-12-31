@@ -5,6 +5,7 @@ mod bca;
 mod bootstrap_interval;
 mod conformal;
 mod error;
+pub mod gum;
 mod interval;
 pub mod kalman;
 mod monte_carlo;

@@ -136,6 +136,9 @@ fn group<const N: usize>(criterion: &mut Criterion) {
 }
 
 fn propagation(criterion: &mut Criterion) {
+    gum::<3>(criterion);
+    gum::<8>(criterion);
+    gum::<16>(criterion);
     group::<3>(criterion);
     group::<8>(criterion);
     group::<16>(criterion);
@@ -143,3 +146,88 @@ fn propagation(criterion: &mut Criterion) {
 
 criterion_group!(benches, propagation);
 criterion_main!(benches);
+
+// Compare on identical unit-standardized data. Keep IDs runtime-visible.
+// The coverage benchmark includes quantile inversion, the interval one
+// reuses a fixed budget and probability at a new center.
+fn gum<const N: usize>(criterion: &mut Criterion) {
+    use tyche_core::uncertainty::gum::{
+        Degrees, Dependence, Evaluation, FactorCache, Prepared, Source, propagate,
+    };
+    let ids: [String; N] = core::array::from_fn(|i| format!("source-{i}"));
+    let sources = ids.each_ref().map(|id| Source {
+        id: id.as_str(),
+        standard: 1.0_f64,
+        degrees: Degrees::Finite(31.),
+        evaluation: Evaluation::TypeA,
+    });
+    let j = [core::array::from_fn(|i| if i % 2 == 0 { 1. } else { -0.5 })];
+    let r = core::array::from_fn(|i| core::array::from_fn(|k| if i == k { 1. } else { 0.25 }));
+    let mut group = criterion.benchmark_group("gum");
+    group.bench_function(BenchmarkId::new("covariance", N), |b| {
+        b.iter(|| propagate_covariance(black_box(&j), black_box(&r)));
+    });
+    group.bench_function(BenchmarkId::new("paired", N), |b| {
+        b.iter(|| {
+            propagate(
+                black_box(&sources),
+                black_box(&j),
+                Dependence::JointSample {
+                    observations: 32,
+                    correlation: black_box(&r),
+                },
+            )
+        });
+    });
+    group.bench_function(BenchmarkId::new("independent", N), |b| {
+        b.iter(|| propagate(black_box(&sources), black_box(&j), Dependence::Independent));
+    });
+    let paired = Prepared::new(
+        &sources,
+        Dependence::JointSample {
+            observations: 32,
+            correlation: &r,
+        },
+    )
+    .expect("paired model");
+    let independent = Prepared::new(&sources, Dependence::Independent).expect("independent model");
+    assert_eq!(
+        paired.propagate(&j).expect("valid").covariance,
+        propagate_covariance(&j, &r).expect("baseline")
+    );
+    group.bench_function(BenchmarkId::new("prepared_paired", N), |b| {
+        b.iter(|| black_box(&paired).propagate(black_box(&j)));
+    });
+    group.bench_function(BenchmarkId::new("prepared_independent", N), |b| {
+        b.iter(|| black_box(&independent).propagate(black_box(&j)));
+    });
+    group.bench_function(BenchmarkId::new("signed_budget", N), |b| {
+        b.iter(|| black_box(&paired).budget(black_box(&j[0])));
+    });
+    group.bench_function(BenchmarkId::new("signed_shares", N), |b| {
+        b.iter(|| black_box(&paired).shares(black_box(&j[0])));
+    });
+    group.bench_function(BenchmarkId::new("independent_budget", N), |b| {
+        b.iter(|| black_box(&independent).budget(black_box(&j[0])));
+    });
+    group.bench_function(BenchmarkId::new("independent_shares", N), |b| {
+        b.iter(|| black_box(&independent).shares(black_box(&j[0])));
+    });
+    if N == 3 {
+        let [output] = propagate(&sources, &j, Dependence::Independent)
+            .expect("model")
+            .outputs;
+        group.bench_function("student", |b| {
+            b.iter(|| black_box(output).coverage(black_box(0.95)));
+        });
+        let mut cache = FactorCache::default();
+        let c = output.coverage_cached(0.95, &mut cache).expect("coverage");
+        group.bench_function("cached_student", |b| {
+            b.iter(|| black_box(output).coverage_cached(black_box(0.95), black_box(&mut cache)));
+        });
+        group.bench_function("reuse", |b| {
+            b.iter(|| black_box(c).interval(black_box(100.)));
+        });
+    }
+    group.finish();
+}
