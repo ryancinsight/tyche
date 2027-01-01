@@ -349,6 +349,24 @@ pub fn propagate<T: RealField, const N: usize, const M: usize>(
 }
 
 impl<T: RealField, const N: usize> Prepared<'_, '_, T, N> {
+    /// Stream one marginal result per Jacobian row in input order.
+    /// Each call to the iterator evaluates just that row. An invalid row
+    /// returns its own error and subsequent rows remain available. Empty
+    /// input yields an empty iterator. No cross-output covariance is
+    /// computed. Use [`Self::propagate`] when those terms are required.
+    ///
+    /// The row kernel specializes on the scalar and input count. Its
+    /// scratch is independent of the row count, including on exact fallback.
+    pub fn marginals<'m>(
+        &'m self,
+        rows: &'m [[T; N]],
+    ) -> impl ExactSizeIterator<Item = Result<Combined<T>, GumError>> + 'm {
+        rows.iter().map(|row| {
+            let report = self.propagate(core::array::from_ref(row))?;
+            Ok(report.outputs[0])
+        })
+    }
+
     /// Reuse the validated model for new sensitivities.
     ///
     /// # Errors

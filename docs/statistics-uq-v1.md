@@ -134,3 +134,21 @@ factor only when both effective degrees and probability match exactly.
 Every hit scales the current standard uncertainty. Failed inputs cannot
 return a cached interval. Aequitas callers can use `si::coverage_cached`.
 There is no allocator, global lock or thread-local state on this path.
+
+For a sequence of rows where cross-output covariance is unnecessary,
+iterate over `prepared.marginals(&rows)`. It uses a single-output kernel
+specialized on scalar and input count regardless of batch length. Each
+item is a separate result. Handle errors per row or stop at the first
+failure. Empty input yields no items. The dense exact fallback still
+requires quadratic scratch in the input count. Use the full report for
+joint inference or any downstream calculation needing cross-covariances.
+
+For alternating coverage levels, initialize
+`let mut factors: [FactorCache; 2] = Default::default();` and call
+`combined.coverage_cached_in(p, &mut factors)` or its Aequitas equivalent
+`si::coverage_cached_in(combined, p, &mut factors)`. Choose a small capacity
+at compile time. Hits only read slots. When full, a new key replaces the
+earliest insertion. Capacity zero performs an uncached calculation.
+Lookup and insertion are linear in capacity. If every key is different,
+use `coverage` directly. When only the central estimate changes, retain
+the existing coverage and call `interval` with the new estimate.

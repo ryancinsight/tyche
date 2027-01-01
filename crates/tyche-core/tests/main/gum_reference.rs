@@ -387,6 +387,13 @@ fn hydrophone_pressure_and_sensitivity_sign() {
     let sigma: Pressure = combined.standard();
     close(sigma.into_base(), 22_360.679_774_998, 1e-8);
     let c = si::coverage(combined, 0.95).expect("coverage");
+    let mut factors: [tyche_core::uncertainty::gum::FactorCache; 2] = Default::default();
+    for probability in [0.95, 0.99, 0.95] {
+        assert_eq!(
+            si::coverage_cached_in(combined, probability, &mut factors),
+            si::coverage(combined, probability)
+        );
+    }
     close(nu(c.degrees), 225. / 7., 1e-12);
     close(c.factor, 2.036_578_352_305_747, 2e-10);
     let interval = si::interval(c, p).expect("interval");
@@ -537,5 +544,99 @@ fn prepared_storage_is_bounded_and_shares_do_not_allocate() {
     });
     close(shares[0], -0.5, 0.);
     close(shares[1], 2.5, 0.);
+    assert_eq!(delta, AllocationDelta::default());
+}
+
+#[test]
+fn sparse_signed_budget_mirrors_pairs_and_skips_inactive_inputs() {
+    let r = [[1., 0.25, 0.], [0.25, 1., 0.], [0., 0., 1.]];
+    let s = [
+        input("a", 1., Infinite),
+        input("b", 2., Infinite),
+        input("c", 3., Infinite),
+    ];
+    let b = budget(&s, &[4., -1., -0.], Known(&r)).expect("valid model");
+    let v = b.variance();
+    assert_eq!(v.terms(), &[[16., -2., 0.], [-2., 4., 0.], [0.; 3]]);
+    assert_eq!(
+        v.shares().map(f64::to_bits),
+        [14., 2., 0.].map(f64::to_bits)
+    );
+    close(v.total(), 16., 0.);
+    // Overflow in a product of gradients is harmless for a zero cross term.
+    let big = 2.0_f64.powi(600);
+    let small = 2.0_f64.powi(-600);
+    let v = tyche_core::variance_budget(&[big, big], &[[small, 0.], [0., small]])
+        .expect("finite terms");
+    assert_eq!(v.terms(), &[[big, 0.], [0., big]]);
+}
+
+#[test]
+fn streaming_marginals_are_independent_of_batch_size_and_row_errors() {
+    use tyche_core::uncertainty::gum::Prepared;
+    let s = [input("a", 1., Finite(4.)), input("b", 2., Finite(4.))];
+    let r = [[1., -1.], [-1., 1.]];
+    let rows = [[2., 1.], [1., -1.], [1., 0.]];
+    for model in [
+        Independent,
+        Correlated(&r),
+        JointSample {
+            correlation: &r,
+            observations: 5,
+        },
+    ] {
+        let p = Prepared::new(&s, model).expect("valid model");
+        let full = p.propagate(&rows).expect("batch");
+        let ((), delta) = measure(|| {
+            assert_eq!(p.marginals(&[]).len(), 0);
+            let incoming = [rows[0], [f64::NAN, 1.], rows[1], rows[2]];
+            let mut it = p.marginals(&incoming);
+            assert_eq!(it.len(), 4);
+            assert_eq!(it.next(), Some(Ok(full.outputs[0])));
+            assert_eq!(
+                it.next(),
+                Some(Err(GumError::Propagation(PropagationError::NonFinite)))
+            );
+            assert_eq!(it.next(), Some(Ok(full.outputs[1])));
+            assert_eq!(it.next(), Some(Ok(full.outputs[2])));
+            assert_eq!(it.next(), None);
+        });
+        assert_eq!(delta, AllocationDelta::default());
+    }
+}
+
+#[test]
+fn bounded_factor_storage_tracks_degrees_and_rescales_on_hits() {
+    use tyche_core::uncertainty::gum::FactorCache;
+    assert_eq!(core::mem::size_of::<FactorCache>(), 24);
+    let s = [input("a", 1., Finite(4.)), input("b", 1., Infinite)];
+    let outputs = propagate(&s, &[[1., 0.], [2., 0.], [0., 1.], [0., 0.]], Independent)
+        .expect("valid")
+        .outputs;
+    let mut bank: [FactorCache; 2] = Default::default();
+    let ((), delta) = measure(|| {
+        for (i, p) in [
+            (0, 0.95),
+            (0, 0.99),
+            (1, 0.95),
+            (2, 0.95),
+            (0, 0.95),
+            (2, 0.95),
+            (0, 0.90),
+            (1, 0.99),
+        ] {
+            let x = outputs[i];
+            assert_eq!(x.coverage_cached_in(p, &mut bank), x.coverage(p));
+            assert_eq!(x.coverage_cached_in(p, &mut []), x.coverage(p));
+        }
+        assert_eq!(
+            outputs[0].coverage_cached_in(f64::NAN, &mut bank),
+            Err(GumError::Probability)
+        );
+        assert_eq!(
+            outputs[3].coverage_cached_in(0.95, &mut bank),
+            Err(GumError::ZeroVariance)
+        );
+    });
     assert_eq!(delta, AllocationDelta::default());
 }

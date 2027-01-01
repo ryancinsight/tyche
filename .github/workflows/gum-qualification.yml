@@ -8,6 +8,7 @@ on:
       - crates/tyche-core/src/uncertainty/propagation.rs
       - crates/tyche-core/tests/main/gum_reference.rs
       - crates/tyche-core/benches/propagation.rs
+      - scripts/qualification/gum/**
       - .github/workflows/gum-qualification.yml
   workflow_dispatch:
 
@@ -30,7 +31,10 @@ jobs:
         run: cargo check --locked -p tyche-core --target wasm32-unknown-unknown --no-default-features --features aequitas
       - name: Check reference values, cache invalidation and heap allocation in release
         run: |
-          cargo test --locked --release -p tyche-core --features aequitas --test main gum_reference::
+          cargo test --locked --release -p tyche-core --features aequitas gum
+      - name: Compare accuracy, storage and uncached quantiles with published 0.8.3
+        run: |
+          cargo run --locked --release --manifest-path scripts/qualification/gum/Cargo.toml
       - name: Measure cold and prepared models, attribution and factor reuse
         run: |
           git rev-parse HEAD

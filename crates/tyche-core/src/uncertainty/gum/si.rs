@@ -75,7 +75,7 @@ pub fn coverage<T: RealField, D>(
     combined: Combined<Quantity<T, D>>,
     probability: f64,
 ) -> Result<Coverage<Quantity<T, D>>, GumError> {
-    coverage_cached(combined, probability, &mut FactorCache::default())
+    coverage_cached_in(combined, probability, &mut [])
 }
 
 /// Expand using a caller-owned cache of dimensionless factors.
@@ -87,11 +87,23 @@ pub fn coverage_cached<T: RealField, D>(
     probability: f64,
     cache: &mut FactorCache,
 ) -> Result<Coverage<Quantity<T, D>>, GumError> {
+    coverage_cached_in(combined, probability, core::array::from_mut(cache))
+}
+
+/// Expand in the output dimension with a bounded caller-owned factor cache.
+///
+/// # Errors
+/// As [`Combined::coverage_cached_in`].
+pub fn coverage_cached_in<T: RealField, D, const K: usize>(
+    combined: Combined<Quantity<T, D>>,
+    probability: f64,
+    entries: &mut [FactorCache; K],
+) -> Result<Coverage<Quantity<T, D>>, GumError> {
     let raw = Combined {
         standard: combined.standard.into_base(),
         degrees: combined.degrees,
     }
-    .coverage_cached(probability, cache)?;
+    .coverage_cached_in(probability, entries)?;
     Ok(Coverage {
         probability,
         degrees: raw.degrees,

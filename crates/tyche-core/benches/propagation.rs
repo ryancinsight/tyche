@@ -213,6 +213,7 @@ fn gum<const N: usize>(criterion: &mut Criterion) {
     group.bench_function(BenchmarkId::new("independent_shares", N), |b| {
         b.iter(|| black_box(&independent).shares(black_box(&j[0])));
     });
+    gum_rows(&mut group, &paired, &j[0]);
     if N == 3 {
         let [output] = propagate(&sources, &j, Dependence::Independent)
             .expect("model")
@@ -225,9 +226,55 @@ fn gum<const N: usize>(criterion: &mut Criterion) {
         group.bench_function("cached_student", |b| {
             b.iter(|| black_box(output).coverage_cached(black_box(0.95), black_box(&mut cache)));
         });
+        let mut factors: [FactorCache; 2] = Default::default();
+        group.bench_function("alternating_one", |b| {
+            b.iter(|| {
+                [0.95, 0.99].map(|q| {
+                    black_box(&output).coverage_cached(black_box(q), black_box(&mut cache))
+                })
+            });
+        });
+        group.bench_function("alternating_two", |b| {
+            b.iter(|| {
+                [0.95, 0.99].map(|q| {
+                    black_box(&output).coverage_cached_in(black_box(q), black_box(&mut factors))
+                })
+            });
+        });
         group.bench_function("reuse", |b| {
             b.iter(|| black_box(c).interval(black_box(100.)));
         });
     }
     group.finish();
+}
+
+fn gum_rows<const N: usize>(
+    group: &mut criterion::BenchmarkGroup<'_, criterion::measurement::WallTime>,
+    paired: &tyche_core::uncertainty::gum::Prepared<'_, '_, f64, N>,
+    row: &[f64; N],
+) {
+    let sparse = core::array::from_fn(|i| if i % 4 == 0 { row[i] } else { 0. });
+    group.bench_function(BenchmarkId::new("sparse_budget", N), |b| {
+        b.iter(|| black_box(paired).budget(black_box(&sparse)));
+    });
+    let rows: [[f64; N]; 32] = core::array::from_fn(|i| core::array::from_fn(|k| row[(i + k) % N]));
+    group.bench_function(BenchmarkId::new("joint_32", N), |b| {
+        b.iter(|| {
+            black_box(paired)
+                .propagate(black_box(&rows))
+                .expect("valid")
+                .outputs
+                .iter()
+                .map(tyche_core::uncertainty::gum::Combined::standard)
+                .sum::<f64>()
+        });
+    });
+    group.bench_function(BenchmarkId::new("marginals_32", N), |b| {
+        b.iter(|| {
+            black_box(paired)
+                .marginals(black_box(&rows))
+                .map(|u| u.expect("valid").standard())
+                .sum::<f64>()
+        });
+    });
 }

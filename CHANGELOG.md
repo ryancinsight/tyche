@@ -6,6 +6,13 @@
   Compression 0.6.2, Core 0.5.2 and Zarr 0.8.0, so Atlas can pin Tyche
   beside Metis and Gaia at their current tips. No API change.
 
+## tyche-core 0.8.4
+
+- Compute symmetric variance terms once and skip inactive shares.
+- Stream individual uncertainties with `Prepared::marginals`. Use
+  `coverage_cached_in` with a fixed-size array for alternating factors.
+  The existing single-entry cache and full covariance APIs remain available.
+
 ## tyche-core 0.8.3
 
 - Add named uncertainty budgets, effective degrees of freedom and marginal
