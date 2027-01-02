@@ -3,7 +3,7 @@
 # remains private (publish = false); consumers use a reviewed Git revision.
 # The stable import name is tyche. For registry-only Core use tyche-core.
 name = "tyche-uncertainty"
-version.workspace = true
+version = "0.6.0"
 edition.workspace = true
 rust-version.workspace = true
 authors.workspace = true

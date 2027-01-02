@@ -71,7 +71,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           repository: ryancinsight/Moirai
-          ref: 189fc20d5edcfddf95fbade1b2c7a0ae94d35b89
+          ref: e2c3e073d9c6bcc177817add2c68a30678bad3c5
           path: provider
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@a5f673d0ba8626c3977bb416a1612774bc82181b
@@ -80,12 +80,12 @@ jobs:
         run: |
           set -euo pipefail
           git rev-parse HEAD
-          # Tyche locks the crates.io release; 189fc20d is the commit its
+          # Tyche locks the crates.io release; e2c3e073 is the commit its
           # .cargo_vcs_info.json names, so the provider tests run on that source.
-          grep -A3 -F 'name = "moirai-core"' Cargo.lock | grep -F 'checksum = "790698a1daf2ce6528194f75fd0aff862a032ead0c4b7036939f89325a464658"'
-          grep -A3 -F 'name = "moirai-executor"' Cargo.lock | grep -F 'checksum = "56ee118714917a8935accd9f207044fb5ad0444a7702022eabb2e70ff97ab914"'
+          grep -A3 -F 'name = "moirai-core"' Cargo.lock | grep -F 'checksum = "e932b5e0b67d9a527eec38a0ac5e4fbcebeb6293ebe64cc1eebd112b857b06c3"'
+          grep -A3 -F 'name = "moirai-executor"' Cargo.lock | grep -F 'checksum = "244c852359083a6e8f6feb91ec9e1f6cfa17a0916e4e315f8cba49532565c5f0"'
           cd provider
-          test "$(git rev-parse HEAD)" = 189fc20d5edcfddf95fbade1b2c7a0ae94d35b89
+          test "$(git rev-parse HEAD)" = e2c3e073d9c6bcc177817add2c68a30678bad3c5
           rustc -Vv
           cargo tree --locked -p moirai-executor -e features
           cargo test --locked -p moirai-executor --lib
