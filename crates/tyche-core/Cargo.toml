@@ -15,7 +15,7 @@ publish = true
 [dependencies]
 aequitas = { workspace = true, optional = true }
 eunomia.workspace = true
-hermes-simd = { version = "0.14.0", default-features = false, optional = true }
+hermes-simd = { version = "0.13.0", default-features = false, optional = true }
 
 [dev-dependencies]
 mnemosyne.workspace = true

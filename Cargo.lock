@@ -572,9 +572,9 @@ dependencies = [
 
 [[package]]
 name = "hermes-simd"
-version = "0.14.0"
+version = "0.13.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f8de2b292d685610b7b6293f2c8a8d3002e82c26ed55af8dc36fce8d770c0196"
+checksum = "ca15446e1e2a805aac13948ec27e9542fd27691849d5e162c0d1ac27fec697e2"
 dependencies = [
  "eunomia",
  "hermes-simd-core",
@@ -587,9 +587,9 @@ dependencies = [
 
 [[package]]
 name = "hermes-simd-core"
-version = "0.14.0"
+version = "0.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "aed073d88db8ac04084e4e201866c7fbbdca60ba2b1ca647b4f982c9bac0f8ea"
+checksum = "0f53ad94c5f09a6166b1f31d8ff5663f8673ca9a82c83fb0300cff1bc397b335"
 dependencies = [
  "eunomia",
  "rkyv",
@@ -598,9 +598,9 @@ dependencies = [
 
 [[package]]
 name = "hermes-simd-intrinsics"
-version = "0.14.0"
+version = "0.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1d78532bb1560e3f001d07774e09b4413a4302c7ddefd81c6a348a0f1e00fb76"
+checksum = "360b7a7f6f1c0d8a4475bbe5cc90f7209fc4e738c4aa4acd39e92c3d9bc6d173"
 dependencies = [
  "eunomia",
  "hermes-simd-core",
@@ -620,9 +620,9 @@ dependencies = [
 
 [[package]]
 name = "hermes-simd-types"
-version = "0.14.0"
+version = "0.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3730ee2828da43473adfbd14ea987431dafc7b96757002396fa032e7022c4638"
+checksum = "eb0e896b2652978e16e520031eac934f1aae8081541038410bd2e1843ccaacd6"
 dependencies = [
  "hermes-simd-core",
  "hermes-simd-intrinsics",
